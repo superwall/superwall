@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { deviceById, deviceVariablesFor } from "../../src/lib/devices";
 import { hostStateFor, studioDefaults } from "../../src/lib/host";
 import type { StudioSurface } from "../../src/lib/surfaces";
 
@@ -13,6 +14,8 @@ const surface: StudioSurface = {
 const state = (over: Parameters<typeof hostStateFor>[0]) => hostStateFor(over);
 
 const defaults = studioDefaults();
+
+const preset = (id: string) => deviceVariablesFor(deviceById(id), false);
 
 const inputs = (over: Partial<Parameters<typeof hostStateFor>[0]> = {}) => ({
   surface,
@@ -72,6 +75,71 @@ describe("hostStateFor", () => {
   it("carries the frame's own device properties over the defaults", () => {
     expect(state(inputs({ frame: { deviceModel: "iPad14,1" } })).device).toMatchObject({
       deviceModel: "iPad14,1",
+    });
+  });
+
+  describe("a picked preset", () => {
+    const simulator = {
+      platform: "iOS",
+      deviceModel: "arm64",
+      simulatorModel: "iPhone18,1",
+      interfaceType: "iphone",
+      isMac: false,
+      safeAreaInsets: { top: 62, right: 0, bottom: 34, left: 0 },
+      appVersion: "4.2.0",
+    };
+
+    it("reports its own model over a simulator sample, so iPhone SE reads as home-button", () => {
+      for (const where of ["defaults", "sourceSamples", "samples"] as const) {
+        const sampled = { ...defaults, device: { ...defaults.device, ...simulator } };
+        const device = state(
+          inputs({
+            ...(where === "samples" ? { samples: { device: simulator } } : { [where]: sampled }),
+            frame: preset("iphone-se"),
+          }),
+        ).device;
+
+        expect(device).toMatchObject({ deviceModel: "iPhone14,6", appVersion: "4.2.0" });
+        expect(device).not.toHaveProperty("simulatorModel");
+        expect(device).not.toHaveProperty("safeAreaInsets");
+        expect(device).not.toHaveProperty("isMac");
+      }
+    });
+
+    it("follows each preset as the device changes", () => {
+      const pick = (id: string) =>
+        state(inputs({ samples: { device: simulator }, frame: preset(id) })).device;
+
+      expect(pick("pixel-10")).toMatchObject({ platform: "Android", deviceModel: "Pixel 10" });
+      expect(pick("pixel-10")).not.toHaveProperty("simulatorModel");
+      expect(pick("ipad-mini")).toMatchObject({ deviceModel: "iPad14,1", interfaceType: "ipad" });
+      expect(pick("iphone-se")).not.toHaveProperty("interfaceType");
+    });
+
+    it("keeps a preset's own safe area and drops a sampled one", () => {
+      const duo = deviceById("iphone-duo-open");
+      const frame = preset("iphone-duo-open");
+
+      expect(duo.safeArea?.portrait).toBeDefined();
+      expect(state(inputs({ samples: { device: simulator }, frame })).device).toMatchObject({
+        safeAreaInsets: duo.safeArea?.portrait,
+      });
+    });
+
+    it("leaves the sampled device whole in responsive mode", () => {
+      expect(state(inputs({ samples: { device: simulator } })).device).toMatchObject(simulator);
+    });
+
+    it("still loses to a simulator model typed into the Variables panel", () => {
+      expect(
+        state(
+          inputs({
+            samples: { device: simulator },
+            frame: preset("iphone-se"),
+            edited: { device: { simulatorModel: "iPhone17,1" } },
+          }),
+        ).device,
+      ).toMatchObject({ deviceModel: "iPhone14,6", simulatorModel: "iPhone17,1" });
     });
   });
 
