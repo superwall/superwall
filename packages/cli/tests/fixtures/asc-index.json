@@ -1,4 +1,5 @@
 {
+  "format": 2,
   "specVersion": "4.4",
   "openapi": "3.0.1",
   "generatedFrom": "https://developer.apple.com/sample-code/app-store-connect/app-store-connect-openapi-specification.zip",
@@ -8387,6 +8388,7 @@
     "/v1/apps/{id}/perfPowerMetrics": {
       "get": {
         "opId": "apps_perfPowerMetrics_getToManyRelated",
+        "accept": "application/vnd.apple.xcode-metrics+json",
         "query": ["filter[platform]", "filter[metricType]", "filter[deviceType]"]
       }
     },
@@ -8822,6 +8824,7 @@
     "/v1/builds/{id}/perfPowerMetrics": {
       "get": {
         "opId": "builds_perfPowerMetrics_getToManyRelated",
+        "accept": "application/vnd.apple.xcode-metrics+json",
         "query": ["filter[platform]", "filter[metricType]", "filter[deviceType]"]
       }
     },
@@ -9168,7 +9171,11 @@
       }
     },
     "/v1/diagnosticSignatures/{id}/logs": {
-      "get": { "opId": "diagnosticSignatures_logs_getToManyRelated", "query": ["limit"] }
+      "get": {
+        "opId": "diagnosticSignatures_logs_getToManyRelated",
+        "accept": "application/vnd.apple.diagnostic-logs+json",
+        "query": ["limit"]
+      }
     },
     "/v1/endUserLicenseAgreements/{id}/relationships/territories": {
       "get": {
