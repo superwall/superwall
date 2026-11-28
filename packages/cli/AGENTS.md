@@ -244,6 +244,15 @@ skill.
   `k:=v` typed JSON, `k[sub]` nesting; on get `-d` becomes query params, and on
   delete too unless the reference gives the endpoint a body: then the fields it
   lists as query params stay in the query and the rest go in the JSON body.
+- **`asc get` takes its Accept from Apple's spec.** A few App Store Connect
+  reads (`perfPowerMetrics`, `performanceOverviews`, `diagnosticSignatures/{id}/logs`)
+  answer only a vendor `+json` type and refuse `application/json` with 406, so
+  the cached index keeps that type as `accept` and `asc get` sends it; an agent
+  never has to know it, so there is no `--accept` flag. CSV/gzip-only reads get
+  none: the client parses JSON only. Bump `INDEX_FORMAT` in `spec.ts` whenever
+  the index gains a field: an older cached index is then fetched again instead
+  of serving without it for a week. A schema that can't be downloaded doesn't
+  block a GET: it warns and asks for JSON.
 - **A removed command is just unknown.** There are no aliases and no
   deprecation shims: `superwall <old>` says "Unknown command". Every removal
   gets a row in the docs' upgrade table (`superwall/docs`,

@@ -108,11 +108,12 @@ export function ascProxy<T>(
   method: "get" | "post" | "patch" | "delete",
   ascPath: string,
   body?: unknown,
+  accept?: string,
 ): Promise<T> {
   const path = `${ascBase(api)}/proxy/${teamId}${ascPath}`;
   switch (method) {
     case "get":
-      return api.get<T>(path);
+      return api.get<T>(path, accept ? { headers: { accept } } : undefined);
     case "post":
       return api.post<T>(path, body ?? {});
     case "patch":

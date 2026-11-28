@@ -8,7 +8,7 @@ import { command as del } from "@/commands/app-store-connect/api/delete";
 import { command as patch } from "@/commands/app-store-connect/api/patch";
 import { command as post } from "@/commands/app-store-connect/api/post";
 import { ApiError, type SuperwallApi } from "@/core/api/client";
-import { readCachedIndex, writeCachedIndex } from "@/core/app-store-connect/api/spec";
+import { forgetCachedIndex, readCachedIndex, writeCachedIndex } from "@/core/app-store-connect/api/spec";
 import { buildZip, serveZip } from "../../../helpers/asc-spec";
 import { ascRoutes, fakeAscApi } from "../../../helpers/asc-proxy";
 import { helpLine, runCommand, runLine } from "../../../helpers/command";
@@ -294,4 +294,49 @@ test("asc delete --dry-run names the request with no body and sends nothing", as
 
 test("asc post, patch and delete list --dry-run in their help", async () => {
   for (const verb of ["post", "patch", "delete"]) assert.match(await helpLine(`asc ${verb} --help`), /--dry-run/);
+});
+
+const METRICS = "application/vnd.apple.xcode-metrics+json";
+const LOGS = "application/vnd.apple.diagnostic-logs+json";
+
+const VENDOR_SPEC = {
+  openapi: "3.0.1",
+  info: { version: "4.6.1" },
+  paths: {
+    "/v1/apps/{id}/perfPowerMetrics": { get: { responses: { "200": { content: { [METRICS]: {} } } } } },
+    "/v1/diagnosticSignatures/{id}/logs": { get: { responses: { "200": { content: { [LOGS]: {} } } } } },
+    "/v1/builds/{id}/diagnosticSignatures": { get: { responses: { "200": { content: { "application/json": {} } } } } },
+  },
+};
+
+const sentAccept = (requests: { path: string; headers?: Record<string, string> }[]) =>
+  requests.filter((request) => request.path.includes("/proxy/")).map((request) => request.headers?.accept);
+
+test("asc get asks Apple for the vendor type its schema names, and plain JSON for every other path", async () => {
+  serveZip(buildZip([{ name: "openapi.json", data: Buffer.from(JSON.stringify(VENDOR_SPEC)), deflate: true }]));
+  writeCachedIndex({ specVersion: "4.5", openapi: "3.0.1", fetchedAt: Date.now(), paths: {} });
+  forgetCachedIndex();
+  const { api, requests } = fakeAscApi();
+  for (const path of [
+    "/v1/apps/1/perfPowerMetrics?filter[metricType]=HANG&filter[platform]=IOS",
+    "/v1/diagnosticSignatures/D1/logs?limit=3",
+    "/v1/builds/B1/diagnosticSignatures",
+    "/v1/nowhere",
+  ]) {
+    await runCommand(get, { api, args: { path }, json: true });
+    assert.equal(process.exitCode, undefined);
+  }
+  assert.equal(readCachedIndex().specVersion, "4.6.1");
+  assert.deepEqual(sentAccept(requests), [METRICS, LOGS, undefined, undefined]);
+});
+
+test("asc get still sends when Apple's schema can't be downloaded, and says the Accept falls back to JSON", async () => {
+  writeCachedIndex({ specVersion: "4.5", openapi: "3.0.1", fetchedAt: Date.now(), paths: {} });
+  forgetCachedIndex();
+  serveZip(Buffer.from("nope"), 503);
+  const { api, requests } = fakeAscApi({ "GET /v1/apps/1/perfPowerMetrics": { data: [] } });
+  const result = await runCommand(get, { api, args: { path: "/v1/apps/1/perfPowerMetrics" }, json: true });
+  assert.deepEqual(result.json, { data: [] });
+  assert.deepEqual(sentAccept(requests), [undefined]);
+  assert.match(result.said("warn")[0] ?? "", /Couldn't load Apple's App Store Connect schema .*application\/json.*406/);
 });
