@@ -90,6 +90,13 @@ describe("simulatorModel", () => {
     expect(cutoutOf(modelOf(device))).toBe("strip");
   });
 
+  it("leaves the cutout unknown for a simulator on an SDK that sends no simulatorModel", () => {
+    const device = { platform: "iOS", deviceModel: "arm64", interfaceType: "iphone" };
+    expect(modelOf(device)).toBe("arm64");
+    expect(idiomOf(device)).toBe("phone");
+    expect(cutoutOf(modelOf(device))).toBeUndefined();
+  });
+
   it("falls back to deviceModel on a real device", () => {
     expect(modelOf({ deviceModel: "iPhone18,3" })).toBe("iPhone18,3");
   });
