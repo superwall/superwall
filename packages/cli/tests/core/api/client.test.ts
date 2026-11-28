@@ -220,6 +220,18 @@ test("a request's own User-Agent replaces the client's whatever its casing", asy
   assert.equal(new Headers(calls[0]!.init.headers).get("user-agent"), "Superwall-MCP/1.0");
 });
 
+test("a request asks for JSON unless it names its own Accept, whatever its casing", async () => {
+  const calls = mockFetch(() => ({ body: {} }));
+  const api = createSuperwallApi(SESSION);
+  await api.get("/v2/thing");
+  await api.get("/v2/metrics", { headers: { accept: "application/vnd.apple.xcode-metrics+json" } });
+  await api.post("/v2/thing", {}, { headers: { Accept: "application/vnd.apple.diagnostic-logs+json" } });
+  assert.deepEqual(
+    calls.map((call) => new Headers(call.init.headers).get("accept")),
+    ["application/json", "application/vnd.apple.xcode-metrics+json", "application/vnd.apple.diagnostic-logs+json"],
+  );
+});
+
 test("postText() includes the raw ClickHouse error in ApiError", async () => {
   mockTextFetch(() => ({ status: 403, body: "data:read scope required" }));
   const api = createSuperwallApi(SESSION);

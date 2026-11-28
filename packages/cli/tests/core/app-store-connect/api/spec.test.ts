@@ -7,6 +7,7 @@ import { afterEach, test } from "node:test";
 import {
   type AscIndex,
   downloadAscIndex,
+  findCachedIndex,
   forgetCachedIndex,
   indexIsStale,
   readCachedIndex,
@@ -158,7 +159,7 @@ afterEach(() => {
   forgetCachedIndex();
 });
 
-const sample: AscIndex = { specVersion: "4.0", openapi: "3.0.1", paths: { "/v1/apps": { get: { opId: "apps_list" } } } };
+const sample: AscIndex = { format: 2, specVersion: "4.0", openapi: "3.0.1", paths: { "/v1/apps": { get: { opId: "apps_list" } } } };
 
 test("readCachedIndex reads the index from the Superwall home and then answers from memory", () => {
   const home = useHome();
@@ -176,6 +177,14 @@ test("writeCachedIndex stores the index in the Superwall home and replaces the i
   assert.deepEqual(JSON.parse(readFileSync(join(home, "asc-index.json"), "utf8")), next);
   assert.deepEqual(readdirSync(home), ["asc-index.json"]);
   assert.equal(readCachedIndex(), next);
+});
+
+test("an index cached by an older CLI counts as no schema, so it is fetched again", () => {
+  const home = useHome();
+  writeFileSync(join(home, "asc-index.json"), JSON.stringify({ ...sample, format: undefined }));
+  assert.equal(findCachedIndex(), undefined);
+  writeFileSync(join(home, "asc-index.json"), JSON.stringify({ ...sample, format: 1 }));
+  assert.equal(findCachedIndex(), undefined);
 });
 
 test("readCachedIndex asks for a refresh when there is no schema yet", () => {
@@ -252,6 +261,44 @@ test("downloadAscIndex reads a stored entry and defaults a spec without version 
   assert.deepEqual(index.paths, {});
   serveZip(buildZip([{ name: "spec.json", data: Buffer.from("{}") }]));
   assert.deepEqual((await downloadAscIndex()).paths, {});
+});
+
+test("downloadAscIndex records the Accept type of a read that answers only in Apple's own JSON", async () => {
+  const answers = (...types: string[]) => ({
+    responses: {
+      "400": { content: { "application/json": {} } },
+      "200": { content: Object.fromEntries(types.map((type) => [type, {}])) },
+    },
+  });
+  const spec = {
+    paths: {
+      "/v1/apps/{id}/perfPowerMetrics": { get: answers("application/vnd.apple.xcode-metrics+json") },
+      "/v1/diagnosticSignatures/{id}/logs": { get: answers("application/vnd.apple.diagnostic-logs+json") },
+      "/v1/apps": { get: answers("application/json") },
+      "/v1/subscriptionPricePoints/{id}": { get: answers("application/json", "text/csv") },
+      "/v1/financeReports": { get: answers("application/a-gzip") },
+      "/v1/subscriptionOfferCodeOneTimeUseCodes/{id}/values": { get: answers("text/csv") },
+      "/v1/bare": { get: {}, post: answers("application/vnd.apple.other+json") },
+    },
+  };
+  serveZip(buildZip([{ name: "spec.json", data: Buffer.from(JSON.stringify(spec)) }]));
+  const index = await downloadAscIndex();
+  const accepts = Object.fromEntries(
+    Object.entries(index.paths).flatMap(([path, ops]) =>
+      Object.entries(ops).map(([method, op]) => [`${method} ${path}`, op.accept]),
+    ),
+  );
+  assert.deepEqual(accepts, {
+    "get /v1/apps/{id}/perfPowerMetrics": "application/vnd.apple.xcode-metrics+json",
+    "get /v1/diagnosticSignatures/{id}/logs": "application/vnd.apple.diagnostic-logs+json",
+    "get /v1/apps": undefined,
+    "get /v1/subscriptionPricePoints/{id}": undefined,
+    "get /v1/financeReports": undefined,
+    "get /v1/subscriptionOfferCodeOneTimeUseCodes/{id}/values": undefined,
+    "get /v1/bare": undefined,
+    "post /v1/bare": undefined,
+  });
+  assert.equal(index.format, 2);
 });
 
 test("downloadAscIndex reports an HTTP failure", async () => {

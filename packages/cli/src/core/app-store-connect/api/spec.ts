@@ -1,6 +1,7 @@
 import { cache, readJson } from "@/core/state/store";
 
 const REFRESH_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const INDEX_FORMAT = 2;
 
 export interface Field {
   required: boolean;
@@ -19,8 +20,10 @@ export interface AscOperation {
   attributes?: Record<string, Field>;
   relationships?: Record<string, Relationship>;
   query?: string[];
+  accept?: string;
 }
 export interface AscIndex {
+  format?: number;
   specVersion: string;
   openapi: string;
   fetchedAt?: number;
@@ -37,7 +40,9 @@ export function useAscRefresh(start: () => void): void {
 }
 
 export function findCachedIndex(): AscIndex | undefined {
-  return (mem ??= readJson<AscIndex>(cache(), CACHE_FILE));
+  if (mem) return mem;
+  const stored = readJson<AscIndex>(cache(), CACHE_FILE);
+  return (mem = stored?.format === INDEX_FORMAT ? stored : undefined);
 }
 
 export function readCachedIndex(): AscIndex {
@@ -135,6 +140,14 @@ function deriveIndex(spec: any): AscIndex {
     return out;
   };
 
+  const vendorJson = (op: any): string | undefined => {
+    const types = Object.entries<any>(op.responses ?? {})
+      .filter(([status]) => status.startsWith("2"))
+      .flatMap(([, response]) => Object.keys(response?.content ?? {}));
+    if (types.includes("application/json")) return undefined;
+    return types.find((type) => type.endsWith("+json"));
+  };
+
   const paths: AscIndex["paths"] = {};
   for (const [path, ops] of Object.entries<any>(spec.paths ?? {})) {
     for (const method of METHODS) {
@@ -160,11 +173,14 @@ function deriveIndex(spec: any): AscIndex {
         .filter((p: any) => p?.in === "query")
         .map((p: any) => p.name);
       if (query.length) entry.query = query;
+      const accept = method === "get" ? vendorJson(op) : undefined;
+      if (accept) entry.accept = accept;
       (paths[path] ??= {})[method] = entry;
     }
   }
 
   return {
+    format: INDEX_FORMAT,
     specVersion: String(spec.info?.version ?? "unknown"),
     openapi: String(spec.openapi ?? "unknown"),
     paths,
