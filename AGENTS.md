@@ -78,7 +78,7 @@ self-describing npm project — clone it, install, `superwall dev`:
   `paywallSettingsOf` (the framework's `build/settings.ts`) resolves them — together with the web checkout destination and
   background — at build, the version push carries them, promote stamps them
   onto the paywall columns SDKs read, and an omitted key resets to its
-  default. Products are the one per-platform field and travel separately. A surface without `config.ts` is invalid; product data comes from
+  default. `scrollEnabled` may be one value per platform (`{ ios: false, android: true }`, an unnamed platform gets `true`): each platform build resolves it into `scroll_enabled` and `data-sw-scroll`, and the provider re-resolves the attribute by the device the host reports (Android's `false` also blocks in-page scrolling, which is why it exists). Products are the other per-platform field and travel separately. A surface without `config.ts` is invalid; product data comes from
   Superwall alone, never from the file) + an `app/` route tree (**routes only**: every `.tsx` is a
   route, directories prefix the name, `index.tsx` is the entry, and `layout.tsx`
   (which may also export `entry`, the stack to open on) is the one reserved name — anything else in `app/` is a diagnostic telling you

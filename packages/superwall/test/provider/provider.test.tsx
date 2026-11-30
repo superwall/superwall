@@ -227,4 +227,40 @@ describe("document attributes", () => {
 
     expect(document.documentElement.getAttribute("data-sw-scroll")).toBe("false");
   });
+
+  const perPlatform = { ...testConfig, scrollEnabled: { ios: false, android: true } };
+
+  it("resolves a per-platform scrollEnabled for an iOS device", async () => {
+    render(<div />, { wrapper: createWrapper({ config: perPlatform }) });
+    await flush();
+
+    await waitFor(() =>
+      expect(document.documentElement.getAttribute("data-sw-scroll")).toBe("false"),
+    );
+  });
+
+  it("resolves a per-platform scrollEnabled for an Android device", async () => {
+    document.documentElement.setAttribute("data-sw-scroll", "false");
+    render(<div />, {
+      wrapper: createWrapper({
+        config: perPlatform,
+        host: { device: { platform: "Android", deviceModel: "Pixel 10" } },
+      }),
+    });
+    await flush();
+
+    await waitFor(() =>
+      expect(document.documentElement.getAttribute("data-sw-scroll")).toBe("true"),
+    );
+  });
+
+  it("keeps the built attribute until the host reports a platform", async () => {
+    document.documentElement.setAttribute("data-sw-scroll", "false");
+    render(<div />, {
+      wrapper: createWrapper({ config: perPlatform, host: { device: { platform: "" } } }),
+    });
+    await flush();
+
+    expect(document.documentElement.getAttribute("data-sw-scroll")).toBe("false");
+  });
 });
