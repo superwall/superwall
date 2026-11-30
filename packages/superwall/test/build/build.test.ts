@@ -363,6 +363,36 @@ describe("per-platform product ids", () => {
   }, 120_000);
 });
 
+describe("per-platform scrollEnabled", () => {
+  it("gives each platform build its own scroll_enabled and data-sw-scroll", async () => {
+    const [ios, android] = await Promise.all([
+      buildSnapshot(project(), surface("stores"), { platform: "ios" }),
+      buildSnapshot(project(), surface("stores"), { platform: "android" }),
+    ]);
+
+    expect(ios.settings.scroll_enabled).toBe(false);
+    expect(android.settings.scroll_enabled).toBe(true);
+    expect(ios.html).toContain('data-sw-scroll="false"');
+    expect(android.html).toContain('data-sw-scroll="true"');
+  }, 240_000);
+
+  it("falls back to the default when no platform is given", async () => {
+    const built = await buildSnapshot(project(), surface("stores"), {});
+    expect(built.settings.scroll_enabled).toBe(true);
+    expect(built.html).toContain('data-sw-scroll="true"');
+  }, 120_000);
+
+  it("hands the studio the settings of the platform it previews first", async () => {
+    const payload = await buildStudioProject(
+      FIXTURE,
+      async (file) => (await import(String(file))).default,
+    );
+    const stores = payload.surfaces.find((one) => one.id === "stores");
+    expect(stores?.platforms).toEqual(["ios", "android"]);
+    expect(stores?.settings.scroll_enabled).toBe(false);
+  });
+});
+
 describe("the snapshot's own config carries only its platform's ids", () => {
   const entryFor = (id: string, platform?: string) =>
     fs.readFileSync(

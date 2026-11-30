@@ -10,6 +10,8 @@ import {
   type SuperwallConfig,
   type SuperwallIntroductoryOfferEligibility,
   type SuperwallPresentationConfig,
+  scrollEnabledFor,
+  type SuperwallPlatform,
 } from "@superwall/runtime";
 
 export type PaywallPresentationStyleWire =
@@ -145,7 +147,10 @@ export const allowedHostsWire = (
   return origins.length === 0 ? undefined : origins;
 };
 
-export const paywallSettingsOf = (config: SuperwallConfig | undefined): PaywallSettings => {
+export const paywallSettingsOf = (
+  config: SuperwallConfig | undefined,
+  platform?: SuperwallPlatform,
+): PaywallSettings => {
   const background = backgroundOf(config?.background);
   const destination = webCheckoutDestinationOf(config?.checkout);
   const allowedHosts = allowedHostsWire(config?.allowedHosts);
@@ -153,7 +158,7 @@ export const paywallSettingsOf = (config: SuperwallConfig | undefined): PaywallS
     presentation_style: presentationStyleWire(config?.presentation),
     feature_gating: config?.featureGating === "gated" ? "gated" : "non_gated",
     on_device_cache: config?.onDeviceCacheEnabled ?? true,
-    scroll_enabled: config?.scrollEnabled ?? true,
+    scroll_enabled: scrollEnabledFor(config?.scrollEnabled, platform),
     game_controller_enabled: config?.gameControllerEnabled ?? false,
     ...(config?.introductoryOfferEligibility === undefined
       ? {}

@@ -19,6 +19,14 @@ describe("documentAttributes", () => {
       "data-sw-scroll": "false",
     });
   });
+
+  it("resolves a per-platform scrollEnabled for the platform it renders", () => {
+    const config = { scrollEnabled: { ios: false, android: true } };
+    expect(documentAttributes(config, "ios")["data-sw-scroll"]).toBe("false");
+    expect(documentAttributes(config, "android")["data-sw-scroll"]).toBe("true");
+    expect(documentAttributes(config, "web")["data-sw-scroll"]).toBe("true");
+    expect(documentAttributes(config)["data-sw-scroll"]).toBe("true");
+  });
 });
 
 describe("checkout wire", () => {
@@ -192,6 +200,15 @@ describe("paywallSettingsOf", () => {
     expect(paywallSettingsOf({ featureGating: "nonGated" })).toMatchObject({
       feature_gating: "non_gated",
     });
+  });
+
+  it("resolves a per-platform scrollEnabled for the platform being pushed", () => {
+    const config = { scrollEnabled: { ios: false, android: true } };
+    expect(paywallSettingsOf(config, "ios").scroll_enabled).toBe(false);
+    expect(paywallSettingsOf(config, "android").scroll_enabled).toBe(true);
+    expect(paywallSettingsOf(config, "web").scroll_enabled).toBe(true);
+    expect(paywallSettingsOf(config).scroll_enabled).toBe(true);
+    expect(paywallSettingsOf({ scrollEnabled: false }, "android").scroll_enabled).toBe(false);
   });
 
   it("includes the background and checkout destination only when the config sets them", () => {

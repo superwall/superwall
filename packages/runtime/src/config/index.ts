@@ -7,6 +7,7 @@ import type { SuperwallNotificationsConfig } from "./notifications";
 import type { SuperwallPresentationConfig } from "./presentation";
 import type { SuperwallPostPurchase } from "./postPurchase";
 import type { SuperwallProductSlotInput } from "./products";
+import type { SuperwallScrollEnabledConfig } from "./scroll";
 import type { SuperwallTeleportConfig } from "./teleport";
 
 export type SuperwallIntroductoryOfferEligibility = "automatic" | "eligible" | "ineligible";
@@ -59,8 +60,13 @@ export type SuperwallConfig<
   /** Forward game controller input to the paywall. Default: `false`. */
   gameControllerEnabled?: boolean;
 
-  /** Whether the webview scrolls. Default: `true`. */
-  scrollEnabled?: boolean;
+  /**
+   * Whether the webview scrolls: one value for every platform, or one per
+   * platform (`{ ios: false, android: true }`). On Android `false` also
+   * blocks scroll areas inside the page. A platform the map does not name
+   * scrolls. Default: `true`.
+   */
+  scrollEnabled?: SuperwallScrollEnabledConfig;
 
   /** Cache the paywall on device for instant presentation. Default: `true`. */
   onDeviceCacheEnabled?: boolean;
@@ -151,6 +157,7 @@ export type {
 export { normalizePlatform, SUPERWALL_PLATFORMS, type SuperwallPlatform } from "./platforms";
 export { dismissesOnPurchase, type SuperwallPostPurchase } from "./postPurchase";
 export type { SuperwallPresentationConfig, SuperwallPresentationStyle } from "./presentation";
+export { scrollEnabledFor, type SuperwallScrollEnabledConfig } from "./scroll";
 export {
   teleportOf,
   type ResolvedTeleport,

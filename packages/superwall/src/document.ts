@@ -1,8 +1,10 @@
 import {
   backgroundOf,
+  scrollEnabledFor,
   type ResolvedBackground,
   type SuperwallConfig,
   type SuperwallDeviceVariables,
+  type SuperwallPlatform,
 } from "@superwall/runtime";
 import { cutoutOf, idiomOf, modelOf, platformOf } from "./device";
 import type { SuperwallHost } from "./host";
@@ -18,9 +20,10 @@ const presentationOf = (config: SuperwallConfig | undefined): DocumentPresentati
 
 export const documentAttributes = (
   config: SuperwallConfig | undefined,
+  platform?: SuperwallPlatform,
 ): Record<string, string> => ({
   "data-sw-generation": String(SUPERWALL_GENERATION),
-  "data-sw-scroll": String(config?.scrollEnabled ?? true),
+  "data-sw-scroll": String(scrollEnabledFor(config?.scrollEnabled, platform)),
   "data-sw-presentation": presentationOf(config),
 });
 
@@ -87,10 +90,11 @@ export type DocumentOptions = {
   title: string;
   config: SuperwallConfig;
   entry: string;
+  platform?: SuperwallPlatform;
 };
 
-export const renderDocument = ({ title, config, entry }: DocumentOptions): string => {
-  const attributes = Object.entries(documentAttributes(config))
+export const renderDocument = ({ title, config, entry, platform }: DocumentOptions): string => {
+  const attributes = Object.entries(documentAttributes(config, platform))
     .map(([name, value]) => ` ${name}="${value}"`)
     .join("");
 
