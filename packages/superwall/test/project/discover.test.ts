@@ -92,11 +92,34 @@ describe("discoverProject", () => {
 
     expect(project.surfaces).toEqual([]);
     expect(project.diagnostics).toEqual([
-      "paywalls/BadName: IDs must be lowercase kebab-case",
+      "paywalls/BadName: IDs must be lowercase kebab-case (a-z, 0-9 and -, starting with a letter or digit) — rename it to paywalls/bad-name",
       "paywalls/no-config has no config.ts — every paywall needs one (definePaywall)",
       'paywalls/no-routes: missing app/index.tsx — every paywall starts at "index"',
       "funnels/also-no-config has no config.ts — every funnel needs one (definePaywall)",
     ]);
+  });
+
+  it("suggests a kebab-case rename for an invalid ID, and none when nothing is left", () => {
+    const project = discoverProject(
+      scaffold([
+        "superwall/paywalls/pw_reads/config.ts",
+        "superwall/paywalls/pw_reads/app/index.tsx",
+        "superwall/paywalls/_Trial__Offer_/app/index.tsx",
+        "superwall/funnels/__/app/index.tsx",
+        "superwall/paywalls/ok-one/config.ts",
+        "superwall/paywalls/ok-one/app/index.tsx",
+      ]),
+    );
+
+    expect(project.surfaces.map((surface) => surface.id)).toEqual(["ok-one"]);
+    expect(project.diagnostics).toEqual(
+      expect.arrayContaining([
+        "paywalls/pw_reads: IDs must be lowercase kebab-case (a-z, 0-9 and -, starting with a letter or digit) — rename it to paywalls/pw-reads",
+        "paywalls/_Trial__Offer_: IDs must be lowercase kebab-case (a-z, 0-9 and -, starting with a letter or digit) — rename it to paywalls/trial-offer",
+        "funnels/__: IDs must be lowercase kebab-case (a-z, 0-9 and -, starting with a letter or digit)",
+      ]),
+    );
+    expect(project.diagnostics).toHaveLength(3);
   });
 
   it("only a top-level index.tsx satisfies the entry route", () => {

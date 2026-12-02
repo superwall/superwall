@@ -38,6 +38,19 @@ export type Project = {
 
 const SURFACE_ID = /^[a-z0-9][a-z0-9-]*$/;
 
+const kebabCase = (id: string): string =>
+  id
+    .replace(/([a-z0-9])([A-Z])/g, "$1-$2")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+
+const invalidIdReport = (kind: SurfaceKind, id: string): string => {
+  const rule = `${kind}s/${id}: IDs must be lowercase kebab-case (a-z, 0-9 and -, starting with a letter or digit)`;
+  const suggestion = kebabCase(id);
+  return SURFACE_ID.test(suggestion) ? `${rule} — rename it to ${kind}s/${suggestion}` : rule;
+};
+
 const fileIfExists = (file: string): string | undefined => (fs.existsSync(file) ? file : undefined);
 
 const listDirs = (parent: string): string[] =>
@@ -153,7 +166,7 @@ const discoverSurface = (
   diagnostics: string[],
 ): DiscoveredSurface | undefined => {
   if (!SURFACE_ID.test(id)) {
-    diagnostics.push(`${kind}s/${id}: IDs must be lowercase kebab-case`);
+    diagnostics.push(invalidIdReport(kind, id));
     return undefined;
   }
   const label = `${kind}s/${id}`;
