@@ -594,6 +594,9 @@ superwall asc screenshots upload --subscription <id> paywall.png
 superwall asc submit --asc-app com.acme.app --group <id> --subscription <id>
 ```
 
+`prices set` on an approved subscription schedules the change: `--start-date`
+defaults to tomorrow (UTC), the earliest date Apple accepts.
+
 Every change takes `--dry-run`: it prints each request it would send, bodies
 included, and changes nothing. Deletes ask first (`--yes` in scripts).
 
