@@ -1,7 +1,14 @@
+import { stillness } from "../../navigation/animation";
+import { createPageDim } from "../pageDim";
 import { FOOTER_BRAND, STATUS_MARKS, SUPERWALL_LOGO_PATHS, TELEPORT_SCREEN_CSS } from "./styles";
 
 const STYLE_ID = "sw-teleport-style";
 const EXIT_MS = 200;
+/** How much Safari 26 dims the page, but not its own bars, under its "Open in app?" prompt. */
+const PROMPT_DIM = 0.4;
+/** How long Safari takes to fade that dim, at a constant rate. */
+const PROMPT_MS = 200;
+const LINEAR = [0, 0, 1, 1] as const;
 const SPINNER_RADIUS = 14;
 const SPINNER_CIRCUMFERENCE = 2 * Math.PI * SPINNER_RADIUS;
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -413,10 +420,12 @@ export const createReturnDim = (): ReturnDim => {
   ensureStyle();
   const root = element("div", "sw-teleport-dim");
   root.setAttribute("aria-hidden", "true");
-  root.dataset.state = "closed";
-  document.body.append(root);
-  void root.offsetWidth;
   root.dataset.state = "open";
+  document.body.append(root);
+  const dim = createPageDim(root, 0.85);
+  const prompt = createPageDim(element("div", ""), PROMPT_DIM);
+  dim.fade(1, stillness() ? 0 : 200, [0.23, 1, 0.32, 1]);
+  prompt.fade(1, PROMPT_MS, LINEAR);
 
   let removed = false;
   return {
@@ -441,11 +450,13 @@ export const createReturnDim = (): ReturnDim => {
       if (removed) return;
       removed = true;
       root.dataset.state = "closing";
-      const detach = () => root.remove();
-      root.addEventListener("transitionend", (event) => {
-        if (event.target === root) detach();
-      });
-      setTimeout(detach, EXIT_MS + 50);
+      dim.fade(0, stillness() ? 0 : EXIT_MS, [0.4, 0, 0.2, 1]);
+      prompt.fade(0, PROMPT_MS, LINEAR);
+      setTimeout(() => {
+        dim.remove();
+        prompt.remove();
+        root.remove();
+      }, EXIT_MS + 50);
     },
   };
 };

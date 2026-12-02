@@ -1,11 +1,12 @@
 import * as React from "react";
 import { isLoading, subscribeLoading } from "../loading";
+import { createPageDim, type PageDim } from "../pageDim";
 
 const SPINNER = `<svg class="sw-loader-spinner" width="37" height="37" viewBox="0 0 37 37" aria-hidden="true"><rect class="sw-loader-spoke" x="15.975" y="0.99" width="5.05" height="12.02" rx="2.525" fill="white" transform="rotate(0 18.5 18.5)" style="animation-delay:-0.800s"/><rect class="sw-loader-spoke" x="15.975" y="0.99" width="5.05" height="12.02" rx="2.525" fill="white" transform="rotate(45 18.5 18.5)" style="animation-delay:-0.700s"/><rect class="sw-loader-spoke" x="15.975" y="0.99" width="5.05" height="12.02" rx="2.525" fill="white" transform="rotate(90 18.5 18.5)" style="animation-delay:-0.600s"/><rect class="sw-loader-spoke" x="15.975" y="0.99" width="5.05" height="12.02" rx="2.525" fill="white" transform="rotate(135 18.5 18.5)" style="animation-delay:-0.400s"/><rect class="sw-loader-spoke" x="15.975" y="0.99" width="5.05" height="12.02" rx="2.525" fill="white" transform="rotate(180 18.5 18.5)" style="animation-delay:-0.400s"/><rect class="sw-loader-spoke" x="15.975" y="0.99" width="5.05" height="12.02" rx="2.525" fill="white" transform="rotate(225 18.5 18.5)" style="animation-delay:-0.300s"/><rect class="sw-loader-spoke" x="15.975" y="0.99" width="5.05" height="12.02" rx="2.525" fill="white" transform="rotate(270 18.5 18.5)" style="animation-delay:-0.200s"/><rect class="sw-loader-spoke" x="15.975" y="0.99" width="5.05" height="12.02" rx="2.525" fill="white" transform="rotate(315 18.5 18.5)" style="animation-delay:-0.100s"/></svg>`;
 
 const STYLE = `
 .sw-loader {
-  position: fixed;
+  position: absolute;
   inset: 0;
   z-index: 999999;
   display: flex;
@@ -27,12 +28,6 @@ const STYLE = `
 .sw-loader-dim {
   position: absolute;
   inset: 0;
-  background: rgba(0, 0, 0, 0.2575);
-  opacity: 0;
-  transition: opacity 350ms cubic-bezier(0.42, 0, 0.58, 1);
-}
-.sw-loader[data-state="active"] .sw-loader-dim {
-  opacity: 1;
 }
 .sw-loader-hud {
   position: relative;
@@ -87,6 +82,16 @@ const STYLE = `
  */
 export const LoadingOverlay = () => {
   const loading = React.useSyncExternalStore(subscribeLoading, isLoading, () => false);
+  const [dim, setDim] = React.useState<PageDim>();
+  const attachDim = React.useCallback((node: HTMLDivElement) => {
+    const made = createPageDim(node, 0.2575);
+    setDim(made);
+    return () => made.remove();
+  }, []);
+
+  React.useEffect(() => {
+    dim?.fade(loading ? 1 : 0, loading ? 350 : 300, [0.42, 0, 0.58, 1]);
+  }, [dim, loading]);
 
   return (
     <div
@@ -97,7 +102,7 @@ export const LoadingOverlay = () => {
       aria-busy={loading}
     >
       <style>{STYLE}</style>
-      <div className="sw-loader-dim" />
+      <div className="sw-loader-dim" ref={attachDim} />
       <div className="sw-loader-hud" dangerouslySetInnerHTML={{ __html: SPINNER }} />
     </div>
   );

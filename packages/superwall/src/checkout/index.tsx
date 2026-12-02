@@ -51,3 +51,5 @@ export type {
 export type { CheckoutError } from "./elements";
 export { PurchaseButton } from "./form/PurchaseButton";
 export type { PurchaseButtonProps } from "./form/PurchaseButton";
+export { createPageDim } from "./pageDim";
+export type { Curve, PageDim } from "./pageDim";
