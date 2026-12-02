@@ -8,6 +8,8 @@ export const command = defineCommand({
   details: `Each -d names an attribute or a relationship of the body; its type comes from Apple's
 schema and its id from the path. A body the schema would refuse is stopped before it is
 sent (--force sends it as-is). superwall asc docs <path> patch lists the fields.
+included:=[...] and meta:={...} stay at the top level of the body, beside data, for
+Apple's inline-created resources (\${local-id}).
 
 Executes an arbitrary App Store Connect PATCH through the signed proxy, with schema validation unless force is set. It can overwrite attributes, relationships and distribution settings.`,
   args: {

@@ -8,6 +8,8 @@ export const command = defineCommand({
   details: `Each -d names an attribute or a relationship of the body; its type comes from Apple's
 schema. A body the schema would refuse is stopped before it is sent (--force sends it
 as-is). superwall asc docs <path> post lists the fields.
+included:=[...] and meta:={...} stay at the top level of the body, beside data, for
+Apple's inline-created resources (\${local-id}).
 
 Executes an arbitrary App Store Connect POST through the signed proxy, with schema validation unless force is set. It can submit reviews, release versions or replace price schedules; repeating a call may repeat its effects.`,
   args: {
@@ -27,6 +29,10 @@ Executes an arbitrary App Store Connect POST through the signed proxy, with sche
   },
   examples: [
     ["asc post /v1/subscriptionGroups -d referenceName=Pro -d app=<asc-app-id>", "Create a subscription group"],
+    [
+      `asc post /v1/appCustomProductPages -d name=Spring -d app=<asc-app-id> -d 'appCustomProductPageVersions:=["\${v1}"]' -d 'included:=[{"type":"appCustomProductPageVersions","id":"\${v1}"}]'`,
+      "Create a custom product page with an inline-created version",
+    ],
   ],
   auth: "required",
   json: true,
