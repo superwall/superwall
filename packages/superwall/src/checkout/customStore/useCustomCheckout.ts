@@ -133,7 +133,6 @@ export const useCustomCheckout = () => {
       }
       purchaseEventsFor(session).emit("start", { referenceName: reference });
       setStatus("preparing");
-      startLoading();
       let started: Awaited<ReturnType<typeof requestCustomStoreSession>>;
       try {
         started = await requestCustomStoreSession(snapshot, product!);
@@ -145,7 +144,6 @@ export const useCustomCheckout = () => {
           ? error
           : new CustomStoreCheckoutError(message);
       } finally {
-        stopLoading();
         release();
       }
       host.customStarted(productIdentifier, started.checkoutContextId, started.customTransactionId);

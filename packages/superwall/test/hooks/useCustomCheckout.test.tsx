@@ -256,6 +256,7 @@ describe("useCustomCheckout", () => {
     const starting = hook().start("monthly");
     await flush();
     expect(hook().status).toBe("preparing");
+    expect(isLoading()).toBe(false);
     held.shift()!(session);
     const checkout = await starting;
     await flush();
@@ -264,6 +265,7 @@ describe("useCustomCheckout", () => {
     const completing = hook().complete(checkout);
     await flush();
     expect(hook().status).toBe("confirming");
+    expect(isLoading()).toBe(true);
     held.shift()!({ status: "completed" });
     await completing;
     await flush();
