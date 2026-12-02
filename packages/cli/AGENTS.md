@@ -121,7 +121,13 @@ skill.
   Projects are not a resource: `--project`
   only narrows `--app`. `asc keys`: `create` signs in to Apple, or saves a held
   key with `--key-file`; `update --team` replaces an org key; `import` reuses an
-  org key (`--from` names one); `delete` removes. Help never prints a bare
+  org key (`--from` names one); `delete` removes. An org may keep several keys
+  per Apple team; the proxy signs with the team's default (`is_default` in
+  `asc keys list`) unless `--key <key id>` sends `X-Superwall-Asc-Key-Id`, checked
+  against the org's keys before anything is sent. Without `--team` the asc
+  commands refuse only when the keys cover different teams. `keys delete --key-id`
+  and `keys update --replace` pick one key (`?key_id=`); without them the API acts
+  on the default. Nothing sets the default: it follows Apple access. Help never prints a bare
   `/path`: terminals like Ghostty link anything that starts with `/`.
 - **How the CLI finds things**: the API has no single-application endpoint, so
   an app outside the current organization is found through a paywall that names

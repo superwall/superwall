@@ -27,6 +27,7 @@ export interface AscScope {
   app?: string;
   project?: string;
   team?: string;
+  key?: string;
 }
 
 export interface AscRow {

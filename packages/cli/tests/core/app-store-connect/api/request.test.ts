@@ -97,6 +97,64 @@ test("no App Store Connect key, or several, stops before Apple is called", async
   assert.ok(!several.requests.some((request) => request.path.includes("/proxy/")));
 });
 
+test("several keys for one team sign through that team with its default key, without a warning", async () => {
+  const twin = fakeAscApi({}, [
+    { team_id: "654WA6T89J", key_id: "BLRAT3B99H", is_default: true },
+    { team_id: "654WA6T89J", key_id: "95T4G3H96C", is_default: false },
+  ]);
+  const result = await runCommand(get, { api: twin.api, args: { path: "/v1/apps" }, json: true });
+  assert.deepEqual(result.said("error"), []);
+  assert.deepEqual(result.said("warn"), []);
+  const sent = twin.requests.at(-1);
+  assert.equal(sent?.path, "/v2/organizations/7/app-store-connect/proxy/654WA6T89J/v1/apps");
+  assert.equal(sent?.headers, undefined);
+});
+
+test("distinct teams are listed once each, however many keys each has", async () => {
+  const mixed = fakeAscApi({}, [{ team_id: "T1" }, { team_id: "T1" }, { team_id: "T2" }]);
+  const refused = await runCommand(get, { api: mixed.api, args: { path: "/v1/apps" } });
+  assert.equal(errorOf(refused), "Multiple App Store Connect teams (T1, T2). Pass --team <id>.");
+  assert.ok(!mixed.requests.some((request) => request.path.includes("/proxy/")));
+});
+
+const KEYS = [
+  { team_id: "654WA6T89J", key_id: "95T4G3H96C", is_default: true },
+  { team_id: "654WA6T89J", key_id: "BLRAT3B99H" },
+  { team_id: "T2", key_id: "K2", is_default: true },
+];
+
+test("--key signs with that key: its team is found from it, and the proxy gets the key header", async () => {
+  const { api, requests } = fakeAscApi({}, KEYS);
+  const result = await runCommand(get, { api, args: { path: "/v1/apps" }, flags: { key: "BLRAT3B99H" }, json: true });
+  assert.deepEqual(result.said("error"), []);
+  assert.deepEqual(requests.at(-1), {
+    method: "GET",
+    path: "/v2/organizations/7/app-store-connect/proxy/654WA6T89J/v1/apps",
+    headers: { "X-Superwall-Asc-Key-Id": "BLRAT3B99H" },
+  });
+
+  await runCommand(post, { api, args: { path: "/v1/things" }, flags: { d: ["name=Widget"], key: "K2", team: "T2", force: true }, json: true });
+  assert.equal(requests.at(-1)?.path, "/v2/organizations/7/app-store-connect/proxy/T2/v1/things");
+  assert.deepEqual(requests.at(-1)?.headers, { "X-Superwall-Asc-Key-Id": "K2" });
+});
+
+test("--key naming a key that isn't on the team refuses before anything is sent", async () => {
+  const { api, requests } = fakeAscApi({}, KEYS);
+  const wrongTeam = await runCommand(get, { api, args: { path: "/v1/apps" }, flags: { key: "K2", team: "654WA6T89J" } });
+  assert.equal(
+    errorOf(wrongTeam),
+    "Key K2 isn't one of team 654WA6T89J's App Store Connect keys: 95T4G3H96C (team 654WA6T89J, default), BLRAT3B99H (team 654WA6T89J). Nothing was sent. Run `superwall asc keys list`.",
+  );
+  process.exitCode = undefined;
+  const unknown = await runCommand(get, { api, args: { path: "/v1/apps" }, flags: { key: "NOPE" } });
+  assert.match(errorOf(unknown) ?? "", /^Key NOPE isn't one of the organization's App Store Connect keys: 95T4G3H96C .*, K2 \(team T2, default\)\. Nothing was sent\./);
+  process.exitCode = undefined;
+  const noKeys = fakeAscApi({}, [{ team_id: "T9" }]);
+  const empty = await runCommand(get, { api: noKeys.api, args: { path: "/v1/apps" }, flags: { key: "NOPE", team: "T8" } });
+  assert.equal(errorOf(empty), "Key NOPE isn't one of team T8's App Store Connect keys. Nothing was sent. Run `superwall asc keys list`.");
+  assert.ok(![...requests, ...noKeys.requests].some((request) => request.path.includes("/proxy/")));
+});
+
 const OVERVIEW = "GET /internal/v2/applications/20/integrations/overview";
 
 test("with --app and no organization key, the error names the key saved on that app and the promote command", async () => {

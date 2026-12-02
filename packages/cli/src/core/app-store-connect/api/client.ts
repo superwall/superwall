@@ -30,8 +30,10 @@ export function createAscConfig(api: SuperwallApi, c: AscCredentials): Promise<R
   });
 }
 
-export function replaceAscConfig(api: SuperwallApi, teamId: string, c: AscCredentials): Promise<Row> {
-  return api.patch<Row>(`${ascBase(api)}/${teamId}`, {
+const keyQuery = (keyId: string | undefined) => (keyId ? `?key_id=${encodeURIComponent(keyId)}` : "");
+
+export function replaceAscConfig(api: SuperwallApi, teamId: string, c: AscCredentials, replacing?: string): Promise<Row> {
+  return api.patch<Row>(`${ascBase(api)}/${teamId}${keyQuery(replacing)}`, {
     key_id: c.keyId,
     issuer_id: c.issuerId,
     private_key: c.privateKey,
@@ -98,8 +100,24 @@ export async function findAppNotificationUrl(api: SuperwallApi, app: AppRef): Pr
   return res.url;
 }
 
-export function removeAscConfig(api: SuperwallApi, teamId: string): Promise<{ success: boolean }> {
-  return api.del<{ success: boolean }>(`${ascBase(api)}/${teamId}`);
+export function removeAscConfig(api: SuperwallApi, teamId: string, keyId?: string): Promise<{ success: boolean }> {
+  return api.del<{ success: boolean }>(`${ascBase(api)}/${teamId}${keyQuery(keyId)}`);
+}
+
+export const ASC_KEY_HEADER = "X-Superwall-Asc-Key-Id";
+
+type ApiOptions = Parameters<SuperwallApi["get"]>[1];
+
+export function withAscKey(api: SuperwallApi, keyId: string): SuperwallApi {
+  const keyed = <O extends ApiOptions>(options?: O) => ({ ...options, headers: { ...options?.headers, [ASC_KEY_HEADER]: keyId } });
+  return {
+    ...api,
+    get: <T>(path: string, options?: ApiOptions) => api.get<T>(path, keyed(options)),
+    post: <T>(path: string, body: unknown, options?: ApiOptions) => api.post<T>(path, body, keyed(options)),
+    put: <T>(path: string, body: unknown, options?: ApiOptions) => api.put<T>(path, body, keyed(options)),
+    patch: <T>(path: string, body: unknown, options?: ApiOptions) => api.patch<T>(path, body, keyed(options)),
+    del: <T>(path: string, options?: Parameters<SuperwallApi["del"]>[1]) => api.del<T>(path, keyed(options)),
+  };
 }
 
 export function ascProxy<T>(

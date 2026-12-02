@@ -1,4 +1,4 @@
-import { app, dryRun, project, team } from "@/program/flags";
+import { app, ascKey, dryRun, project, team } from "@/program/flags";
 import { defineCommand } from "@/program/command";
 import { runAscWrite } from "@/core/app-store-connect/api/request";
 
@@ -11,6 +11,7 @@ export const command = defineCommand({
   flags: {
     dryRun: { ...dryRun, describe: "Print the request it would send; send nothing" },
     team: { ...team, describe: "Apple team id, when your organization has several" },
+    key: ascKey,
     app: { ...app, describe: "Picks the organization: id, name or dashboard link of one of its apps. The organization's key signs the request, not a key saved on the app" },
     project,
   },
@@ -22,6 +23,6 @@ export const command = defineCommand({
   prompts: true,
   mcp: "destructive",
   async run(ctx, { args, flags }) {
-    await runAscWrite(ctx, "delete", args.path, { data: [], team: flags.team, force: false, dryRun: flags.dryRun });
+    await runAscWrite(ctx, "delete", args.path, { data: [], team: flags.team, key: flags.key, force: false, dryRun: flags.dryRun });
   },
 });
