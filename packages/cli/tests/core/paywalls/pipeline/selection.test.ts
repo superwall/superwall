@@ -8,7 +8,9 @@ import {
   resolveProjectDir,
   resolveProjectDirs,
   selectSurfaces,
+  skippedDiagnostics,
 } from "@/core/paywalls/pipeline/selection";
+import { LAYOUT_HINT } from "@/core/paywalls/pipeline/output";
 import type { FrameworkProject, FrameworkSurface } from "@/core/paywalls/project/framework";
 import { selectRenderer } from "@/ui/select";
 
@@ -213,4 +215,64 @@ test("needsWork compares against the last pushed snapshot, never the live one", 
   assert.equal(needsWork(built, built, other), false, "already pushed, even though live is older");
   assert.equal(needsWork(built, undefined, built), false, "live implies it was pushed");
   assert.equal(needsWork(built, built, built), false, "pushed and live");
+});
+
+const SNAKE = "paywalls/pw_reads: IDs must be lowercase kebab-case — rename it to paywalls/pw-reads";
+const NO_INDEX = 'funnels/intro: missing app/index.tsx — every funnel starts at "index"';
+
+const mixedProject = (diagnostics: string[]): FrameworkProject => ({
+  root: "/tmp",
+  superwallDir: "/tmp",
+  surfaces: [surfaceOf("alpha")],
+  diagnostics,
+});
+
+test("skippedDiagnostics keeps only the reasons a directory produced no surface", () => {
+  const dirty = { ...surfaceOf("beta"), diagnostics: ["beta is broken"] };
+  const project: FrameworkProject = {
+    root: "/tmp",
+    superwallDir: "/tmp",
+    surfaces: [surfaceOf("alpha"), dirty],
+    diagnostics: [SNAKE, "beta is broken", NO_INDEX],
+  };
+
+  assert.deepEqual(skippedDiagnostics(project), [SNAKE, NO_INDEX]);
+  assert.deepEqual(skippedDiagnostics({ ...project, diagnostics: ["beta is broken"] }), []);
+});
+
+test("selectSurfaces says why a project with only skipped directories found nothing", () => {
+  const project: FrameworkProject = { root: "/tmp", superwallDir: "/tmp", surfaces: [], diagnostics: [SNAKE] };
+  const both: FrameworkProject = { ...project, diagnostics: [SNAKE, NO_INDEX] };
+
+  assert.throws(() => selectSurfaces(project, []), {
+    message: `No paywalls or funnels found — ${LAYOUT_HINT}.\n\n1 directory was skipped:\n${SNAKE}`,
+  });
+  assert.throws(() => selectSurfaces(project, ["pw_reads"]), {
+    message: `No paywall or funnel named "pw_reads" — ${LAYOUT_HINT}.\n\n1 directory was skipped:\n${SNAKE}`,
+  });
+  assert.throws(() => selectSurfaces(both, []), {
+    message: `No paywalls or funnels found — ${LAYOUT_HINT}.\n\n2 directories were skipped:\n${SNAKE}\n${NO_INDEX}`,
+  });
+});
+
+test("selectSurfaces keeps a valid surface and names the skipped one when an --id misses", () => {
+  const project = mixedProject([SNAKE]);
+
+  assert.deepEqual(
+    selectSurfaces(project, []).map((surface) => surface.id),
+    ["alpha"],
+  );
+  assert.throws(() => selectSurfaces(project, ["pw_reads"]), {
+    message: `No paywall or funnel named "pw_reads" — this project has: alpha.\n\n1 directory was skipped:\n${SNAKE}`,
+  });
+});
+
+test("requireClean refuses a full push that would silently leave a skipped directory out", () => {
+  const project = mixedProject([SNAKE]);
+
+  assert.throws(
+    () => requireClean(selectSurfaces(project, []), skippedDiagnostics(project)),
+    /pw_reads: IDs must be lowercase kebab-case[\s\S]*Publishing is immutable/,
+  );
+  assert.doesNotThrow(() => requireClean(selectSurfaces(project, ["alpha"])));
 });

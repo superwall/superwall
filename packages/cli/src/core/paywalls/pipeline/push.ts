@@ -67,10 +67,12 @@ import {
 } from "./output";
 import {
   needsWork,
+  parseIds,
   requireClean,
   requireProject,
   resolveProjectDir,
   selectSurfaces,
+  skippedDiagnostics,
   storesDiffer,
 } from "./selection";
 
@@ -523,10 +525,13 @@ export async function runPushPipeline(context: PushContext, options: PushOptions
     frameworkVersion: installed,
   });
   const surfaces = selectSurfaces(project, options.ids ?? []);
-  requireClean(surfaces);
+  const skippedDirs = skippedDiagnostics(project);
+  const pushingEverything = parseIds(options.ids ?? []).length === 0;
+  requireClean(surfaces, pushingEverything ? skippedDirs : []);
   const publishNote = resolveNote(options.message);
 
   ui.intro(`Superwall ${pc.dim(`v${VERSION}`)}`);
+  if (!pushingEverything) for (const problem of skippedDirs) ui.warn(problem);
 
   const renames = await resolveRenames({
     superwallDir: project.superwallDir,
