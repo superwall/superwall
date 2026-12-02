@@ -64,18 +64,67 @@ describe("a page dim", () => {
     expect(root()).toEqual(["rgb(128, 128, 128)", "rgb(128, 128, 128)"]);
   });
 
-  it("looks past a root colour that is not written as rgb", () => {
-    html.style.backgroundColor = "rgb(200, 200, 200)";
-    const read = window.getComputedStyle.bind(window);
-    vi.spyOn(window, "getComputedStyle").mockImplementation((node) =>
-      node === body ? { ...read(node), backgroundColor: "color(display-p3 1 0 0)" } : read(node),
-    );
+  it.each(["currentcolor", "color(made-up 1 0 0)"])(
+    "looks past a root colour it cannot read: %s",
+    (unreadable) => {
+      html.style.backgroundColor = "rgb(200, 200, 200)";
+      const read = window.getComputedStyle.bind(window);
+      vi.spyOn(window, "getComputedStyle").mockImplementation((node) =>
+        node === body ? { ...read(node), backgroundColor: unreadable } : read(node),
+      );
+      const { dim } = dimOn(0.5);
+
+      dim.fade(1, 0);
+
+      expect(root()[0]).toBe("rgb(100, 100, 100)");
+      vi.restoreAllMocks();
+    },
+  );
+
+  it("dims a dark OKLCH page from its own colour, not from white", () => {
+    body.style.backgroundColor = "oklch(0.2 0.05 260)";
+    const { dim } = dimOn(0.2575);
+
+    dim.fade(1, 0);
+
+    expect(root()).toEqual(["rgb(6, 16, 33)", "rgb(6, 16, 33)"]);
+  });
+
+  it("dims a Display P3 body over a clear document element from the body's colour", () => {
+    body.style.backgroundColor = "color(display-p3 1 0 0)";
+    const { dim } = dimOn(0.2575);
+
+    dim.fade(1, 0);
+
+    expect(root()).toEqual(["rgb(189, 0, 0)", "rgb(189, 0, 0)"]);
+  });
+
+  it.each([
+    ["color(srgb 0.2 0.4 0.6)", "rgb(26, 51, 77)"],
+    ["color(srgb-linear 0.2 0.4 0.6)", "rgb(62, 85, 102)"],
+    ["color(display-p3 0.01 0.5 0.9)", "rgb(0, 65, 119)"],
+    ["color(a98-rgb 0.2 0.4 0.6)", "rgb(0, 51, 78)"],
+    ["color(prophoto-rgb 0.2 0.4 0.6)", "rgb(0, 65, 88)"],
+    ["color(prophoto-rgb 0.01 0.02 0.03)", "rgb(0, 2, 3)"],
+    ["color(rec2020 0.2 0.4 0.6)", "rgb(0, 60, 84)"],
+    ["color(rec2020 0.02 0.04 0.06)", "rgb(2, 12, 16)"],
+    ["color(xyz 0.2 0.4 0.6)", "rgb(0, 100, 99)"],
+    ["color(xyz-d65 0.2 0.4 0.6)", "rgb(0, 100, 99)"],
+    ["color(xyz-d50 0.2 0.4 0.6)", "rgb(0, 101, 113)"],
+    ["lab(29.2345 39.3825 20.0664)", "rgb(63, 18, 20)"],
+    ["lab(5 2 -3)", "rgb(9, 8, 11)"],
+    ["lch(52.2345 72.2 56.2)", "rgb(99, 46, 3)"],
+    ["oklab(0.21 0.006 -0.03)", "rgb(11, 11, 19)"],
+    ["oklch(0.145 0 0)", "rgb(5, 5, 5)"],
+    ["oklch(0.7 0.15 150 / 0.5)", "rgb(83, 110, 90)"],
+    ["oklch(none 0.1 none)", "rgb(0, 0, 0)"],
+  ])("reads %s as the sRGB colour the browser shows", (background, dimmed) => {
+    body.style.backgroundColor = background;
     const { dim } = dimOn(0.5);
 
     dim.fade(1, 0);
 
-    expect(root()[0]).toBe("rgb(100, 100, 100)");
-    vi.restoreAllMocks();
+    expect(root()).toEqual([dimmed, dimmed]);
   });
 
   it("blends a translucent body over the document element, as the browser does", () => {
@@ -136,6 +185,69 @@ describe("a page dim", () => {
     vi.advanceTimersByTime(400);
 
     expect(element.style.backgroundColor).toBe("rgba(0, 0, 0, 0.85)");
+  });
+
+  it("blends from a background the page sets while the dim is up, and gives that one back", async () => {
+    html.style.backgroundColor = "rgb(255, 255, 255)";
+    const { dim } = dimOn(0.4);
+    dim.fade(1, 0);
+    expect(root()[0]).toBe("rgb(153, 153, 153)");
+
+    html.style.backgroundColor = "rgb(20, 20, 20)";
+    await Promise.resolve();
+
+    expect(root()).toEqual(["rgb(12, 12, 12)", "rgb(12, 12, 12)"]);
+    expect(priority()).toEqual(["important", "important"]);
+
+    dim.fade(0, 0);
+
+    expect(root()).toEqual(["rgb(20, 20, 20)", ""]);
+    expect(priority()).toEqual(["", ""]);
+  });
+
+  it("gives back a background set in the same turn the dim clears", () => {
+    html.style.backgroundColor = "rgb(255, 255, 255)";
+    body.style.setProperty("background-color", "rgb(255, 255, 255)", "important");
+    const { dim } = dimOn(0.4);
+    dim.fade(1, 0);
+
+    html.style.setProperty("background-color", "rgb(20, 20, 20)", "important");
+    body.style.backgroundColor = "";
+    dim.fade(0, 0);
+
+    expect(root()).toEqual(["rgb(20, 20, 20)", ""]);
+    expect(priority()).toEqual(["important", ""]);
+  });
+
+  it("blends the next frame from a background set since the last one", () => {
+    html.style.backgroundColor = "rgb(255, 255, 255)";
+    const { dim } = dimOn(0.5);
+    dim.fade(1, 0);
+
+    html.style.backgroundColor = "rgb(20, 20, 20)";
+    dim.fade(0.5, 0);
+
+    expect(root()).toEqual(["rgb(15, 15, 15)", "rgb(15, 15, 15)"]);
+  });
+
+  it("follows a root colour that a class turns dark while the dim is up", async () => {
+    const sheet = document.createElement("style");
+    sheet.textContent = "html.dark { background-color: rgb(20, 20, 20); }";
+    document.head.append(sheet);
+    body.style.backgroundColor = "rgba(0, 0, 0, 0)";
+    const { dim } = dimOn(0.5);
+    dim.fade(1, 0);
+    expect(root()[0]).toBe("rgb(128, 128, 128)");
+
+    html.classList.add("dark");
+    await Promise.resolve();
+
+    expect(root()).toEqual(["rgb(10, 10, 10)", "rgb(10, 10, 10)"]);
+
+    dim.fade(0, 0);
+    expect(root()).toEqual(["", "rgba(0, 0, 0, 0)"]);
+    html.classList.remove("dark");
+    sheet.remove();
   });
 
   it("clears at once when removed, mid fade and more than once", () => {
