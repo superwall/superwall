@@ -92,8 +92,6 @@ function parseInput(command: string, operation: AscOperation, words: string[], r
   return { args, flags, yes: raw.yes === true, scope: scopeOf(raw) };
 }
 
-const stringOf = (value: unknown) => (typeof value === "string" && value.trim() !== "" ? value.trim() : undefined);
-
 function scopeOf(raw: Record<string, unknown>): AscScope {
   const scope: AscScope = {};
   for (const key of ["app", "project", "team", "key"] as const) {
@@ -122,7 +120,7 @@ async function runAscResource(ctx: CommandContext<"required">, spec: AscResource
   }
   const [operation, rest] = resolveOperation(spec, words);
   const input = parseInput(`${spec.name} ${operation.name}`, operation, rest, raw);
-  const session: AscSession = await createAscSession(ctx, { team: stringOf(raw.team), key: stringOf(raw.key) });
+  const session: AscSession = await createAscSession(ctx, { team: input.scope.team, key: input.scope.key });
   const output: AscOutput = await operation.run(session, input);
   if (session.dryRun && operation.effect !== "read") return printAscPlan(ctx, session.planned);
   printAscOutput(ctx, output);
