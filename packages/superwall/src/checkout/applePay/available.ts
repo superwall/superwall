@@ -12,8 +12,9 @@ import { applePayErrorOf, type ApplePayError } from "./index";
  * - `"unsupported_browser"`: the page has no
  *   `ApplePaySession.canMakePaymentsWithActiveCard`,
  *   as inside the Android SDK, in Chrome, Firefox or Edge on a desktop, and in
- *   Studio in those browsers. The card sheet may still offer Apple Pay there
- *   through a QR code scanned with an iPhone, which is not direct Apple Pay.
+ *   Studio in those browsers while `device.isApplePayAvailable` is unset in its
+ *   Variables panel. The card sheet may still offer Apple Pay there through a
+ *   QR code scanned with an iPhone, which is not direct Apple Pay.
  * - `"insecure_context"`: the page is not served over HTTPS. Safari offers
  *   Apple Pay only on HTTPS pages, `http://localhost` included.
  * - `"cross_origin_frame"`: the paywall runs in a frame of another origin and
@@ -38,7 +39,9 @@ export type ApplePayUnavailableReason =
  * merchant (`merchant.<hostname>.stripe`). It answers the same way on every
  * host: inside the iOS SDK, on the web, and on a teleport page. Any usable
  * card counts, Apple Cash with no balance too, so `available` means Apple Pay
- * is set up, not that a payment will go through.
+ * is set up, not that a payment will go through. In Studio, turning
+ * `device.isApplePayAvailable` on or off in the Variables panel decides the
+ * answer instead of the browser; while it is unset the browser decides.
  */
 export type UseApplePayResult =
   | {
@@ -122,12 +125,17 @@ type Check = {
 
 const checks = new WeakMap<ApplePaySessionGlobal, Check>();
 
-const askable = (): ApplePaySessionGlobal | UseApplePayResult => {
+let simulated: UseApplePayResult | undefined;
+const simulationListeners = new Set<() => void>();
+
+const browserAskable = (): ApplePaySessionGlobal | UseApplePayResult => {
   if (window.isSecureContext === false) return INSECURE_CONTEXT;
   const global = applePaySession();
   if (typeof global?.canMakePaymentsWithActiveCard !== "function") return UNSUPPORTED_BROWSER;
   return global;
 };
+
+const askable = (): ApplePaySessionGlobal | UseApplePayResult => simulated ?? browserAskable();
 
 const checkOf = (global: ApplePaySessionGlobal): Check => {
   const known = checks.get(global);
@@ -194,12 +202,24 @@ export const startApplePayCheck = (): void => {
 };
 
 export const subscribeToApplePay = (listener: () => void): (() => void) => {
-  const global = askable();
-  if ("available" in global) return () => {};
+  simulationListeners.add(listener);
+  const global = browserAskable();
+  if ("available" in global) return () => simulationListeners.delete(listener);
   const check = checkOf(global);
   check.listeners.add(listener);
-  ask(global, check);
-  return () => check.listeners.delete(listener);
+  if (simulated === undefined) ask(global, check);
+  return () => {
+    simulationListeners.delete(listener);
+    check.listeners.delete(listener);
+  };
+};
+
+export const simulateApplePay = (available: boolean | undefined): void => {
+  const next = available === undefined ? undefined : available ? AVAILABLE : NO_ACTIVE_CARD;
+  if (next === simulated) return;
+  simulated = next;
+  startApplePayCheck();
+  for (const listener of simulationListeners) listener();
 };
 
 /**
@@ -209,7 +229,9 @@ export const subscribeToApplePay = (listener: () => void): (() => void) => {
  * resolves `timed_out`, but the check goes on, so Apple's late answer still
  * lands; a later call while it is still `timed_out` asks Apple again. A check
  * that threw is asked again next time. It never rejects and
- * never resolves `checking`. See `UseApplePayResult`.
+ * never resolves `checking`. In Studio it follows `device.isApplePayAvailable`
+ * from the Variables panel while that is set, as `useApplePay()` does. See
+ * `UseApplePayResult`.
  *
  * ```ts
  * const teleport = (await checkApplePay()).available;
