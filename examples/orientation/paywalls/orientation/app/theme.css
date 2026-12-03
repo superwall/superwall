@@ -408,3 +408,39 @@ button,
   margin-top: 0;
   align-self: end;
 }
+
+@media (max-height: 560px) {
+  .page:not(.page--landscape) {
+    gap: 16px;
+    padding-top: 12px;
+  }
+
+  .page:not(.page--landscape) h1 {
+    font-size: 1.75rem;
+  }
+
+  .page:not(.page--landscape) .features li {
+    padding: 10px 16px;
+  }
+
+  .page:not(.page--landscape) .actions {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 4px 8px;
+    margin-right: -20px;
+    margin-left: -20px;
+    border-top: 1px solid var(--border);
+    padding: 12px 20px 8px;
+    background: var(--bg);
+  }
+
+  .page:not(.page--landscape) .actions > :is(.notice, .button) {
+    grid-column: 1 / -1;
+  }
+
+  .page:not(.page--landscape) .link {
+    justify-self: start;
+    padding-left: 0;
+  }
+}
