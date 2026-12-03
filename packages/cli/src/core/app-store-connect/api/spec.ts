@@ -16,6 +16,7 @@ export interface AscOperation {
   summary?: string;
   deprecated?: boolean;
   dataType?: string;
+  linkage?: "one" | "many";
   attributes?: Record<string, Field>;
   relationships?: Record<string, Relationship>;
   query?: string[];
@@ -24,10 +25,12 @@ export interface AscIndex {
   specVersion: string;
   openapi: string;
   fetchedAt?: number;
+  format?: number;
   paths: Record<string, Record<string, AscOperation>>;
 }
 
 const CACHE_FILE = "asc-index.json";
+export const ASC_INDEX_FORMAT = 2;
 
 let mem: AscIndex | undefined;
 let refresh: () => void = () => {};
@@ -37,7 +40,10 @@ export function useAscRefresh(start: () => void): void {
 }
 
 export function findCachedIndex(): AscIndex | undefined {
-  return (mem ??= readJson<AscIndex>(cache(), CACHE_FILE));
+  if (mem) return mem;
+  const stored = readJson<AscIndex>(cache(), CACHE_FILE);
+  if (stored?.format === ASC_INDEX_FORMAT) mem = stored;
+  return mem;
 }
 
 export function readCachedIndex(): AscIndex {
@@ -55,6 +61,7 @@ export function indexIsStale(index: AscIndex): boolean {
 }
 
 export function writeCachedIndex(index: AscIndex): void {
+  index.format = ASC_INDEX_FORMAT;
   cache().write(CACHE_FILE, JSON.stringify(index));
   mem = index;
 }
@@ -135,6 +142,11 @@ function deriveIndex(spec: any): AscIndex {
     return out;
   };
 
+  const isIdentifier = (schema: any): boolean => {
+    const keys = Object.keys(schema?.properties ?? {}).sort();
+    return keys.length === 2 && keys[0] === "id" && keys[1] === "type";
+  };
+
   const paths: AscIndex["paths"] = {};
   for (const [path, ops] of Object.entries<any>(spec.paths ?? {})) {
     for (const method of METHODS) {
@@ -148,8 +160,11 @@ function deriveIndex(spec: any): AscIndex {
       const bodySchema = deref(deref(op.requestBody)?.content?.["application/json"]?.schema);
       if (bodySchema) {
         const data = deref(bodySchema.properties?.data);
-        const type = deref(data?.properties?.type);
+        const many = data?.type === "array";
+        const ident = many ? deref(data.items) : data;
+        const type = deref(ident?.properties?.type);
         if (Array.isArray(type?.enum)) entry.dataType = type.enum[0];
+        if (isIdentifier(ident)) entry.linkage = many ? "many" : "one";
         const attrs = fields(deref(data?.properties?.attributes));
         const rels = relationships(deref(data?.properties?.relationships));
         if (Object.keys(attrs).length) entry.attributes = attrs;
@@ -182,5 +197,6 @@ export async function downloadAscIndex(): Promise<AscIndex> {
   const spec = JSON.parse(await unzipSingleJson(new Uint8Array(await res.arrayBuffer())));
   const index = deriveIndex(spec);
   index.fetchedAt = Date.now();
+  index.format = ASC_INDEX_FORMAT;
   return index;
 }

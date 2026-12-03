@@ -131,7 +131,10 @@ const productStatusOf = (
  * seconds; answers already known, such as no Apple Pay at all on Android or
  * an answer the page got earlier, are there on the first render. Apple is
  * asked once per page and its answer is reused; a paywall with `teleport` in
- * its config asks as it opens. See `UseApplePayResult`.
+ * its config asks as it opens. In Studio, `device.isApplePayAvailable` in the
+ * Variables panel decides while it is set: on is available, off is
+ * `"no_active_card"`, so the teleport branch previews in any browser; unset,
+ * the browser decides. See `UseApplePayResult`.
  *
  * Teleport pays off only when the shopper can pay with Apple Pay on the web
  * page, so check `available` before sending them there and keep them in the

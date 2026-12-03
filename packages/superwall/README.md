@@ -189,7 +189,11 @@ usable card counts, Apple Cash with no balance too, so `available` means Apple
 Pay is set up, not that a payment will succeed. Apple is asked once per page
 and every `useApplePay()` shares the answer; a check that threw or timed out
 is asked again. `checkApplePay()` is the same answer as a promise for code outside
-React, never `checking`. With a product `useApplePay` adds
+React, never `checking`. In Studio, `device.isApplePayAvailable` in the
+Variables panel stands in for Apple's answer while it is set: on is
+`available: true`, off is `no_active_card`, so the teleport branch previews
+in any browser; unset, the browser decides as everywhere else. Every other
+host ignores `device.isApplePayAvailable`. With a product `useApplePay` adds
 `product`: `preparing`, `ready`, or `unavailable` with a typed
 `ApplePayProductReason` (`unsupported_host` inside the iOS and Android SDKs
 and in Studio, where a purchase never opens the wallet), `message` and
@@ -251,10 +255,11 @@ top: 4px` in a layout is 4px below the bar. `insets` in `config.ts`
 picks the padding — `"safe-area"` (default), `"none"`, pixels, a CSS
 length, or one value per edge — and the provider writes it inline on
 `<html>`. The safe area itself is `--sw-safe-area-inset-*`: the host's
-`env(safe-area-inset-*)` where it reports one, else a floor for the device
-and presentation the host described (59px above a Dynamic Island, 44px
-above a notch, 24px under Android's status bar, 34px over a home
-indicator, 0 at the top of a modal or drawer, 0 everywhere on the web).
+`env(safe-area-inset-*)` on every edge where it reports one, as is, even
+below the floor for that device; only where `env()` reads 0 does a floor for
+the device and presentation the host described apply (59px above a Dynamic
+Island, 44px above a notch, 24px under Android's status bar, 34px over a
+home indicator, 0 at the top of a modal or drawer, 0 everywhere on the web).
 An iPhone whose cutout the model doesn't tell, such as a simulator on an
 SDK that sends no `simulatorModel`, gets the Dynamic Island floors.
 Fixed chrome on a full-bleed paywall reads those. The provider stamps

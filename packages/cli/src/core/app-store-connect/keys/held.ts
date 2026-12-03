@@ -30,6 +30,7 @@ interface HeldKeyRequest {
   app?: AppFlags;
   kind?: AppKeyKind;
   team?: string;
+  replacing?: string;
   orgApi?: SuperwallApi;
 }
 
@@ -60,7 +61,7 @@ export async function upsertHeldKey(ctx: CommandContext<"required">, request: He
   const { keyId, issuerId, keyFile, privateKey, accountName } = input;
 
   if (ctx.dryRun) {
-    const plan = { dryRun: true, action, keyId, issuerId, keyFile, ...(teamId ? { teamId } : {}) };
+    const plan = { dryRun: true, action, keyId, issuerId, keyFile, ...(teamId ? { teamId } : {}), ...(request.replacing ? { replacing: request.replacing } : {}) };
     if (ctx.json) return ctx.output.data(plan);
     ctx.ui.info(`[dry-run] would upload ASC key ${keyId} (issuer ${issuerId}) from ${keyFile}`);
     return;
@@ -70,13 +71,13 @@ export async function upsertHeldKey(ctx: CommandContext<"required">, request: He
   const api = request.orgApi ?? (await resolveAscOrgApi(ctx));
   if (action === "create" && teamId) await confirmKeyTeam(ctx, credentials, teamId);
   const created = await apiCall(ctx, "Connecting App Store Connect", async () => {
-    if (action === "update" && teamId) return replaceAscConfig(api, teamId, credentials);
+    if (action === "update" && teamId) return replaceAscConfig(api, teamId, credentials, request.replacing);
     try {
       return await createAscConfig(api, { ...credentials, teamId, accountName: accountName ?? "App Store Connect" });
     } catch (error) {
       if (!(error instanceof ApiError) || error.status !== 409) throw error;
       throw new Error(
-        `Your organization already has a key for ${teamId ? `team ${teamId}` : "this team"}. To replace it, run \`superwall asc keys update --team ${teamId ?? "<team id>"} --key-id ${keyId} --issuer ${issuerId} --key-file ${shellArg(keyFile)}\`.`,
+        `Key ${keyId} is already saved for ${teamId ? `team ${teamId}` : "this team"}. To replace it, run \`superwall asc keys update --team ${teamId ?? "<team id>"} --replace ${keyId} --key-id ${keyId} --issuer ${issuerId} --key-file ${shellArg(keyFile)}\`.`,
       );
     }
   });

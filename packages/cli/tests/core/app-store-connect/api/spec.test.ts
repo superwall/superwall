@@ -5,8 +5,10 @@ import { readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
 import {
+  ASC_INDEX_FORMAT,
   type AscIndex,
   downloadAscIndex,
+  findCachedIndex,
   forgetCachedIndex,
   indexIsStale,
   readCachedIndex,
@@ -78,6 +80,14 @@ const APPLE_SPEC = {
         properties: { type: { $ref: "#/components/schemas/PriceType" } },
       },
       PriceType: { type: "string", enum: ["subscriptionPrices"] },
+      TagLinkage: {
+        type: "object",
+        properties: { type: { type: "string", enum: ["tags"] }, id: { type: "string" } },
+      },
+      TagLinkagesRequest: {
+        type: "object",
+        properties: { data: { type: "array", items: { $ref: "#/components/schemas/TagLinkage" } } },
+      },
       LimitParam: { name: "limit", in: "query" },
     },
   },
@@ -131,6 +141,24 @@ const APPLE_SPEC = {
         },
       },
     },
+    "/v1/link/{id}/relationships/app": {
+      patch: {
+        operationId: "link_app_updateToOneRelationship",
+        requestBody: {
+          content: {
+            "application/json": {
+              schema: { properties: { data: { properties: { type: { enum: ["apps"] }, id: { type: "string" } } } } },
+            },
+          },
+        },
+      },
+    },
+    "/v1/link/{id}/relationships/tags": {
+      post: {
+        operationId: "link_tags_createToManyRelationship",
+        requestBody: { content: { "application/json": { schema: { $ref: "#/components/schemas/TagLinkagesRequest" } } } },
+      },
+    },
     "/v1/subscriptions/{id}": {
       delete: { operationId: "subscriptions_delete" },
       patch: {
@@ -163,17 +191,27 @@ const sample: AscIndex = { specVersion: "4.0", openapi: "3.0.1", paths: { "/v1/a
 test("readCachedIndex reads the index from the Superwall home and then answers from memory", () => {
   const home = useHome();
   const file = join(home, "asc-index.json");
-  writeFileSync(file, JSON.stringify(sample));
-  assert.deepEqual(readCachedIndex(), sample);
+  const stored = { ...sample, format: ASC_INDEX_FORMAT };
+  writeFileSync(file, JSON.stringify(stored));
+  assert.deepEqual(readCachedIndex(), stored);
   unlinkSync(file);
-  assert.deepEqual(readCachedIndex(), sample);
+  assert.deepEqual(readCachedIndex(), stored);
+});
+
+test("an index cached in an older format counts as absent, so it is fetched again", () => {
+  const home = useHome();
+  writeFileSync(join(home, "asc-index.json"), JSON.stringify(sample));
+  assert.equal(findCachedIndex(), undefined);
+  assert.throws(() => readCachedIndex(), /Run `superwall asc docs --refresh`/);
+  writeFileSync(join(home, "asc-index.json"), JSON.stringify({ ...sample, format: ASC_INDEX_FORMAT - 1 }));
+  assert.equal(findCachedIndex(), undefined);
 });
 
 test("writeCachedIndex stores the index in the Superwall home and replaces the in-memory index", () => {
   const home = useHome();
   const next: AscIndex = { ...sample, specVersion: "4.1", fetchedAt: 1 };
   writeCachedIndex(next);
-  assert.deepEqual(JSON.parse(readFileSync(join(home, "asc-index.json"), "utf8")), next);
+  assert.deepEqual(JSON.parse(readFileSync(join(home, "asc-index.json"), "utf8")), { ...next, format: ASC_INDEX_FORMAT });
   assert.deepEqual(readdirSync(home), ["asc-index.json"]);
   assert.equal(readCachedIndex(), next);
 });
@@ -189,7 +227,7 @@ test("indexIsStale treats a missing or week-old fetch time as stale", () => {
   assert.equal(indexIsStale({ ...sample, fetchedAt: Date.now() - 8 * 24 * 60 * 60 * 1000 }), true);
 });
 
-test("downloadAscIndex unzips Apple's spec and derives operations, fields, relationships and query params", async () => {
+test("downloadAscIndex unzips Apple's spec and derives operations, fields, relationships, linkage bodies and query params", async () => {
   const zip = buildZip(
     [
       { name: "README.txt", data: Buffer.from("hello"), extra: 4 },
@@ -204,6 +242,10 @@ test("downloadAscIndex unzips Apple's spec and derives operations, fields, relat
   assert.ok(index.fetchedAt !== undefined && index.fetchedAt >= before);
   assert.equal(index.specVersion, "4.1");
   assert.equal(index.openapi, "3.0.1");
+  assert.equal(index.format, ASC_INDEX_FORMAT);
+  const home = useHome();
+  writeFileSync(join(home, "asc-index.json"), JSON.stringify({ ...index, fetchedAt: 1 }));
+  assert.equal(findCachedIndex()?.specVersion, "4.1");
   assert.deepEqual(index.paths, {
     "/v1/subscriptions": {
       get: {
@@ -236,6 +278,12 @@ test("downloadAscIndex unzips Apple's spec and derives operations, fields, relat
         dataType: "links",
         relationships: { app: { required: false, many: false, target: "apps" } },
       },
+    },
+    "/v1/link/{id}/relationships/app": {
+      patch: { opId: "link_app_updateToOneRelationship", summary: undefined, dataType: "apps", linkage: "one" },
+    },
+    "/v1/link/{id}/relationships/tags": {
+      post: { opId: "link_tags_createToManyRelationship", summary: undefined, dataType: "tags", linkage: "many" },
     },
     "/v1/subscriptions/{id}": {
       patch: { opId: "subscriptions_update", summary: undefined, attributes: { name: { required: false, type: "string" } } },

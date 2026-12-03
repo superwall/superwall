@@ -11,6 +11,7 @@ import type { SourceFile } from "@/core/paywalls/source/source";
 import { formatLock, readLock, writeLock, type LockFile } from "@/core/paywalls/project/lock";
 import { readSourceBase } from "@/core/paywalls/source/base";
 import { SourceConflictError, SourceDivergedError } from "@/core/paywalls/source/git";
+import { GitTooOldError } from "@/core/paywalls/source/git";
 import { assertGit, checkSource, pushProjectSource, pushSource } from "@/core/paywalls/source/source-push";
 
 const dirs: string[] = [];
@@ -188,10 +189,23 @@ test("an error that a retry cannot fix is not retried at all", async () => {
 
 test("without git the run stops and says to install it", async () => {
   await assert.rejects(
-    assertGit(async () => false),
+    assertGit(async () => undefined),
     /superwall publish requires git for the source step — install git/,
   );
-  await assertGit(async () => true);
+  await assertGit(async () => ({ path: "/usr/bin/git", version: "2.50.1" }));
+});
+
+test("a git below 2.9 stops the run, naming its version and path", async () => {
+  await assert.rejects(
+    assertGit(async () => ({ path: "/usr/local/bin/git", version: "2.8.6" })),
+    (error: unknown) =>
+      error instanceof GitTooOldError &&
+      /needs git 2\.9 or newer; found git 2\.8\.6 at \/usr\/local\/bin\/git/.test(error.message),
+  );
+});
+
+test("a git whose version can't be read is let through to report for itself", async () => {
+  await assertGit(async () => ({ path: "/usr/local/bin/git", version: undefined }));
 });
 
 test("a tree far past any old upload cap goes straight through", async () => {

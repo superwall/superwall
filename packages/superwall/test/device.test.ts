@@ -66,6 +66,13 @@ describe("cutoutOf", () => {
     expect(cutoutOf("iPhone18,3")).toBe("island");
   });
 
+  it("reads the iPhone 16e and 17e as notched, not as newer island phones", () => {
+    expect(cutoutOf("iPhone17,5")).toBe("notch");
+    expect(cutoutOf("iPhone18,5")).toBe("notch");
+    expect(cutoutOf("iPhone17,1")).toBe("island");
+    expect(cutoutOf("iPhone18,4")).toBe("island");
+  });
+
   it("reads iPhone Duo as a strip, whose camera edge moves with the fold", () => {
     expect(cutoutOf("iPhone19,4")).toBe("strip");
   });

@@ -12,18 +12,20 @@ export const command = defineCommand({
   flags: {
     app: { ...app, describe: "The iOS app: id, name or dashboard link" },
     project,
+    keyId: { type: "string", value: "key id", describe: "Which of the team's keys to remove, when the team has several (default: the team's default, and the next key becomes default)" },
     dryRun: { ...dryRun, describe: "Plan without writing", hidden: true },
   },
   examples: [
     ["asc keys delete purchase_key --app <app>", "Remove the app's In-App Purchase key"],
-    ["asc keys delete <team id>", "Remove your organization's key for that team"],
+    ["asc keys delete <team id>", "Remove your organization's default key for that team"],
+    ["asc keys delete <team id> --key-id <key id>", "Remove one key of a team that has several"],
   ],
   auth: "required",
   json: true,
   prompts: true,
   mcp: "destructive",
   run(ctx, { args, flags }) {
-    if (flags.app === undefined) return removeFromOrganization(ctx, args.key);
+    if (flags.app === undefined) return removeFromOrganization(ctx, args.key, flags.keyId);
     return removeFromApp(ctx, args.key, { app: flags.app, project: flags.project });
   },
 });
