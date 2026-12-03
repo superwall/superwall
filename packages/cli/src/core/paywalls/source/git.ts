@@ -43,11 +43,16 @@ const REPOSITORY_ENV = new Set([
   "GIT_CONFIG_PARAMETERS",
 ]);
 
-const gitEnv = (token: string, extra: Record<string, string> = {}): NodeJS.ProcessEnv => ({
-  ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !REPOSITORY_ENV.has(key))),
-  GIT_CONFIG_COUNT: "1",
-  GIT_CONFIG_KEY_0: "http.extraHeader",
-  GIT_CONFIG_VALUE_0: `Authorization: Bearer ${tokenSecret(token)}`,
+const ENV_CONFIG = /^GIT_CONFIG_(COUNT|KEY_\d+|VALUE_\d+)$/;
+
+export const configParameter = (key: string, value: string): string =>
+  `'${`${key}=${value}`.replaceAll("'", "'\\''")}'`;
+
+export const gitEnv = (token: string, extra: Record<string, string> = {}): NodeJS.ProcessEnv => ({
+  ...Object.fromEntries(
+    Object.entries(process.env).filter(([key]) => !REPOSITORY_ENV.has(key) && !ENV_CONFIG.test(key)),
+  ),
+  GIT_CONFIG_PARAMETERS: configParameter("http.extraHeader", `Authorization: Bearer ${tokenSecret(token)}`),
   GIT_TERMINAL_PROMPT: "0",
   ...extra,
 });
