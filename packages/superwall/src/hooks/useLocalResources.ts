@@ -3,7 +3,8 @@ import { useSuperwallSnapshot } from "./useSuperwallSnapshot";
 
 export const LOCAL_RESOURCE_SCHEME = "swlocal://";
 
-export const localResourceUrl = (id: string): string => `${LOCAL_RESOURCE_SCHEME}${id}`;
+export const localResourceUrl = (id: string): string =>
+  `${LOCAL_RESOURCE_SCHEME}${encodeURIComponent(id)}`;
 
 export const parseLocalResourceIds = (value: string | undefined): string[] =>
   (value ?? "")

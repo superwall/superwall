@@ -28,7 +28,7 @@ export const studioDefaults = (): SampleDefaults => ({
 });
 
 export const previewDevice = (device: HostVariables): HostVariables => {
-  const { publicApiKey: _key, ...rest } = device;
+  const { publicApiKey: _key, localResourceIds: _localResourceIds, ...rest } = device;
   return rest;
 };
 
