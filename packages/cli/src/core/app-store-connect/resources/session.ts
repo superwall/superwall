@@ -3,7 +3,7 @@ import { ApiError, type SuperwallApi } from "@/core/api/client";
 import { apiCall } from "@/ui/spinner";
 import { ascProxy } from "../api/client";
 import { AscRequestError, describeAppleError, statusOf } from "../api/errors";
-import { resolveAscOrgApi, resolveAscTeam } from "../api/request";
+import { resolveAscTarget, type AscSigner } from "../api/request";
 import { parseDocument, type AscDocument, type AscResource } from "./json-api";
 
 type WriteMethod = "post" | "patch" | "delete";
@@ -118,9 +118,8 @@ export class AscSession {
   }
 }
 
-export async function createAscSession(ctx: CommandContext<"required">, team: string | undefined): Promise<AscSession> {
-  const api = await resolveAscOrgApi(ctx);
-  const teamId = await resolveAscTeam(ctx, api, team);
+export async function createAscSession(ctx: CommandContext<"required">, signer: AscSigner): Promise<AscSession> {
+  const { api, teamId } = await resolveAscTarget(ctx, signer);
   return new AscSession(ctx, api, teamId, ctx.dryRun);
 }
 
