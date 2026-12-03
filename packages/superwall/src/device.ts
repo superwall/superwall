@@ -1,4 +1,8 @@
-import { platformOfDevice, type SuperwallDeviceVariables, type SuperwallPlatform } from "@superwall/runtime";
+import {
+  platformOfDevice,
+  type SuperwallDeviceVariables,
+  type SuperwallPlatform,
+} from "@superwall/runtime";
 
 export type DevicePlatform = SuperwallPlatform;
 export type DeviceIdiom = "phone" | "tablet" | "desktop";
