@@ -264,6 +264,10 @@ skill.
   On `asc post|patch` each flat `-d` becomes an attribute or relationship of
   `data`, except the JSON:API top-level members `included` and `meta`, which
   stay beside `data` (Apple's inline creates); a whole `data:={…}` is sent as given.
+  A relationship value is an id or a `{type?, id}` object; anything else throws
+  before the schema check, so `--force` never sends `[object Object]`. The
+  check then requires string linkage ids, in `data` and in each `included`
+  entry, and an `included` entry of the same type for every `${local}` id.
 - **`asc get` takes its Accept from Apple's spec.** A few App Store Connect
   reads (`perfPowerMetrics`, `performanceOverviews`, `diagnosticSignatures/{id}/logs`)
   answer only a vendor `+json` type and refuse `application/json` with 406, so
