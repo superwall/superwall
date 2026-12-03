@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hostStateFor, studioDefaults } from "../../src/lib/host";
+import { hostStateFor, previewDevice, studioDefaults } from "../../src/lib/host";
 import type { StudioSurface } from "../../src/lib/surfaces";
 
 const surface: StudioSurface = {
@@ -84,6 +84,21 @@ describe("hostStateFor", () => {
     expect(
       state(inputs({ edited: { device: { publicApiKey: "pk_typed_in" } } })).device,
     ).not.toHaveProperty("publicApiKey");
+  });
+
+  it("never reports a real device's local resources, so useLocalResource shows its fallback", () => {
+    const ids = { localResourceIds: "10k-users,icon,logo" };
+
+    expect(state(inputs({ samples: { device: ids } })).device).not.toHaveProperty(
+      "localResourceIds",
+    );
+    expect(
+      state(inputs({ sourceSamples: { ...defaults, device: ids } })).device,
+    ).not.toHaveProperty("localResourceIds");
+    expect(state(inputs({ edited: { device: ids } })).device).not.toHaveProperty(
+      "localResourceIds",
+    );
+    expect(previewDevice({ platform: "iOS", ...ids })).toEqual({ platform: "iOS" });
   });
 });
 
