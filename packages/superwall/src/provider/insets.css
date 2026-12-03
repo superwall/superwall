@@ -51,6 +51,11 @@
   --sw-safe-area-floor-bottom: 34px;
 }
 
+:root:where([data-sw-platform="ios"][data-sw-idiom="phone"]:not([data-sw-cutout])) {
+  --sw-safe-area-floor-top: 59px;
+  --sw-safe-area-floor-bottom: 34px;
+}
+
 :root:where([data-sw-platform="ios"][data-sw-cutout="strip"]) {
   --sw-safe-area-floor-top: 0px;
 }
@@ -74,6 +79,13 @@
   }
 
   :root:where([data-sw-platform="ios"][data-sw-cutout="island"]) {
+    --sw-safe-area-floor-top: 0px;
+    --sw-safe-area-floor-right: 59px;
+    --sw-safe-area-floor-bottom: 21px;
+    --sw-safe-area-floor-left: 59px;
+  }
+
+  :root:where([data-sw-platform="ios"][data-sw-idiom="phone"]:not([data-sw-cutout])) {
     --sw-safe-area-floor-top: 0px;
     --sw-safe-area-floor-right: 59px;
     --sw-safe-area-floor-bottom: 21px;

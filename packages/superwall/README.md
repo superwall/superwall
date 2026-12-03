@@ -260,6 +260,8 @@ below the floor for that device; only where `env()` reads 0 does a floor for
 the device and presentation the host described apply (59px above a Dynamic
 Island, 44px above a notch, 24px under Android's status bar, 34px over a
 home indicator, 0 at the top of a modal or drawer, 0 everywhere on the web).
+An iPhone whose cutout the model doesn't tell, such as a simulator on an
+SDK that sends no `simulatorModel`, gets the Dynamic Island floors.
 Fixed chrome on a full-bleed paywall reads those. The provider stamps
 `data-sw-platform`, `data-sw-idiom` and `data-sw-cutout` on `<html>` from
 the device the host reports, the document carries `data-sw-presentation`
