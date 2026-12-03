@@ -31,6 +31,59 @@ test("builds the JSON:API body from -d fields and sends it", async () => {
   });
 });
 
+const INLINE_VERSION = {
+  type: "appCustomProductPageVersions",
+  id: "${v1}",
+  relationships: { appCustomProductPageLocalizations: { data: [{ type: "appCustomProductPageLocalizations", id: "${l1}" }] } },
+};
+
+test("flat -d fields with included:= send included at the top level, its relationships intact", async () => {
+  const { api, requests } = fakeAscApi({ "POST /v1/appCustomProductPages": { data: { id: "P1" } } });
+  const included = [INLINE_VERSION, { type: "appCustomProductPageLocalizations", id: "${l1}", attributes: { locale: "en-US" } }];
+  await runCommand(post, {
+    api,
+    args: { path: "/v1/appCustomProductPages" },
+    flags: {
+      d: ["name=Spring", "app=1", 'appCustomProductPageVersions:=["${v1}"]', `included:=${JSON.stringify(included)}`],
+      force: true,
+    },
+    json: true,
+  });
+  assert.deepEqual(requests.at(-1)?.body, {
+    data: {
+      type: "appCustomProductPages",
+      attributes: { name: "Spring" },
+      relationships: {
+        app: { data: { type: "apps", id: "1" } },
+        appCustomProductPageVersions: { data: [{ type: "appCustomProductPageVersions", id: "${v1}" }] },
+      },
+    },
+    included,
+  });
+});
+
+test("included[n] bracket keys land in the top-level included", async () => {
+  const { api, requests } = fakeAscApi({ "POST /v1/appCustomProductPages": { data: { id: "P1" } } });
+  await runCommand(post, {
+    api,
+    args: { path: "/v1/appCustomProductPages" },
+    flags: {
+      d: [
+        "name=Spring",
+        "app=1",
+        "included[0][type]=appCustomProductPageVersions",
+        "included[0][id]=${v1}",
+        "included[0][relationships][appCustomProductPageLocalizations][data][0][type]=appCustomProductPageLocalizations",
+        "included[0][relationships][appCustomProductPageLocalizations][data][0][id]=${l1}",
+      ],
+    },
+    json: true,
+  });
+  const body = requests.at(-1)?.body as { data: { attributes?: Record<string, unknown> }; included?: unknown };
+  assert.deepEqual(body.data.attributes, { name: "Spring" });
+  assert.deepEqual(body.included, [INLINE_VERSION]);
+});
+
 test("a body Apple's schema refuses is stopped, unless --force", async () => {
   const { api, requests } = fakeAscApi();
   const refused = await runCommand(post, { api, args: { path: "/v1/subscriptionGroups" }, flags: { d: ["app=555"] } });

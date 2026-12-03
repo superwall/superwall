@@ -1,4 +1,4 @@
-import { app, dryRun, project, team, yes } from "@/program/flags";
+import { app, ascKey, dryRun, project, team, yes } from "@/program/flags";
 import { defineCatalog, UsageError, type Catalog, type CommandContext, type Example, type FlagSpec } from "@/program/command";
 import { renderAscResourceHelp } from "./help";
 import type { AscArg, AscFlag, AscOperation, AscOutput, AscScope } from "./operation";
@@ -18,6 +18,7 @@ const COMMON_FLAGS = {
   app: { ...app, describe: "Picks the organization: id, name or dashboard link of one of its apps. The organization's key signs the request, not a key saved on the app" },
   project,
   team: { ...team, describe: "Apple team id, when your organization has several" },
+  key: ascKey,
   yes,
   dryRun: { ...dryRun, describe: "Print every request it would send; send no change" },
 } as const satisfies Record<string, FlagSpec>;
@@ -93,7 +94,7 @@ function parseInput(command: string, operation: AscOperation, words: string[], r
 
 function scopeOf(raw: Record<string, unknown>): AscScope {
   const scope: AscScope = {};
-  for (const key of ["app", "project", "team"] as const) {
+  for (const key of ["app", "project", "team", "key"] as const) {
     const value = raw[key];
     if (typeof value === "string" && value.trim() !== "") scope[key] = value.trim();
   }
@@ -119,7 +120,7 @@ async function runAscResource(ctx: CommandContext<"required">, spec: AscResource
   }
   const [operation, rest] = resolveOperation(spec, words);
   const input = parseInput(`${spec.name} ${operation.name}`, operation, rest, raw);
-  const session: AscSession = await createAscSession(ctx, typeof raw.team === "string" ? raw.team : undefined);
+  const session: AscSession = await createAscSession(ctx, { team: input.scope.team, key: input.scope.key });
   const output: AscOutput = await operation.run(session, input);
   if (session.dryRun && operation.effect !== "read") return printAscPlan(ctx, session.planned);
   printAscOutput(ctx, output);

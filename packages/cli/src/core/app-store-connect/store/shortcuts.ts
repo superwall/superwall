@@ -1,11 +1,10 @@
 import type { CommandContext } from "@/program/command";
 import { apiCall } from "@/ui/spinner";
 import { ascTypeDisplay, findAscAppId, listUnimportedAscProducts } from "./products";
-import { resolveAscOrgApi, resolveAscTeam } from "../api/request";
+import { resolveAscTarget, type AscSigner } from "../api/request";
 
-export async function printAscProducts(ctx: CommandContext<"required">, app: string, team: string | undefined): Promise<void> {
-  const api = await resolveAscOrgApi(ctx);
-  const teamId = await resolveAscTeam(ctx, api, team);
+export async function printAscProducts(ctx: CommandContext<"required">, app: string, signer: AscSigner): Promise<void> {
+  const { api, teamId } = await resolveAscTarget(ctx, signer);
   let ascAppId: string | undefined = app;
   if (!/^\d+$/.test(app)) {
     ascAppId = await apiCall(ctx, "Finding app", () => findAscAppId(api, teamId, app));

@@ -2,11 +2,12 @@ import type { CommandContext } from "@/program/command";
 import { pickOrganization, pickScope } from "@/core/account/scope";
 import { findIntegrations } from "@/core/api/integrations";
 import type { SuperwallApi } from "@/core/api/client";
+import type { Row } from "@/core/api/resources";
 import { parseParams } from "@/core/api/params";
 import { apiCall } from "@/ui/spinner";
 import { printAscPlan } from "@/core/app-store-connect/resources/print";
 import type { PlannedRequest } from "@/core/app-store-connect/resources/session";
-import { ascProxy, listAscConfigs } from "./client";
+import { ascProxy, listAscConfigs, withAscKey } from "./client";
 import { withAppleErrors } from "./errors";
 import { formatReplacement, selectReplacement } from "./replaced";
 import { buildAscBody, lookupAscOp, validateAscBody } from "./schema";
@@ -35,16 +36,45 @@ export async function resolveAscOrgApi(ctx: CommandContext<"required">): Promise
   return ctx.api.forOrg(await pickOrganization(ctx, ctx.api));
 }
 
-export async function resolveAscTeam(ctx: CommandContext, api: SuperwallApi, team: string | undefined): Promise<string> {
-  if (team) return team;
+export interface AscSigner {
+  team?: string | undefined;
+  key?: string | undefined;
+}
+
+export interface AscTarget {
+  api: SuperwallApi;
+  teamId: string;
+}
+
+export async function resolveAscTarget(ctx: CommandContext<"required">, signer: AscSigner): Promise<AscTarget> {
+  const api = await resolveAscOrgApi(ctx);
+  const teamId = await resolveAscTeam(ctx, api, signer);
+  return { api: signer.key ? withAscKey(api, signer.key) : api, teamId };
+}
+
+export async function resolveAscTeam(ctx: CommandContext, api: SuperwallApi, { team, key }: AscSigner): Promise<string> {
+  if (team && !key) return team;
   const configs = await apiCall(ctx, "Finding App Store Connect", () => listAscConfigs(api));
-  const [first] = configs;
-  if (!first) throw await resolveNotConnected(ctx, api);
-  if (configs.length > 1) {
-    const teams = configs.map((c) => String(c.team_id ?? c.id ?? "")).join(", ");
-    throw new Error(`Multiple App Store Connect teams (${teams}). Pass --team <id>.`);
-  }
-  return String(first.team_id ?? first.id ?? "");
+  if (!configs[0]) throw await resolveNotConnected(ctx, api);
+  if (key) return teamOfKey(configs, key, team);
+  const teams = [...new Set(configs.map(teamOf))];
+  if (teams.length > 1) throw new Error(`Multiple App Store Connect teams (${teams.join(", ")}). Pass --team <id>.`);
+  return teams[0] ?? "";
+}
+
+function teamOf(config: Row): string {
+  return String(config.team_id ?? config.id ?? "");
+}
+
+function teamOfKey(configs: Row[], key: string, team: string | undefined): string {
+  const found = configs.find((c) => String(c.key_id ?? "") === key && (!team || teamOf(c) === team));
+  if (found) return teamOf(found);
+  const keys = configs
+    .filter((c) => !team || teamOf(c) === team)
+    .map((c) => `${String(c.key_id ?? "?")} (team ${teamOf(c)}${c.is_default ? ", default" : ""})`)
+    .join(", ");
+  const where = team ? `team ${team}` : "the organization";
+  throw new Error(`Key ${key} isn't one of ${where}'s App Store Connect keys${keys ? `: ${keys}` : ""}. Nothing was sent. Run \`superwall asc keys list\`.`);
 }
 
 async function resolveNotConnected(ctx: CommandContext, api: SuperwallApi): Promise<Error> {
@@ -75,11 +105,10 @@ export async function sendAscRequest(
   ctx: CommandContext<"required">,
   verb: AscVerb,
   path: string,
-  options: { data: string[]; team?: string; force: boolean },
+  options: { data: string[]; team?: string | undefined; key?: string | undefined; force: boolean },
 ): Promise<unknown> {
-  const api = await resolveAscOrgApi(ctx);
   const body = await buildAscRequestBody(ctx, verb, path, options);
-  const teamId = await resolveAscTeam(ctx, api, options.team);
+  const { api, teamId } = await resolveAscTarget(ctx, options);
   const response = await apiCall(ctx, `${verb.toUpperCase()} ${path}`, () => withAppleErrors(() => ascProxy(api, teamId, verb, path, Object.keys(body).length ? body : undefined)));
   return response ?? { ok: true };
 }
@@ -88,7 +117,7 @@ export async function runAscWrite(
   ctx: CommandContext<"required">,
   verb: Exclude<AscVerb, "get">,
   path: string,
-  options: { data: string[]; team?: string; force: boolean; dryRun: boolean },
+  options: { data: string[]; team?: string | undefined; key?: string | undefined; force: boolean; dryRun: boolean },
 ): Promise<void> {
   if (!options.dryRun) return ctx.output.data(await sendAscRequest(ctx, verb, path, options));
   const body = await buildAscRequestBody(ctx, verb, path, options);

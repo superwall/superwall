@@ -1,4 +1,4 @@
-import { app, dryRun, project, team } from "@/program/flags";
+import { app, ascKey, dryRun, project, team } from "@/program/flags";
 import { defineCommand } from "@/program/command";
 import { runAscWrite } from "@/core/app-store-connect/api/request";
 
@@ -22,6 +22,7 @@ Executes an arbitrary App Store Connect DELETE through the signed proxy. It remo
     force: { type: "boolean", describe: "Send the body as-is, without checking it against Apple's schema" },
     dryRun: { ...dryRun, describe: "Print the request it would send, its body checked; send nothing" },
     team: { ...team, describe: "Apple team id, when your organization has several" },
+    key: ascKey,
     app: { ...app, describe: "Picks the organization: id, name or dashboard link of one of its apps. The organization's key signs the request, not a key saved on the app" },
     project,
   },
@@ -34,6 +35,6 @@ Executes an arbitrary App Store Connect DELETE through the signed proxy. It remo
   prompts: true,
   mcp: "destructive",
   async run(ctx, { args, flags }) {
-    await runAscWrite(ctx, "delete", args.path, { data: flags.d, team: flags.team, force: flags.force, dryRun: flags.dryRun });
+    await runAscWrite(ctx, "delete", args.path, { data: flags.d, team: flags.team, key: flags.key, force: flags.force, dryRun: flags.dryRun });
   },
 });

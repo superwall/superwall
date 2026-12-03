@@ -51,6 +51,47 @@ test("buildAscBody passes through an already-enveloped body", () => {
   assert.deepEqual(buildAscBody(found.op, "post", "/v1/subscriptions", raw), raw);
 });
 
+const INLINE_INCLUDED = [
+  {
+    type: "appCustomProductPageVersions",
+    id: "${v1}",
+    relationships: { appCustomProductPageLocalizations: { data: [{ type: "appCustomProductPageLocalizations", id: "${l1}" }] } },
+  },
+  { type: "appCustomProductPageLocalizations", id: "${l1}", attributes: { locale: "en-US", promotionalText: "Hi" } },
+];
+
+test("buildAscBody keeps included and meta at the top level beside the built data", () => {
+  const found = lookupAscOp("post", "/v1/appCustomProductPages");
+  assert.ok(found);
+  const body = buildAscBody(found.op, "post", "/v1/appCustomProductPages", {
+    name: "Spring",
+    app: "1",
+    appCustomProductPageVersions: ["${v1}"],
+    included: INLINE_INCLUDED,
+    meta: { note: "x" },
+  });
+  assert.deepEqual(body, {
+    data: {
+      type: "appCustomProductPages",
+      attributes: { name: "Spring" },
+      relationships: {
+        app: { data: { type: "apps", id: "1" } },
+        appCustomProductPageVersions: { data: [{ type: "appCustomProductPageVersions", id: "${v1}" }] },
+      },
+    },
+    included: INLINE_INCLUDED,
+    meta: { note: "x" },
+  });
+  assert.deepEqual(validateAscBody(found.op, "post", body), []);
+});
+
+test("buildAscBody keeps included as an attribute when the operation declares one by that name", () => {
+  const op: AscOperation = { dataType: "things", attributes: { included: { type: "string", required: false } } };
+  assert.deepEqual(buildAscBody(op, "post", "/v1/things", { included: "yes" }), {
+    data: { type: "things", attributes: { included: "yes" } },
+  });
+});
+
 test("buildAscBody fills data.id from the path on PATCH", () => {
   const found = lookupAscOp("patch", "/v1/subscriptions/ABC123");
   assert.ok(found);

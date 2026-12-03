@@ -121,7 +121,13 @@ skill.
   Projects are not a resource: `--project`
   only narrows `--app`. `asc keys`: `create` signs in to Apple, or saves a held
   key with `--key-file`; `update --team` replaces an org key; `import` reuses an
-  org key (`--from` names one); `delete` removes. Help never prints a bare
+  org key (`--from` names one); `delete` removes. An org may keep several keys
+  per Apple team; the proxy signs with the team's default (`is_default` in
+  `asc keys list`) unless `--key <key id>` sends `X-Superwall-Asc-Key-Id`, checked
+  against the org's keys before anything is sent. Without `--team` the asc
+  commands refuse only when the keys cover different teams. `keys delete --key-id`
+  and `keys update --replace` pick one key (`?key_id=`); without them the API acts
+  on the default. Nothing sets the default: it follows Apple access. Help never prints a bare
   `/path`: terminals like Ghostty link anything that starts with `/`.
 - **How the CLI finds things**: the API has no single-application endpoint, so
   an app outside the current organization is found through a paywall that names
@@ -255,6 +261,9 @@ skill.
   `k:=v` typed JSON, `k[sub]` nesting; on get `-d` becomes query params, and on
   delete too unless the reference gives the endpoint a body: then the fields it
   lists as query params stay in the query and the rest go in the JSON body.
+  On `asc post|patch` each flat `-d` becomes an attribute or relationship of
+  `data`, except the JSON:API top-level members `included` and `meta`, which
+  stay beside `data` (Apple's inline creates); a whole `data:={…}` is sent as given.
 - **A removed command is just unknown.** There are no aliases and no
   deprecation shims: `superwall <old>` says "Unknown command". Every removal
   gets a row in the docs' upgrade table (`superwall/docs`,

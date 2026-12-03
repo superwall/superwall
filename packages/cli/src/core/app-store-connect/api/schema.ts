@@ -44,6 +44,8 @@ function castAttr(field: Field | undefined, v: unknown): unknown {
   return v;
 }
 
+const TOP_LEVEL_MEMBERS = new Set(["included", "meta"]);
+
 function lastId(rawPath: string): string | undefined {
   const segs = segments(rawPath);
   const last = segs[segs.length - 1];
@@ -85,11 +87,14 @@ export function buildAscBody(
   if (op.linkage) return buildLinkageBody(op.dataType, op.linkage, rawPath, flat);
   if (flat.data && typeof flat.data === "object") return flat;
 
+  const topLevel: Record<string, unknown> = {};
   const attributes: Record<string, unknown> = {};
   const relationships: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(flat)) {
     const rel = op.relationships?.[k];
-    if (rel) {
+    if (TOP_LEVEL_MEMBERS.has(k) && !rel && !op.attributes?.[k]) {
+      topLevel[k] = v;
+    } else if (rel) {
       const ids: unknown[] = Array.isArray(v) ? v : [v];
       relationships[k] = {
         data: rel.many
@@ -108,7 +113,7 @@ export function buildAscBody(
   }
   if (Object.keys(attributes).length) data.attributes = attributes;
   if (Object.keys(relationships).length) data.relationships = relationships;
-  return { data };
+  return { data, ...topLevel };
 }
 
 export function validateAscBody(
