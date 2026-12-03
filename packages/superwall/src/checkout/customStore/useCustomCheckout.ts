@@ -34,12 +34,12 @@ export type CustomCheckout = {
   customTransactionId: string;
   /** What the store's checkout endpoint answered beside the URL, untouched. */
   metadata?: Record<string, string>;
-  /** The product reference the checkout sells, as passed to `start`. */
+  /** The product reference the checkout sells, as passed to `create`. */
   product: string;
 };
 
 /**
- * Where the checkout is: `preparing` while Superwall starts it, `ready` once the page can show
+ * Where the checkout is: `preparing` while Superwall creates it, `ready` once the page can show
  * it, `confirming` while `complete` waits for Superwall to see the purchase, then `completed`,
  * `abandoned` or `failed`.
  */
@@ -87,7 +87,7 @@ const NAVIGATION_DELAY_MS = 250;
  * A custom store checkout the page drives itself, for a store whose own checkout can be shown
  * in the page rather than opened as a link:
  *
- * - `start(product)` asks Superwall for a checkout and returns it, staying on the page.
+ * - `create(product)` asks Superwall for a checkout and returns it, staying on the page.
  * - `complete(checkout)` is for when the store's checkout says it's done (after its own
  *   animation): it waits until Superwall sees the purchase, then on a teleport page finishes
  *   as a Stripe purchase does, by the paywall's `teleport.completion` (back to the app, or
@@ -111,7 +111,7 @@ export const useCustomCheckout = () => {
     [session],
   );
 
-  const start = React.useCallback(
+  const create = React.useCallback(
     async (reference: string): Promise<CustomCheckout> => {
       const snapshot = session.getSnapshot();
       const product = productOf(snapshot, reference);
@@ -125,11 +125,11 @@ export const useCustomCheckout = () => {
       if (hostOf() === "web-sdk") fail("Custom store products aren't supported in the Web SDK yet");
       if (!product) fail(`No product "${reference}" on this paywall`);
       if (!asString(snapshot.device.publicApiKey)) {
-        fail("Cannot start a custom store checkout: the host sent no public API key");
+        fail("Cannot create a custom store checkout: the host sent no public API key");
       }
       const release = claimCustomStoreCheckout(session);
       if (!release) {
-        throw new CustomStoreCheckoutError("A checkout is already starting", "in_flight");
+        throw new CustomStoreCheckoutError("A checkout is already being created", "in_flight");
       }
       purchaseEventsFor(session).emit("start", { referenceName: reference });
       setStatus("preparing");
@@ -229,7 +229,7 @@ export const useCustomCheckout = () => {
   );
 
   return React.useMemo(
-    () => ({ status, start, complete, abandon, openCheckoutUrl }),
-    [status, start, complete, abandon, openCheckoutUrl],
+    () => ({ status, create, complete, abandon, openCheckoutUrl }),
+    [status, create, complete, abandon, openCheckoutUrl],
   );
 };

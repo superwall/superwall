@@ -291,7 +291,7 @@ The stack, bottom to top — each layer depends only on the one below it:
       purchase is the app user's. A teleport page knows a custom store product
       only by the config's bare id, so it buys one with
       `useCustomCheckout.ts`, for a page that shows the store's checkout
-      itself: `start` returns the session (with the store endpoint's
+      itself: `create` returns the session (with the store endpoint's
       `metadata`, string values only) instead of navigating; `complete`, which
       the page calls once the store's checkout is done (after its own
       animation, so nothing cuts it off), polls `checkout/custom-store/status`
