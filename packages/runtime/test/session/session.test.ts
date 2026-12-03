@@ -477,3 +477,55 @@ describe("ingestion", () => {
     expect(() => createSuperwallSession({ transport }).accept64("%%%")).not.toThrow();
   });
 });
+
+describe("per-platform settings", () => {
+  const config: SuperwallConfig = {
+    postPurchase: "dismiss",
+    android: { postPurchase: "stay", scrollEnabled: false },
+  };
+
+  it("resolves the config for the platform the host reports", () => {
+    const { session, transport } = createSession(config);
+    expect(session.getSnapshot().config).toBe(config);
+
+    transport.accept({
+      event_name: "template_variables",
+      variables: { device: { platform: "Android" } },
+    });
+    expect(session.getSnapshot().config).toMatchObject({
+      postPurchase: "stay",
+      scrollEnabled: false,
+    });
+
+    transport.accept({
+      event_name: "template_variables",
+      variables: { device: { platform: "iOS" } },
+    });
+    expect(session.getSnapshot().config?.postPurchase).toBe("dismiss");
+  });
+
+  it("keeps one resolved object while neither the config nor the platform changes", () => {
+    const { session, transport } = createSession(config);
+    transport.accept({
+      event_name: "template_variables",
+      variables: { device: { platform: "Android" } },
+    });
+    const first = session.getSnapshot().config;
+    session.configure(config);
+    transport.accept({
+      event_name: "template_variables",
+      variables: { device: { platform: "Android", locale: "de_DE" } },
+    });
+    expect(session.getSnapshot().config).toBe(first);
+  });
+
+  it("re-resolves a newly configured config for the current platform", () => {
+    const { session, transport } = createSession(config);
+    transport.accept({
+      event_name: "template_variables",
+      variables: { device: { platform: "Android" } },
+    });
+    session.configure({ android: { postPurchase: "dismiss" } });
+    expect(session.getSnapshot().config?.postPurchase).toBe("dismiss");
+  });
+});

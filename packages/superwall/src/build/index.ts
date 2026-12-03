@@ -3,6 +3,7 @@ import * as path from "node:path";
 import {
   backgroundOf,
   checkoutModeOf,
+  configFor,
   normalizePlatform,
   resolveLocale,
   teleportOf,
@@ -217,7 +218,7 @@ export const buildSnapshot = async (
     products,
     billingPlans,
     checkout: checkoutModeOf(config.checkout),
-    background: backgroundOf(config.background),
+    background: backgroundOf(configFor(config, platform)?.background),
     settings,
     snapshotId: sha256(html),
     html,

@@ -2,8 +2,10 @@ import * as React from "react";
 import { useColorScheme } from "../hooks/useColorScheme";
 import {
   backgroundOf,
+  configFor,
   createSuperwallSession,
   detectSuperwallHost,
+  hasPlatformSettings,
   INSET_EDGES,
   insetsOf,
   pendingHostMessages,
@@ -18,7 +20,7 @@ import {
 import { readTeleportBoot } from "../checkout/teleport/boot";
 import { teleportFor } from "../checkout/teleport/flow";
 import { documentAttributes, HOST_ATTRIBUTE_NAMES, hostAttributes } from "../document";
-import { idiomOf, platformOf } from "../device";
+import { type DevicePlatform, idiomOf, platformOf } from "../device";
 import { hostOf, type SuperwallHost } from "../host";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { useSuperwallSnapshot } from "../hooks/useSuperwallSnapshot";
@@ -139,22 +141,41 @@ export const SuperwallProvider = ({
   return React.createElement(
     SuperwallContext.Provider,
     { value },
-    React.createElement(ColorScheme, { background: backgroundOf(config?.background) }),
-    React.createElement(DocumentAttributes, { config }),
+    React.createElement(PlatformDocument, { config }),
     React.createElement(HostAttributes),
-    React.createElement(Insets, { insets: config?.insets }),
     React.createElement(HostStateContext.Provider, { value: ready }, children),
   );
 };
 
-const DocumentAttributes = ({ config }: { config: SuperwallConfig | undefined }): null => {
+const PlatformDocument = ({
+  config,
+}: {
+  config: SuperwallConfig | undefined;
+}): React.ReactElement => {
   const { device } = useSuperwallSnapshot();
   const platform = platformOf(device);
+  const resolved = React.useMemo(() => configFor(config, platform), [config, platform]);
+  const background = React.useMemo(() => backgroundOf(resolved?.background), [resolved]);
 
+  return React.createElement(
+    React.Fragment,
+    null,
+    React.createElement(ColorScheme, { background }),
+    React.createElement(DocumentAttributes, { config, platform }),
+    React.createElement(Insets, { insets: resolved?.insets }),
+  );
+};
+
+const DocumentAttributes = ({
+  config,
+  platform,
+}: {
+  config: SuperwallConfig | undefined;
+  platform: DevicePlatform | undefined;
+}): null => {
   React.useEffect(() => {
-    const perPlatform = typeof config?.scrollEnabled === "object";
+    if (platform === undefined && hasPlatformSettings(config)) return;
     for (const [name, attribute] of Object.entries(documentAttributes(config, platform))) {
-      if (name === "data-sw-scroll" && perPlatform && platform === undefined) continue;
       document.documentElement.setAttribute(name, attribute);
     }
   }, [config, platform]);

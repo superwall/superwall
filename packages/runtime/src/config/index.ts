@@ -7,7 +7,10 @@ import type { SuperwallNotificationsConfig } from "./notifications";
 import type { SuperwallPresentationConfig } from "./presentation";
 import type { SuperwallPostPurchase } from "./postPurchase";
 import type { SuperwallProductSlotInput } from "./products";
-import type { SuperwallScrollEnabledConfig } from "./scroll";
+import type {
+  SuperwallNativePlatformSettings,
+  SuperwallWebPlatformSettings,
+} from "./platformSettings";
 import type { SuperwallTeleportConfig } from "./teleport";
 
 export type SuperwallIntroductoryOfferEligibility = "automatic" | "eligible" | "ineligible";
@@ -61,12 +64,11 @@ export type SuperwallConfig<
   gameControllerEnabled?: boolean;
 
   /**
-   * Whether the webview scrolls: one value for every platform, or one per
-   * platform (`{ ios: false, android: true }`). On Android `false` also
-   * blocks scroll areas inside the page. A platform the map does not name
-   * scrolls. Default: `true`.
+   * Whether the webview scrolls. On Android `false` also blocks scroll areas
+   * inside the page; set it per platform with `android: { scrollEnabled: true }`.
+   * Default: `true`.
    */
-  scrollEnabled?: SuperwallScrollEnabledConfig;
+  scrollEnabled?: boolean;
 
   /** Cache the paywall on device for instant presentation. Default: `true`. */
   onDeviceCacheEnabled?: boolean;
@@ -114,6 +116,25 @@ export type SuperwallConfig<
    * Default: none. See `SuperwallAllowedHostsConfig`.
    */
   allowedHosts?: SuperwallAllowedHostsConfig;
+
+  /**
+   * Settings that differ on iOS: each field set here replaces the same field
+   * above in the iOS build and on iOS devices, like Expo's `ios` key.
+   * Default: none, every platform uses the fields above.
+   */
+  ios?: SuperwallNativePlatformSettings;
+
+  /**
+   * Settings that differ on Android: each field set here replaces the same
+   * field above in the Android build and on Android devices. Default: none.
+   */
+  android?: SuperwallNativePlatformSettings;
+
+  /**
+   * Settings that differ on the web: each field set here replaces the same
+   * field above in the web build and in a browser. Default: none.
+   */
+  web?: SuperwallWebPlatformSettings;
 };
 
 export {
@@ -157,7 +178,14 @@ export type {
 export { normalizePlatform, SUPERWALL_PLATFORMS, type SuperwallPlatform } from "./platforms";
 export { dismissesOnPurchase, type SuperwallPostPurchase } from "./postPurchase";
 export type { SuperwallPresentationConfig, SuperwallPresentationStyle } from "./presentation";
-export { scrollEnabledFor, type SuperwallScrollEnabledConfig } from "./scroll";
+export {
+  configFor,
+  hasPlatformSettings,
+  PLATFORM_SETTING_KEYS,
+  type SuperwallNativePlatformSettings,
+  type SuperwallPlatformSettings,
+  type SuperwallWebPlatformSettings,
+} from "./platformSettings";
 export {
   teleportOf,
   type ResolvedTeleport,

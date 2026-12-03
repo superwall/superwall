@@ -228,9 +228,9 @@ describe("document attributes", () => {
     expect(document.documentElement.getAttribute("data-sw-scroll")).toBe("false");
   });
 
-  const perPlatform = { ...testConfig, scrollEnabled: { ios: false, android: true } };
+  const perPlatform = { ...testConfig, scrollEnabled: false, android: { scrollEnabled: true } };
 
-  it("resolves a per-platform scrollEnabled for an iOS device", async () => {
+  it("keeps the top-level scrollEnabled on an iOS device", async () => {
     render(<div />, { wrapper: createWrapper({ config: perPlatform }) });
     await flush();
 
@@ -239,7 +239,7 @@ describe("document attributes", () => {
     );
   });
 
-  it("resolves a per-platform scrollEnabled for an Android device", async () => {
+  it("applies the android settings on an Android device", async () => {
     document.documentElement.setAttribute("data-sw-scroll", "false");
     render(<div />, {
       wrapper: createWrapper({
@@ -251,6 +251,20 @@ describe("document attributes", () => {
 
     await waitFor(() =>
       expect(document.documentElement.getAttribute("data-sw-scroll")).toBe("true"),
+    );
+  });
+
+  it("paints the android background on an Android device", async () => {
+    render(<div />, {
+      wrapper: createWrapper({
+        config: { ...testConfig, background: "#000000", android: { background: "#ffffff" } },
+        host: { device: { platform: "Android", deviceModel: "Pixel 10" } },
+      }),
+    });
+    await flush();
+
+    await waitFor(() =>
+      expect(document.documentElement.style.backgroundColor).toBe("rgb(255, 255, 255)"),
     );
   });
 

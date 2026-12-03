@@ -363,8 +363,8 @@ describe("per-platform product ids", () => {
   }, 120_000);
 });
 
-describe("per-platform scrollEnabled", () => {
-  it("gives each platform build its own scroll_enabled and data-sw-scroll", async () => {
+describe("per-platform settings", () => {
+  it("gives each platform build its own settings and document attributes", async () => {
     const [ios, android] = await Promise.all([
       buildSnapshot(project(), surface("stores"), { platform: "ios" }),
       buildSnapshot(project(), surface("stores"), { platform: "android" }),
@@ -374,12 +374,15 @@ describe("per-platform scrollEnabled", () => {
     expect(android.settings.scroll_enabled).toBe(true);
     expect(ios.html).toContain('data-sw-scroll="false"');
     expect(android.html).toContain('data-sw-scroll="true"');
+    expect(ios.settings.presentation_style).toEqual({ type: "FULLSCREEN" });
+    expect(android.settings.presentation_style).toEqual({ type: "MODAL" });
+    expect(android.html).toContain('data-sw-presentation="modal"');
   }, 240_000);
 
-  it("falls back to the default when no platform is given", async () => {
+  it("uses the top-level settings when no platform is given", async () => {
     const built = await buildSnapshot(project(), surface("stores"), {});
-    expect(built.settings.scroll_enabled).toBe(true);
-    expect(built.html).toContain('data-sw-scroll="true"');
+    expect(built.settings.scroll_enabled).toBe(false);
+    expect(built.html).toContain('data-sw-scroll="false"');
   }, 120_000);
 
   it("hands the studio the settings of the platform it previews first", async () => {

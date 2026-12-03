@@ -1,6 +1,6 @@
 import {
   backgroundOf,
-  scrollEnabledFor,
+  configFor,
   type ResolvedBackground,
   type SuperwallConfig,
   type SuperwallDeviceVariables,
@@ -19,13 +19,16 @@ const presentationOf = (config: SuperwallConfig | undefined): DocumentPresentati
 };
 
 export const documentAttributes = (
-  config: SuperwallConfig | undefined,
+  authored: SuperwallConfig | undefined,
   platform?: SuperwallPlatform,
-): Record<string, string> => ({
-  "data-sw-generation": String(SUPERWALL_GENERATION),
-  "data-sw-scroll": String(scrollEnabledFor(config?.scrollEnabled, platform)),
-  "data-sw-presentation": presentationOf(config),
-});
+): Record<string, string> => {
+  const config = configFor(authored, platform);
+  return {
+    "data-sw-generation": String(SUPERWALL_GENERATION),
+    "data-sw-scroll": String(config?.scrollEnabled ?? true),
+    "data-sw-presentation": presentationOf(config),
+  };
+};
 
 export const HOST_ATTRIBUTE_NAMES = [
   "data-sw-platform",
@@ -98,7 +101,7 @@ export const renderDocument = ({ title, config, entry, platform }: DocumentOptio
     .map(([name, value]) => ` ${name}="${value}"`)
     .join("");
 
-  const background = backgroundOf(config.background);
+  const background = backgroundOf(configFor(config, platform)?.background);
   const style = background ? ` style="background-color:${background.light}"` : "";
 
   return `<!doctype html>

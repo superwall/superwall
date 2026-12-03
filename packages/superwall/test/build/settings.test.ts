@@ -20,12 +20,20 @@ describe("documentAttributes", () => {
     });
   });
 
-  it("resolves a per-platform scrollEnabled for the platform it renders", () => {
-    const config = { scrollEnabled: { ios: false, android: true } };
-    expect(documentAttributes(config, "ios")["data-sw-scroll"]).toBe("false");
-    expect(documentAttributes(config, "android")["data-sw-scroll"]).toBe("true");
-    expect(documentAttributes(config, "web")["data-sw-scroll"]).toBe("true");
-    expect(documentAttributes(config)["data-sw-scroll"]).toBe("true");
+  it("applies the platform's own settings for the platform it renders", () => {
+    const config = {
+      scrollEnabled: false,
+      android: { scrollEnabled: true, presentation: { style: "modal" as const } },
+    };
+    expect(documentAttributes(config, "ios")).toMatchObject({
+      "data-sw-scroll": "false",
+      "data-sw-presentation": "fullscreen",
+    });
+    expect(documentAttributes(config, "android")).toMatchObject({
+      "data-sw-scroll": "true",
+      "data-sw-presentation": "modal",
+    });
+    expect(documentAttributes(config)["data-sw-scroll"]).toBe("false");
   });
 });
 
@@ -202,13 +210,25 @@ describe("paywallSettingsOf", () => {
     });
   });
 
-  it("resolves a per-platform scrollEnabled for the platform being pushed", () => {
-    const config = { scrollEnabled: { ios: false, android: true } };
-    expect(paywallSettingsOf(config, "ios").scroll_enabled).toBe(false);
-    expect(paywallSettingsOf(config, "android").scroll_enabled).toBe(true);
-    expect(paywallSettingsOf(config, "web").scroll_enabled).toBe(true);
-    expect(paywallSettingsOf(config).scroll_enabled).toBe(true);
-    expect(paywallSettingsOf({ scrollEnabled: false }, "android").scroll_enabled).toBe(false);
+  it("applies the platform's own settings for the platform being pushed", () => {
+    const config = {
+      scrollEnabled: false,
+      onDeviceCacheEnabled: true,
+      ios: { introductoryOfferEligibility: "eligible" as const },
+      android: { scrollEnabled: true, onDeviceCacheEnabled: false },
+    };
+    expect(paywallSettingsOf(config, "ios")).toMatchObject({
+      scroll_enabled: false,
+      on_device_cache: true,
+      introductory_offer_eligibility: "always_eligible",
+    });
+    expect(paywallSettingsOf(config, "android")).toMatchObject({
+      scroll_enabled: true,
+      on_device_cache: false,
+    });
+    expect(paywallSettingsOf(config, "android").introductory_offer_eligibility).toBeUndefined();
+    expect(paywallSettingsOf(config, "web").scroll_enabled).toBe(false);
+    expect(paywallSettingsOf(config).scroll_enabled).toBe(false);
   });
 
   it("includes the background and checkout destination only when the config sets them", () => {
