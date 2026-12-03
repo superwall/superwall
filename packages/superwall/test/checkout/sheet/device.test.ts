@@ -27,6 +27,11 @@ describe("deviceStylesOf", () => {
     });
   });
 
+  it("gives the iPhone 16e and 17e the notch shape, not the island one", () => {
+    expect(deviceStylesOf("iPhone17,5")).toEqual({ safeAreaOffset: "56px", borderRadius: "44px" });
+    expect(deviceStylesOf("iPhone18,5")).toEqual({ safeAreaOffset: "56px", borderRadius: "44px" });
+  });
+
   it("squares off the home-button phones, which have no rounded display", () => {
     expect(deviceStylesOf("iPhone8,1")).toEqual({
       safeAreaOffset: "44px",

@@ -90,6 +90,8 @@ export type SuperwallDeviceVariables = {
    * app or on the web, use `useApplePay().available` or `checkApplePay()` from
    * `superwall/hooks`. In `checkout: "applePay"` mode Stripe's
    * `canMakePayment()` decides, reported by `useApplePay(product).product`.
+   * In Studio, setting it in the Variables panel simulates that answer:
+   * `useApplePay()` and `checkApplePay()` follow it there while it is set.
    */
   isApplePayAvailable?: boolean;
   isMac?: boolean;

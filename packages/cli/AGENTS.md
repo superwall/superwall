@@ -210,7 +210,18 @@ skill.
   dropped, so the user's setup never changes what is committed. It also runs
   in the C locale (`LC_ALL=C`, no `LANGUAGE`): the clone fallback and the
   push-rejected check read git's English stderr, so a localized git would
-  otherwise fail a first push into an empty repo. `--source`
+  otherwise fail a first push into an empty repo. Source sync needs git 2.9
+  or newer (`http.extraHeader` and `core.hooksPath`): `assertGit` and
+  `artifacts push` refuse an older git with `GitTooOldError`, naming the
+  version and the path `PATH` resolved, before any token is minted, and a
+  `git --version` they cannot parse is let through for git to report. The
+  token reaches git as `http.extraHeader` in the single-quoted
+  `GIT_CONFIG_PARAMETERS`, never in argv (anyone can read it with `ps`)
+  and never in `GIT_CONFIG_COUNT`/`KEY_n`/`VALUE_n`, which git before 2.31
+  ignores and which would send the header twice on newer git; inherited
+  values of all of them are dropped. A clone or push git refuses for auth
+  says the token was refused or never reached git and names that git.
+  `--source`
   also pushes every reached app whose paywalls built the same, through any
   of its bound paywalls, as a `publish project source` commit that no version
   links (`pushProjectSource`): the source repo is per app, so a shared change
