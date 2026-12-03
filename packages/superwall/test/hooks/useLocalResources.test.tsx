@@ -24,7 +24,7 @@ describe("useLocalResources", () => {
     expect(local.resolve("missing", "https://cdn/missing.mp4")).toBe("https://cdn/missing.mp4");
   });
 
-  it("is the fallback everywhere the host reports nothing — web, studio, older SDKs", async () => {
+  it("is the fallback wherever the host reports no ids — web, studio, older SDKs", async () => {
     for (const device of [{}, { localResourceIds: "" }, { localResourceIds: undefined }]) {
       const local = await resources(device);
       expect(local.ids).toEqual([]);
