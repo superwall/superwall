@@ -242,6 +242,10 @@ test("downloadAscIndex unzips Apple's spec and derives operations, fields, relat
   assert.ok(index.fetchedAt !== undefined && index.fetchedAt >= before);
   assert.equal(index.specVersion, "4.1");
   assert.equal(index.openapi, "3.0.1");
+  assert.equal(index.format, ASC_INDEX_FORMAT);
+  const home = useHome();
+  writeFileSync(join(home, "asc-index.json"), JSON.stringify({ ...index, fetchedAt: 1 }));
+  assert.equal(findCachedIndex()?.specVersion, "4.1");
   assert.deepEqual(index.paths, {
     "/v1/subscriptions": {
       get: {

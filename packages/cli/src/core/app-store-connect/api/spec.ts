@@ -197,5 +197,6 @@ export async function downloadAscIndex(): Promise<AscIndex> {
   const spec = JSON.parse(await unzipSingleJson(new Uint8Array(await res.arrayBuffer())));
   const index = deriveIndex(spec);
   index.fetchedAt = Date.now();
+  index.format = ASC_INDEX_FORMAT;
   return index;
 }
