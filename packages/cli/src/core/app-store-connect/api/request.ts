@@ -109,7 +109,7 @@ export async function sendAscRequest(
 ): Promise<unknown> {
   const body = await buildAscRequestBody(ctx, verb, path, options);
   const { api, teamId } = await resolveAscTarget(ctx, options);
-  const response = await apiCall(ctx, `${verb.toUpperCase()} ${path}`, () => withAppleErrors(() => ascProxy(api, teamId, verb, path, body)));
+  const response = await apiCall(ctx, `${verb.toUpperCase()} ${path}`, () => withAppleErrors(() => ascProxy(api, teamId, verb, path, Object.keys(body).length ? body : undefined)));
   return response ?? { ok: true };
 }
 
@@ -136,11 +136,13 @@ async function buildAscRequestBody(
   const replaced = selectReplacement(verb, path);
   if (replaced) ctx.ui.warn(formatReplacement(replaced));
   let body = parseParams(options.data);
-  if (verb !== "post" && verb !== "patch") return body;
+  if (verb === "get") return body;
+  if (verb === "delete" && !options.data.length && !path.includes("/relationships/")) return body;
 
   await ensureAscIndex(ctx);
   const found = lookupAscOp(verb, path);
   if (!found) return body;
+  if (found.op.linkage) body = gatherRepeated(options.data, body, ["id", path.split("/").filter(Boolean).at(-1) ?? "id"]);
   body = buildAscBody(found.op, verb, path, body);
   const problems = validateAscBody(found.op, verb, body);
   if (problems.length && !options.force)
@@ -150,4 +152,14 @@ async function buildAscRequestBody(
         `\nFix and retry, run \`superwall asc docs ${path} ${verb}\`, or pass --force to send as-is.`,
     );
   return body;
+}
+
+function gatherRepeated(pairs: string[], body: Record<string, unknown>, keys: string[]): Record<string, unknown> {
+  const values = new Map<string, unknown[]>();
+  for (const pair of pairs)
+    for (const [key, value] of Object.entries(parseParams([pair])))
+      if (keys.includes(key)) values.set(key, [...(values.get(key) ?? []), value]);
+  const out = { ...body };
+  for (const [key, list] of values) if (list.length > 1) out[key] = list;
+  return out;
 }

@@ -136,7 +136,7 @@ export function ascProxy<T>(
     case "patch":
       return api.patch<T>(path, body ?? {});
     case "delete":
-      return api.del<T>(path);
+      return api.del<T>(path, body === undefined ? {} : { body });
   }
 }
 

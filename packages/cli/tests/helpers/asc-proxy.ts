@@ -30,7 +30,7 @@ export function fakeAscApi(responses: Record<string, unknown> = {}, teams: unkno
     get: async (path, options) => handle("GET", path, undefined, options) as never,
     post: async (path, body, options) => handle("POST", path, body, options) as never,
     patch: async (path, body, options) => handle("PATCH", path, body, options) as never,
-    del: async (path, options) => handle("DELETE", path, undefined, options) as never,
+    del: async (path, options) => handle("DELETE", path, options?.body, options) as never,
   };
   return { api, requests };
 }
@@ -58,7 +58,7 @@ export function ascRoutes(routes: Record<string, AscReply | ((body: unknown) => 
     get: async (path) => handle("GET", path) as never,
     post: async (path, body) => handle("POST", path, body) as never,
     patch: async (path, body) => handle("PATCH", path, body) as never,
-    del: async (path) => handle("DELETE", path) as never,
+    del: async (path, options) => handle("DELETE", path, options?.body) as never,
   };
   const writes = () => sent.filter((request) => request.method !== "GET");
   return { api, sent, writes };
