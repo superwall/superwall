@@ -47,3 +47,16 @@ test("a to-one linkage body spelled out with nested -d keys reaches Apple as wri
   });
   assert.deepEqual(requests.at(-1)?.body, { data: { type: "builds", id: "B1" } });
 });
+
+test("a relationship given as a {type, id} object sends that id", async () => {
+  const { api, requests } = fakeAscApi({ "PATCH /v1/appStoreVersions/V1": { data: { id: "V1" } } });
+  await runCommand(patch, {
+    api,
+    args: { path: "/v1/appStoreVersions/V1" },
+    flags: { d: ['build:={"type":"builds","id":"B1"}'] },
+    json: true,
+  });
+  assert.deepEqual(requests.at(-1)?.body, {
+    data: { type: "appStoreVersions", id: "V1", relationships: { build: { data: { type: "builds", id: "B1" } } } },
+  });
+});

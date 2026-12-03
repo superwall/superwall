@@ -456,3 +456,47 @@ test("renderAscDocs shows the linkage body of a /relationships/ operation and an
   assert.match(many, /Body → `data: \[\{type: builds, id\}\]`/);
   assert.match(many, /superwall asc delete \/v1\/betaGroups\/\{id\}\/relationships\/builds -d id=<builds id>/);
 });
+
+test("buildAscBody takes a relationship given as a {type, id} object, to-one and to-many", () => {
+  assert.deepEqual(
+    buildAscBody(OP, "post", "/v1/things", {
+      owner: { type: "owners", id: "O1" },
+      tags: [{ type: "specialTags", id: "${t1}" }, { id: 4 }, "plain"],
+      parent: { id: "P1" },
+    }).data,
+    {
+      type: "things",
+      relationships: {
+        owner: { data: { type: "owners", id: "O1" } },
+        tags: {
+          data: [
+            { type: "specialTags", id: "${t1}" },
+            { type: "tags", id: "4" },
+            { type: "tags", id: "plain" },
+          ],
+        },
+        parent: { data: { type: undefined, id: "P1" } },
+      },
+    },
+  );
+  assert.deepEqual(buildAscBody(OP, "post", "/v1/things", { tags: { id: "solo" } }).data, {
+    type: "things",
+    relationships: { tags: { data: [{ type: "tags", id: "solo" }] } },
+  });
+  assert.deepEqual(buildAscBody(OP, "patch", "/v1/things/T1", { owner: null }).data, {
+    type: "things",
+    id: "T1",
+    relationships: { owner: { data: null } },
+  });
+});
+
+test("buildAscBody refuses a relationship value that is not an id or a {type, id} object", () => {
+  const build = (flat: Record<string, unknown>) => () => buildAscBody(OP, "post", "/v1/things", flat);
+  assert.throws(build({ tags: [{ type: "tags" }] }), /^Error: -d tags: \{"type":"tags"\} has no id\. A relationship takes an id or/);
+  assert.throws(build({ owner: { id: "O1", attributes: { name: "x" } } }), /-d owner: a relationship takes .* not attributes\. Create the resource inline with included:=/);
+  assert.throws(build({ owner: { type: 3, id: "O1" } }), /-d owner: the type in \{"type":3,"id":"O1"\} must be a string\./);
+  assert.throws(build({ owner: ["O1"] }), /-d owner: a to-one relationship takes one .*, got a list \["O1"\]\./);
+  assert.throws(build({ owner: true }), /-d owner: a relationship takes .*, got true\./);
+  assert.throws(build({ tags: [null] }), /-d tags: a relationship takes .*, got null\./);
+  assert.throws(build({ owner: undefined }), /-d owner: a relationship takes .*, got nothing\./);
+});

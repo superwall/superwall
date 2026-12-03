@@ -152,3 +152,58 @@ test("a list of ids with a member that isn't an id is stopped instead of half se
   assert.ok(!requests.some((request) => request.method === "POST"));
   process.exitCode = undefined;
 });
+
+const OFFER_CODE_ATTRIBUTES = [
+  "name=Winback",
+  'customerEligibilities:=["EXPIRED"]',
+  "offerEligibility=STACK_WITH_INTRO_OFFERS",
+  "duration=ONE_MONTH",
+  "offerMode=PAY_AS_YOU_GO",
+  "numberOfPeriods:=1",
+  "subscription=S1",
+];
+
+const OFFER_CODE_PRICE = {
+  type: "subscriptionOfferCodePrices",
+  id: "${p1}",
+  relationships: {
+    territory: { data: { type: "territories", id: "USA" } },
+    subscriptionPricePoint: { data: { type: "subscriptionPricePoints", id: "PP1" } },
+  },
+};
+
+test("the reported offer code POST sends a {type, id} price as its id, never [object Object]", async () => {
+  const { api, requests } = fakeAscApi({ "POST /v1/subscriptionOfferCodes": { data: { id: "OC1" } } });
+  await runCommand(post, {
+    api,
+    args: { path: "/v1/subscriptionOfferCodes" },
+    flags: {
+      d: [
+        ...OFFER_CODE_ATTRIBUTES,
+        'prices:=[{"type":"subscriptionOfferCodePrices","id":"${p1}"}]',
+        `included:=${JSON.stringify([OFFER_CODE_PRICE])}`,
+      ],
+    },
+    json: true,
+  });
+  assert.equal(process.exitCode, undefined);
+  const body = requests.at(-1)?.body as { data: { relationships: Record<string, unknown> }; included: unknown };
+  assert.deepEqual(body.data.relationships, {
+    subscription: { data: { type: "subscriptions", id: "S1" } },
+    prices: { data: [{ type: "subscriptionOfferCodePrices", id: "${p1}" }] },
+  });
+  assert.deepEqual(body.included, [OFFER_CODE_PRICE]);
+});
+
+test("a relationship value that isn't an id is refused before anything is sent, --force too", async () => {
+  const { api, requests } = fakeAscApi();
+  const refused = await runCommand(post, {
+    api,
+    args: { path: "/v1/subscriptionOfferCodes" },
+    flags: { d: [...OFFER_CODE_ATTRIBUTES, 'prices:=[{"type":"subscriptionOfferCodePrices"}]'], force: true },
+  });
+  assert.equal(process.exitCode, 1);
+  assert.match(refused.said("error")[0] ?? "", /^-d prices: \{"type":"subscriptionOfferCodePrices"\} has no id\./);
+  assert.ok(!requests.some((request) => request.method === "POST"));
+  process.exitCode = undefined;
+});
