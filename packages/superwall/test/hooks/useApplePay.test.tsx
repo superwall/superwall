@@ -1,4 +1,5 @@
-import { act } from "@testing-library/react";
+import { act, renderHook as renderBare } from "@testing-library/react";
+import type * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SuperwallHost } from "../../src/host";
 import type { ElementsCheckoutSession } from "../../src/checkout/types";
@@ -40,7 +41,8 @@ vi.mock("../../src/host", async (importOriginal) => ({
 const { checkApplePay, useApplePay, usePurchase, useSuperwallSession } =
   await import("../../src/hooks");
 const { applePayFor, sessionsFor } = await import("../../src/checkout/flow");
-const { flush, renderWithProvider, testConfig } = await import("../helpers");
+const { createHost, flush, renderWithProvider, testConfig } = await import("../helpers");
+const { SuperwallProvider } = await import("../../src");
 
 const products = [{ reference: "primary", productId: "test:price_1:no-trial" }];
 
@@ -150,6 +152,87 @@ describe("useApplePay on each host", () => {
       message: "Apple Pay has no card to pay with here: Wallet holds none.",
     });
   });
+});
+
+const renderInHost = async <T,>(hook: () => T, isApplePayAvailable?: boolean) => {
+  const { transport, host: studio } = createHost({
+    products,
+    device: { platform: "web", publicApiKey: "pk_test", isApplePayAvailable },
+  });
+  const rendered = renderBare(hook, {
+    wrapper: ({ children }: { children?: React.ReactNode }) => (
+      <SuperwallProvider config={testConfig} transport={transport}>
+        {children}
+      </SuperwallProvider>
+    ),
+  });
+  await flush();
+  return { ...rendered, studio };
+};
+
+describe("useApplePay in Studio", () => {
+  beforeEach(() => {
+    host.current = "studio";
+  });
+
+  it("is available when device.isApplePayAvailable is on, in a browser with no ApplePaySession", async () => {
+    const { result } = await renderInHost(() => useApplePay(), true);
+    expect(result.current).toEqual(on);
+    expect(await checkApplePay()).toEqual(on);
+  });
+
+  it("has no active card when device.isApplePayAvailable is off, even when Apple finds a card", async () => {
+    withActiveCard();
+    const { result } = await renderInHost(() => useApplePay(), false);
+    expect(result.current).toEqual(off("no_active_card"));
+    expect(await checkApplePay()).toEqual(off("no_active_card"));
+  });
+
+  it("lets the browser decide while device.isApplePayAvailable is unset", async () => {
+    const { result } = await renderInHost(() => useApplePay());
+    expect(result.current).toEqual(off("unsupported_browser"));
+    expect(await checkApplePay()).toEqual(off("unsupported_browser"));
+  });
+
+  it("follows the variable as it is turned on, off and cleared", async () => {
+    const global = withActiveCard(async () => false);
+    const { result, studio } = await renderInHost(() => useApplePay());
+    expect(result.current).toEqual(off("no_active_card"));
+    act(() => studio.update({ device: { isApplePayAvailable: true } }));
+    await flush();
+    expect(result.current).toEqual(on);
+    act(() => studio.update({ device: { isApplePayAvailable: false } }));
+    await flush();
+    expect(result.current).toEqual(off("no_active_card"));
+    global.canMakePaymentsWithActiveCard.mockImplementation(async () => true);
+    act(() => studio.update({ device: { isApplePayAvailable: undefined } }));
+    await flush();
+    expect(result.current).toEqual(off("no_active_card"));
+  });
+
+  it("goes back to the browser's answer once the paywall closes", async () => {
+    const { unmount } = await renderInHost(() => useApplePay(), true);
+    unmount();
+    expect(await checkApplePay()).toEqual(off("unsupported_browser"));
+  });
+
+  it("still never opens the wallet for a product", async () => {
+    const { result } = await renderInHost(() => useApplePay("primary"), true);
+    expect(result.current).toEqual({
+      ...on,
+      product: expect.objectContaining({ status: "unavailable", reason: "unsupported_host" }),
+    });
+  });
+
+  it.each<SuperwallHost>(["ios-sdk", "android-sdk", "web-paywall", "web-teleport"])(
+    "ignores device.isApplePayAvailable on %s",
+    async (name) => {
+      host.current = name;
+      const { result } = await renderInHost(() => useApplePay(), true);
+      expect(result.current).toEqual(off("unsupported_browser"));
+      expect(await checkApplePay()).toEqual(off("unsupported_browser"));
+    },
+  );
 });
 
 describe("useApplePay's device answer", () => {

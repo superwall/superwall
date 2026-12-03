@@ -8,6 +8,7 @@ export type VariableGroup = "user" | "device" | "params" | "products";
 export type VariableRow = {
   path: string;
   value: unknown;
+  hint?: string;
 };
 
 export type VariableGroups = Partial<Record<VariableGroup, VariableRow[]>>;
@@ -78,6 +79,7 @@ const Row = ({
           }}
         />
       )}
+      {row.hint && <span className="text-xs/4 text-fg-tertiary">{row.hint}</span>}
     </div>
   );
 };

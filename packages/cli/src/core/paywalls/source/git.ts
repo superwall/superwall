@@ -24,6 +24,24 @@ const AUTHOR = { name: "Superwall", email: "publish@superwall.com" };
 
 export class GitError extends Error {}
 
+const MINIMUM_GIT_VERSION = "2.9";
+
+export class GitTooOldError extends Error {
+  constructor(version: string, location: string | undefined) {
+    super(
+      `Source sync needs git ${MINIMUM_GIT_VERSION} or newer; found git ${version}${at(location)}. ` +
+        "Install a newer git, or put one first on PATH, then try again.",
+    );
+  }
+}
+
+const at = (location: string | undefined): string => (location ? ` at ${location}` : "");
+
+export interface GitInstall {
+  path: string | undefined;
+  version: string | undefined;
+}
+
 export interface SourceAccess {
   repo: string;
   remote: string;
@@ -43,11 +61,16 @@ const REPOSITORY_ENV = new Set([
   "GIT_CONFIG_PARAMETERS",
 ]);
 
-const gitEnv = (token: string, extra: Record<string, string> = {}): NodeJS.ProcessEnv => ({
-  ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !REPOSITORY_ENV.has(key))),
-  GIT_CONFIG_COUNT: "1",
-  GIT_CONFIG_KEY_0: "http.extraHeader",
-  GIT_CONFIG_VALUE_0: `Authorization: Bearer ${tokenSecret(token)}`,
+const ENV_CONFIG = /^GIT_CONFIG_(COUNT|KEY_\d+|VALUE_\d+)$/;
+
+export const configParameter = (key: string, value: string): string =>
+  `'${`${key}=${value}`.replaceAll("'", "'\\''")}'`;
+
+export const gitEnv = (token: string, extra: Record<string, string> = {}): NodeJS.ProcessEnv => ({
+  ...Object.fromEntries(
+    Object.entries(process.env).filter(([key]) => !REPOSITORY_ENV.has(key) && !ENV_CONFIG.test(key)),
+  ),
+  GIT_CONFIG_PARAMETERS: configParameter("http.extraHeader", `Authorization: Bearer ${tokenSecret(token)}`),
   GIT_TERMINAL_PROMPT: "0",
   ...extra,
 });
@@ -88,10 +111,27 @@ async function git(
       typeof error === "object" && error !== null
         ? String(Reflect.get(error, "stderr") ?? Reflect.get(error, "message") ?? error)
         : String(error);
-    throw new GitError(
-      redact(`git ${args[0]} failed: ${gitReason(detail)}`, ...(options.secrets ?? [])),
-    );
+    const secrets = options.secrets ?? [];
+    if (AUTH_FAILURE.test(detail)) {
+      throw new GitError(
+        redact(
+          `git ${args[0]} failed: the source repo refused its token, or the token never reached git ` +
+            `(${await describeGit()}). git said: ${gitReason(detail)}`,
+          ...secrets,
+        ),
+      );
+    }
+    throw new GitError(redact(`git ${args[0]} failed: ${gitReason(detail)}`, ...secrets));
   }
+}
+
+const AUTH_FAILURE =
+  /could not read (Username|Password)|terminal prompts disabled|Authentication failed|returned error: 40[13]|HTTP Basic: Access denied/i;
+
+async function describeGit(): Promise<string> {
+  const install = await selectGit();
+  if (!install) return "git is no longer on PATH";
+  return `git ${install.version ?? "of an unknown version"}${at(install.path)}`;
 }
 
 export function gitReason(stderr: string): string {
@@ -104,12 +144,50 @@ export function gitReason(stderr: string): string {
   return line.replace(/^(fatal|error):\s*/, "") || "git reported no reason.";
 }
 
-export async function gitAvailable(): Promise<boolean> {
+export function parseGitVersion(output: string): string | undefined {
+  return /^git version (\d+\.\d+(?:\.\d+)?)/.exec(output.trim())?.[1];
+}
+
+export function isSupportedGitVersion(version: string): boolean {
+  const [major = 0, minor = 0] = version.split(".").map(Number);
+  const [floorMajor = 0, floorMinor = 0] = MINIMUM_GIT_VERSION.split(".").map(Number);
+  return major !== floorMajor ? major > floorMajor : minor >= floorMinor;
+}
+
+function selectGitPath(): string | undefined {
+  const names = process.platform === "win32" ? ["git.exe", "git.cmd", "git"] : ["git"];
+  for (const dir of (process.env.PATH ?? "").split(path.delimiter)) {
+    if (dir === "") continue;
+    for (const name of names) {
+      const candidate = path.join(dir, name);
+      if (isExecutableFile(candidate)) return candidate;
+    }
+  }
+  return undefined;
+}
+
+function isExecutableFile(file: string): boolean {
   try {
-    await run("git", ["--version"]);
-    return true;
+    fs.accessSync(file, fs.constants.X_OK);
+    return fs.statSync(file).isFile();
   } catch {
     return false;
+  }
+}
+
+export async function selectGit(): Promise<GitInstall | undefined> {
+  let output: string;
+  try {
+    ({ stdout: output } = await run("git", ["--version"]));
+  } catch {
+    return undefined;
+  }
+  return { path: selectGitPath(), version: parseGitVersion(output) };
+}
+
+export function assertSupportedGit(install: GitInstall): void {
+  if (install.version !== undefined && !isSupportedGitVersion(install.version)) {
+    throw new GitTooOldError(install.version, install.path);
   }
 }
 
@@ -611,6 +689,8 @@ export interface PullInput {
 
 export async function pullSourceTree(input: PullInput): Promise<PullResult> {
   const { access, derived = DERIVED_FILES } = input;
+  const install = await selectGit();
+  if (install) assertSupportedGit(install);
   const secrets = [access.token, tokenSecret(access.token)];
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "superwall-pull-"));
   const env = gitEnv(access.token, {

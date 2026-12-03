@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { VariablesPanel } from "../../src/components/panels/VariablesPanel";
 
 const groups = {
@@ -27,5 +27,52 @@ describe("searching variables", () => {
       target: { value: "nope" },
     });
     expect(screen.getByText("No variables match.")).toBeTruthy();
+  });
+});
+
+describe("a row with a hint", () => {
+  const applePay = {
+    device: [
+      {
+        path: "device.isApplePayAvailable",
+        value: false,
+        hint: "Simulates Apple Pay for useApplePay(). Unset, the browser’s own check decides.",
+      },
+    ],
+  };
+  const open = () => fireEvent.click(screen.getByRole("button", { name: /Device/ }));
+
+  it("shows the hint under the control, off and with no Reset while unset", () => {
+    render(<VariablesPanel overrides={{}} groups={applePay} onChange={() => {}} />);
+    open();
+    expect(screen.getByText(/Unset, the browser’s own check decides/)).toBeTruthy();
+    expect(
+      screen
+        .getByRole("switch", { name: "device.isApplePayAvailable" })
+        .getAttribute("aria-checked"),
+    ).toBe("false");
+    expect(screen.queryByRole("button", { name: "Reset device.isApplePayAvailable" })).toBeNull();
+  });
+
+  it("sets the override when turned on", () => {
+    const onChange = vi.fn();
+    render(<VariablesPanel overrides={{}} groups={applePay} onChange={onChange} />);
+    open();
+    fireEvent.click(screen.getByRole("switch", { name: "device.isApplePayAvailable" }));
+    expect(onChange).toHaveBeenCalledWith({ device: { isApplePayAvailable: true } });
+  });
+
+  it("goes back to unset on Reset, even when set to off", () => {
+    const onChange = vi.fn();
+    render(
+      <VariablesPanel
+        overrides={{ device: { isApplePayAvailable: false } }}
+        groups={applePay}
+        onChange={onChange}
+      />,
+    );
+    open();
+    fireEvent.click(screen.getByRole("button", { name: "Reset device.isApplePayAvailable" }));
+    expect(onChange).toHaveBeenCalledWith({ device: {} });
   });
 });

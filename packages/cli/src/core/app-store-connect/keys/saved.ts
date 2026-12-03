@@ -39,20 +39,20 @@ export async function removeFromApp(ctx: CommandContext<"required">, key: string
   );
 }
 
-export async function removeFromOrganization(ctx: CommandContext<"required">, teamId: string | undefined): Promise<void> {
+export async function removeFromOrganization(ctx: CommandContext<"required">, teamId: string | undefined, keyId?: string): Promise<void> {
   if (!teamId) throw new Error("Usage: superwall asc keys delete <team_id>");
   if (keyKind(teamId)) {
     throw new Error(`Usage: superwall asc keys delete ${teamId} --app <id>`);
   }
   if (ctx.dryRun) {
-    if (ctx.json) return ctx.output.data({ dryRun: true, action: "delete", teamId });
-    ctx.ui.info(`[dry-run] would delete ASC credential ${teamId}`);
+    if (ctx.json) return ctx.output.data({ dryRun: true, action: "delete", teamId, ...(keyId ? { keyId } : {}) });
+    ctx.ui.info(`[dry-run] would delete ${keyId ? `ASC key ${keyId} of team ${teamId}` : `the default ASC key of team ${teamId}`}`);
     return;
   }
   const api = await resolveAscOrgApi(ctx);
-  await apiCall(ctx, "Removing credential", () => removeAscConfig(api, teamId));
-  if (ctx.json) return ctx.output.data({ deleted: true, teamId });
-  ctx.ui.success(`Removed App Store Connect credential ${teamId}`);
+  await apiCall(ctx, "Removing credential", () => removeAscConfig(api, teamId, keyId));
+  if (ctx.json) return ctx.output.data({ deleted: true, teamId, ...(keyId ? { keyId } : {}) });
+  ctx.ui.success(keyId ? `Removed App Store Connect key ${keyId} of team ${teamId}` : `Removed the default App Store Connect key of team ${teamId}`);
 }
 
 export async function listAppKeys(ctx: CommandContext<"required">, flags: AppFlags): Promise<void> {
@@ -95,7 +95,11 @@ export async function listOrganizationKeys(ctx: CommandContext<"required">): Pro
   }
 
   ctx.ui.step(`${configs.length} App Store Connect credential${configs.length === 1 ? "" : "s"}`);
-  for (const c of configs) ctx.ui.info(`\`${rowName(c)}\`  ${c.team_id ?? c.id ?? ""}`);
+  for (const c of configs) {
+    const key = c.key_id ? `  key ${String(c.key_id)}` : "";
+    const name = typeof c.account_name === "string" && c.account_name ? c.account_name : rowName(c);
+    ctx.ui.info(`\`${name}\`  ${c.team_id ?? c.id ?? ""}${key}${c.is_default ? "  default" : ""}`);
+  }
 }
 
 function describeImport(result: KeyImportResult, name: string): string {
