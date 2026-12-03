@@ -188,8 +188,8 @@ async function parseApiError(request: string, res: Response): Promise<ApiError> 
 }
 
 // Fetch joins differently cased duplicates ("a, b"), so a caller's own User-Agent must replace ours by name.
-const namesUserAgent = (headers: Record<string, string> | undefined): boolean =>
-  Object.keys(headers ?? {}).some((name) => name.toLowerCase() === "user-agent");
+const names = (headers: Record<string, string> | undefined, header: string): boolean =>
+  Object.keys(headers ?? {}).some((name) => name.toLowerCase() === header);
 
 function retryDelay(res: Response, retry: number): number {
   const after = Number(res.headers.get("retry-after"));
@@ -244,10 +244,10 @@ export const createSuperwallApi = (
       return send(`${host()}${path}`, {
         method,
         headers: {
-          ...(namesUserAgent(options.headers) ? {} : { "user-agent": userAgent }),
+          ...(names(options.headers, "user-agent") ? {} : { "user-agent": userAgent }),
+          ...(names(options.headers, "accept") ? {} : { accept: "application/json" }),
           ...options.headers,
           authorization: `Bearer ${token}`,
-          accept: "application/json",
           ...(body !== undefined ? { "content-type": "application/json" } : {}),
         },
         ...(body !== undefined ? { body: JSON.stringify(body) } : {}),

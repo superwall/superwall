@@ -108,9 +108,24 @@ export async function sendAscRequest(
   options: { data: string[]; team?: string | undefined; key?: string | undefined; force: boolean },
 ): Promise<unknown> {
   const body = await buildAscRequestBody(ctx, verb, path, options);
+  const accept = verb === "get" ? await findAscAccept(ctx, path) : undefined;
   const { api, teamId } = await resolveAscTarget(ctx, options);
-  const response = await apiCall(ctx, `${verb.toUpperCase()} ${path}`, () => withAppleErrors(() => ascProxy(api, teamId, verb, path, Object.keys(body).length ? body : undefined)));
+  const response = await apiCall(ctx, `${verb.toUpperCase()} ${path}`, () =>
+    withAppleErrors(() => ascProxy(api, teamId, verb, path, Object.keys(body).length ? body : undefined, accept)),
+  );
   return response ?? { ok: true };
+}
+
+async function findAscAccept(ctx: CommandContext, path: string): Promise<string | undefined> {
+  try {
+    await ensureAscIndex(ctx);
+  } catch (error) {
+    ctx.ui.warn(
+      `Couldn't load Apple's App Store Connect schema (${error instanceof Error ? error.message : String(error)}), so this GET asks for application/json. An endpoint that answers only a vendor type, such as perfPowerMetrics, will answer 406.`,
+    );
+    return undefined;
+  }
+  return lookupAscOp("get", path)?.op.accept;
 }
 
 export async function runAscWrite(

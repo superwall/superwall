@@ -264,6 +264,15 @@ skill.
   On `asc post|patch` each flat `-d` becomes an attribute or relationship of
   `data`, except the JSON:API top-level members `included` and `meta`, which
   stay beside `data` (Apple's inline creates); a whole `data:={…}` is sent as given.
+- **`asc get` takes its Accept from Apple's spec.** A few App Store Connect
+  reads (`perfPowerMetrics`, `performanceOverviews`, `diagnosticSignatures/{id}/logs`)
+  answer only a vendor `+json` type and refuse `application/json` with 406, so
+  the cached index keeps that type as `accept` and `asc get` sends it; an agent
+  never has to know it, so there is no `--accept` flag. CSV/gzip-only reads get
+  none: the client parses JSON only. Bump `ASC_INDEX_FORMAT` in `spec.ts` whenever
+  the index gains a field: an older cached index is then fetched again instead
+  of serving without it for a week. A schema that can't be downloaded doesn't
+  block a GET: it warns and asks for JSON.
 - **A removed command is just unknown.** There are no aliases and no
   deprecation shims: `superwall <old>` says "Unknown command". Every removal
   gets a row in the docs' upgrade table (`superwall/docs`,
