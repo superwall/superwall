@@ -86,3 +86,34 @@ describe("hostStateFor", () => {
     ).not.toHaveProperty("publicApiKey");
   });
 });
+
+describe("device.isApplePayAvailable", () => {
+  const sampled = { device: { isApplePayAvailable: true } };
+
+  it("drops the sampled and default value, so the browser's own check decides", () => {
+    expect(
+      state(inputs({ samples: sampled, sourceSamples: { ...defaults, ...sampled } })).device,
+    ).not.toHaveProperty("isApplePayAvailable");
+    expect(
+      state(
+        inputs({
+          defaults: { ...defaults, device: { ...defaults.device, isApplePayAvailable: true } },
+        }),
+      ).device,
+    ).not.toHaveProperty("isApplePayAvailable");
+  });
+
+  it.each([true, false])("forwards an edited %s over a sampled true", (value) => {
+    expect(
+      state(inputs({ samples: sampled, edited: { device: { isApplePayAvailable: value } } }))
+        .device,
+    ).toMatchObject({ isApplePayAvailable: value });
+  });
+
+  it("ignores an edited value that is not a boolean", () => {
+    expect(
+      state(inputs({ samples: sampled, edited: { device: { isApplePayAvailable: "yes" } } }))
+        .device,
+    ).not.toHaveProperty("isApplePayAvailable");
+  });
+});

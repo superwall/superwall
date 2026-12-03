@@ -32,6 +32,16 @@ export const previewDevice = (device: HostVariables): HostVariables => {
   return rest;
 };
 
+export const withApplePayOverride = (
+  device: HostVariables,
+  edited: HostVariables | undefined,
+): HostVariables => {
+  const { isApplePayAvailable: _sampled, ...rest } = device;
+  return typeof edited?.isApplePayAvailable === "boolean"
+    ? { ...rest, isApplePayAvailable: edited.isApplePayAvailable }
+    : rest;
+};
+
 export const hostStateFor = ({
   surface,
   defaults,
@@ -75,7 +85,7 @@ export const hostStateFor = ({
   return createHostState({
     paywallId: surface.paywallId ?? "0",
     paywallIdentifier: surface.paywallIdentifier ?? surface.id,
-    device,
+    device: withApplePayOverride(device, edited.device),
     user,
     params,
     products,
