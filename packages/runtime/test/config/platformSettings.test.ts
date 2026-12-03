@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   configFor,
   hasPlatformSettings,
+  isPlatformSetting,
   isPlatformValues,
   valueFor,
   type SuperwallConfig,
@@ -45,6 +46,47 @@ describe("configFor", () => {
   it("never reads per-platform values on fields that are not settings", () => {
     const loose = { products: { annual: { ios: "a", android: "b" } } };
     expect(configFor(loose as SuperwallConfig, "android")?.products).toEqual(loose.products);
+  });
+});
+
+describe("an empty per-platform object", () => {
+  it("falls back to the default on every platform for a setting whose own value is never an object", () => {
+    const empty = { scrollEnabled: {}, featureGating: {}, allowedHosts: {} } as SuperwallConfig;
+    expect(hasPlatformSettings(empty)).toBe(true);
+    expect(configFor(empty, "android")).toEqual({});
+    expect(configFor(empty, "ios")).toEqual({});
+    expect(configFor(empty)).toEqual({});
+  });
+
+  it("stays the setting's own value when that value can be an object", () => {
+    const own: SuperwallConfig = {
+      presentation: {},
+      background: "#fff",
+      insets: {},
+      notifications: {},
+    };
+    expect(hasPlatformSettings(own)).toBe(false);
+    expect(configFor(own, "android")).toBe(own);
+    expect(configFor({ ...own, scrollEnabled: {} } as SuperwallConfig, "ios")).toEqual(own);
+  });
+
+  it("keeps per-edge insets and light/dark backgrounds as their own values", () => {
+    const own: SuperwallConfig = {
+      insets: { top: "none" },
+      background: { light: "#fff", dark: "#000" },
+      presentation: { style: "drawer", drawer: { height: 50 } },
+    };
+    expect(configFor(own, "android")).toBe(own);
+  });
+});
+
+describe("isPlatformSetting", () => {
+  it("reads an empty object as per-platform only on settings that are never objects", () => {
+    expect(isPlatformSetting("scrollEnabled", {})).toBe(true);
+    expect(isPlatformSetting("presentation", {})).toBe(false);
+    expect(isPlatformSetting("insets", {})).toBe(false);
+    expect(isPlatformSetting("presentation", { ios: { style: "modal" } })).toBe(true);
+    expect(isPlatformSetting("scrollEnabled", false)).toBe(false);
   });
 });
 

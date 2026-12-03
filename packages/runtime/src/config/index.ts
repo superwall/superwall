@@ -192,6 +192,7 @@ export type { SuperwallPresentationConfig, SuperwallPresentationStyle } from "./
 export {
   configFor,
   hasPlatformSettings,
+  isPlatformSetting,
   isPlatformValues,
   PLATFORM_SETTING_KEYS,
   valueFor,

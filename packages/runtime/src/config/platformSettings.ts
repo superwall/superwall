@@ -46,13 +46,29 @@ export const isPlatformValues = (
   return keys.length > 0 && keys.every(isPlatformKey);
 };
 
+const OBJECT_SETTING_KEYS: ReadonlySet<SuperwallPlatformSettingKey> = new Set([
+  "presentation",
+  "background",
+  "insets",
+  "notifications",
+]);
+
+const isEmptyObject = (value: unknown): boolean =>
+  typeof value === "object" &&
+  value !== null &&
+  !Array.isArray(value) &&
+  Object.keys(value).length === 0;
+
+export const isPlatformSetting = (key: SuperwallPlatformSettingKey, value: unknown): boolean =>
+  isPlatformValues(value) || (isEmptyObject(value) && !OBJECT_SETTING_KEYS.has(key));
+
 export const valueFor = (value: unknown, platform: SuperwallPlatform | undefined): unknown => {
   if (!isPlatformValues(value)) return value;
   return platform === undefined ? undefined : value[platform];
 };
 
 export const hasPlatformSettings = (config: SuperwallConfig | undefined): boolean =>
-  PLATFORM_SETTING_KEYS.some((key) => isPlatformValues(config?.[key]));
+  PLATFORM_SETTING_KEYS.some((key) => isPlatformSetting(key, config?.[key]));
 
 export const configFor = (
   config: SuperwallConfig | undefined,
@@ -63,8 +79,8 @@ export const configFor = (
   }
   const resolved: Record<string, unknown> = { ...config };
   for (const key of PLATFORM_SETTING_KEYS) {
-    if (!isPlatformValues(config[key])) continue;
-    const value = valueFor(config[key], platform);
+    if (!isPlatformSetting(key, config[key])) continue;
+    const value = isPlatformValues(config[key]) ? valueFor(config[key], platform) : undefined;
     if (value === undefined) delete resolved[key];
     else resolved[key] = value;
   }
