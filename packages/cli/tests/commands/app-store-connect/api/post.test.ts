@@ -75,13 +75,15 @@ test("included[n] bracket keys land in the top-level included", async () => {
         "included[0][id]=${v1}",
         "included[0][relationships][appCustomProductPageLocalizations][data][0][type]=appCustomProductPageLocalizations",
         "included[0][relationships][appCustomProductPageLocalizations][data][0][id]=${l1}",
+        "included[1][type]=appCustomProductPageLocalizations",
+        "included[1][id]=${l1}",
       ],
     },
     json: true,
   });
   const body = requests.at(-1)?.body as { data: { attributes?: Record<string, unknown> }; included?: unknown };
   assert.deepEqual(body.data.attributes, { name: "Spring" });
-  assert.deepEqual(body.included, [INLINE_VERSION]);
+  assert.deepEqual(body.included, [INLINE_VERSION, { type: "appCustomProductPageLocalizations", id: "${l1}" }]);
 });
 
 test("a body Apple's schema refuses is stopped, unless --force", async () => {
@@ -204,6 +206,38 @@ test("a relationship value that isn't an id is refused before anything is sent, 
   });
   assert.equal(process.exitCode, 1);
   assert.match(refused.said("error")[0] ?? "", /^-d prices: \{"type":"subscriptionOfferCodePrices"\} has no id\./);
+  assert.ok(!requests.some((request) => request.method === "POST"));
+  process.exitCode = undefined;
+});
+
+test("a local price id with no included entry is stopped before Apple answers 409, in --dry-run too", async () => {
+  const { api, requests } = fakeAscApi();
+  for (const flags of [{}, { dryRun: true }]) {
+    const refused = await runCommand(post, {
+      api,
+      args: { path: "/v1/subscriptionOfferCodes" },
+      flags: { d: [...OFFER_CODE_ATTRIBUTES, 'prices:=["${p1}"]'], ...flags },
+    });
+    assert.equal(process.exitCode, 1);
+    assert.match(
+      refused.said("error")[0] ?? "",
+      /^Invalid POST \/v1\/subscriptionOfferCodes body:\n {2}• prices → \$\{p1\} has no included subscriptionOfferCodePrices with that id/,
+    );
+    process.exitCode = undefined;
+  }
+  assert.ok(!requests.some((request) => request.method === "POST"));
+});
+
+test("an included entry pointing at another local id that isn't included is stopped", async () => {
+  const { api, requests } = fakeAscApi();
+  const price = { ...OFFER_CODE_PRICE, relationships: { ...OFFER_CODE_PRICE.relationships, territory: { data: { type: "territories", id: "${t1}" } } } };
+  const refused = await runCommand(post, {
+    api,
+    args: { path: "/v1/subscriptionOfferCodes" },
+    flags: { d: [...OFFER_CODE_ATTRIBUTES, 'prices:=["${p1}"]', `included:=${JSON.stringify([price])}`] },
+  });
+  assert.equal(process.exitCode, 1);
+  assert.match(refused.said("error")[0] ?? "", /included\[0\]\.territory → \$\{t1\} has no included territories with that id/);
   assert.ok(!requests.some((request) => request.method === "POST"));
   process.exitCode = undefined;
 });

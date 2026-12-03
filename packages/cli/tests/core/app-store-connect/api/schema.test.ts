@@ -500,3 +500,54 @@ test("buildAscBody refuses a relationship value that is not an id or a {type, id
   assert.throws(build({ tags: [null] }), /-d tags: a relationship takes .*, got null\./);
   assert.throws(build({ owner: undefined }), /-d owner: a relationship takes .*, got nothing\./);
 });
+
+test("validateAscBody checks every linkage id, and that each local id is included", () => {
+  const op = lookupAscOp("post", "/v1/subscriptionOfferCodes")?.op;
+  assert.ok(op);
+  const attributes = {
+    name: "Winback",
+    customerEligibilities: ["EXPIRED"],
+    offerEligibility: "STACK_WITH_INTRO_OFFERS",
+    duration: "ONE_MONTH",
+    offerMode: "PAY_AS_YOU_GO",
+    numberOfPeriods: 1,
+  };
+  const price = {
+    type: "subscriptionOfferCodePrices",
+    id: "${p1}",
+    relationships: {
+      territory: { data: { type: "territories", id: "USA" } },
+      subscriptionPricePoint: { data: { type: "subscriptionPricePoints", id: "PP1" } },
+    },
+  };
+  const body = (prices: unknown, included: unknown[] = [price]) => ({
+    data: {
+      type: "subscriptionOfferCodes",
+      attributes,
+      relationships: { subscription: { data: { type: "subscriptions", id: "S1" } }, prices: { data: prices } },
+    },
+    included,
+  });
+  assert.deepEqual(validateAscBody(op, "post", body([{ type: "subscriptionOfferCodePrices", id: "${p1}" }])), []);
+  assert.deepEqual(validateAscBody(op, "post", body([{ type: "subscriptionOfferCodePrices", id: "${p1}" }], [])), [
+    "prices → ${p1} has no included subscriptionOfferCodePrices with that id",
+  ]);
+  assert.deepEqual(validateAscBody(op, "post", body([{ type: "subscriptionPricePoints", id: "${p1}" }])), [
+    "prices → ${p1} has no included subscriptionPricePoints with that id",
+  ]);
+  assert.deepEqual(validateAscBody(op, "post", body([{ type: "subscriptionOfferCodePrices", id: 5 }, "P2"])), [
+    'prices → {"type":"subscriptionOfferCodePrices","id":5} must be {"type":"…","id":"…"} with string values',
+    'prices → "P2" must be {"type":"…","id":"…"} with string values',
+  ]);
+  assert.deepEqual(validateAscBody(op, "post", body([{ type: "subscriptionOfferCodePrices", id: "[object Object]" }], [])), [
+    'prices → {"type":"subscriptionOfferCodePrices","id":"[object Object]"} isn\'t an id: pass the id itself or {"type":"…","id":"…"}',
+  ]);
+  assert.deepEqual(validateAscBody(op, "post", body([{ type: "subscriptionOfferCodePrices", id: "${p1}" }], [price, { type: "x" }, "y"])), [
+    "included[1] needs a string type and id",
+    "included[2] needs a string type and id",
+  ]);
+  const dangling = { ...price, relationships: { territory: { data: { type: "territories", id: "${t1}" } }, other: { links: {} }, none: { data: null } } };
+  assert.deepEqual(validateAscBody(op, "post", body([{ type: "subscriptionOfferCodePrices", id: "${p1}" }], [dangling])), [
+    "included[0].territory → ${t1} has no included territories with that id",
+  ]);
+});

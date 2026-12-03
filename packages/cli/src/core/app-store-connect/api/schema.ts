@@ -77,7 +77,8 @@ function buildLinkageBody(
   return { data: linkage === "many" || items.length > 1 ? items : first, ...rest };
 }
 
-const LINKAGE_SHAPE = 'an id or {"type":"…","id":"…"}';
+const LINKAGE_OBJECT = '{"type":"…","id":"…"}';
+const LINKAGE_SHAPE = `an id or ${LINKAGE_OBJECT}`;
 
 function describeValue(value: unknown): string {
   return value === undefined ? "nothing" : JSON.stringify(value);
@@ -172,6 +173,43 @@ export function validateAscBody(
     for (const name of Object.keys(rels))
       if (!op.relationships?.[name]) problems.push(`unknown relationship: ${name}`);
   }
+  problems.push(...validateLinkages(body, rels));
+  return problems;
+}
+
+const LOCAL_ID = /^\$\{.+\}$/;
+
+function validateLinkages(body: Record<string, unknown>, rels: Record<string, unknown>): string[] {
+  const included = Array.isArray(body.included) ? body.included : [];
+  const inlined = new Set<string>();
+  const problems: string[] = [];
+  included.forEach((entry, i) => {
+    if (isRecord(entry) && typeof entry.type === "string" && typeof entry.id === "string")
+      inlined.add(`${entry.type} ${entry.id}`);
+    else problems.push(`included[${i}] needs a string type and id`);
+  });
+  const check = (where: string, relationships: Record<string, unknown>) => {
+    for (const [name, rel] of Object.entries(relationships)) {
+      if (!isRecord(rel) || !("data" in rel) || rel.data === null) continue;
+      const label = `${where}${name}`;
+      for (const item of Array.isArray(rel.data) ? rel.data : [rel.data]) {
+        if (!isRecord(item) || typeof item.type !== "string" || typeof item.id !== "string") {
+          problems.push(`${label} → ${describeValue(item)} must be ${LINKAGE_OBJECT} with string values`);
+          continue;
+        }
+        if (item.id === "[object Object]") {
+          problems.push(`${label} → ${describeValue(item)} isn't an id: pass the id itself or ${LINKAGE_OBJECT}`);
+          continue;
+        }
+        if (LOCAL_ID.test(item.id) && !inlined.has(`${item.type} ${item.id}`))
+          problems.push(`${label} → ${item.id} has no included ${item.type} with that id`);
+      }
+    }
+  };
+  check("", rels);
+  included.forEach((entry, i) => {
+    if (isRecord(entry) && isRecord(entry.relationships)) check(`included[${i}].`, entry.relationships);
+  });
   return problems;
 }
 
