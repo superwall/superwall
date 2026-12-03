@@ -767,11 +767,24 @@ test("it runs the vendored SDK check first, and doesn't push without git", async
   await assert.rejects(
     runArtifactPush(ctx, input(root), {
       fetchVersion: async () => ({ ok: true, json: async () => ({ version: "0.2.0" }) }),
-      hasGit: async () => false,
+      selectGit: async () => undefined,
     }),
     /Install git/,
   );
   assert.match(said("warn").join(), /0\.1\.0, and 0\.2\.0 is out.*superwall artifacts update/);
+});
+
+test("a git below 2.9 stops the push before anything is minted, naming its version and path", async () => {
+  const root = artifactProject();
+  writeVendoredSdk(root, "0.2.0");
+  const { ctx } = fakeContext({} as never);
+  await assert.rejects(
+    runArtifactPush(ctx, input(root), {
+      fetchVersion: async () => ({ ok: true, json: async () => ({ version: "0.2.0" }) }),
+      selectGit: async () => ({ path: "/usr/local/bin/git", version: "2.8.0" }),
+    }),
+    /needs git 2\.9 or newer; found git 2\.8\.0 at \/usr\/local\/bin\/git/,
+  );
 });
 
 test("an existing artifact of the same slug is reused, and a create race falls back to it", { skip }, async () => {
