@@ -24,19 +24,21 @@ const AUTHOR = { name: "Superwall", email: "publish@superwall.com" };
 
 export class GitError extends Error {}
 
-export const MINIMUM_GIT_VERSION = "2.9";
+const MINIMUM_GIT_VERSION = "2.9";
 
 export class GitTooOldError extends Error {
-  constructor(version: string, location: string) {
+  constructor(version: string, location: string | undefined) {
     super(
-      `Source sync needs git ${MINIMUM_GIT_VERSION} or newer; found git ${version} at ${location}. ` +
+      `Source sync needs git ${MINIMUM_GIT_VERSION} or newer; found git ${version}${at(location)}. ` +
         "Install a newer git, or put one first on PATH, then try again.",
     );
   }
 }
 
+const at = (location: string | undefined): string => (location ? ` at ${location}` : "");
+
 export interface GitInstall {
-  path: string;
+  path: string | undefined;
   version: string | undefined;
 }
 
@@ -129,7 +131,7 @@ const AUTH_FAILURE =
 async function describeGit(): Promise<string> {
   const install = await selectGit();
   if (!install) return "git is no longer on PATH";
-  return `git ${install.version ?? "of an unknown version"} at ${install.path}`;
+  return `git ${install.version ?? "of an unknown version"}${at(install.path)}`;
 }
 
 export function gitReason(stderr: string): string {
@@ -180,7 +182,7 @@ export async function selectGit(): Promise<GitInstall | undefined> {
   } catch {
     return undefined;
   }
-  return { path: selectGitPath() ?? "the git on PATH", version: parseGitVersion(output) };
+  return { path: selectGitPath(), version: parseGitVersion(output) };
 }
 
 export function assertSupportedGit(install: GitInstall): void {
@@ -687,6 +689,8 @@ export interface PullInput {
 
 export async function pullSourceTree(input: PullInput): Promise<PullResult> {
   const { access, derived = DERIVED_FILES } = input;
+  const install = await selectGit();
+  if (install) assertSupportedGit(install);
   const secrets = [access.token, tokenSecret(access.token)];
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "superwall-pull-"));
   const env = gitEnv(access.token, {

@@ -16,6 +16,7 @@ import {
   isSupportedGitVersion,
   materializeSourceTree,
   parseGitVersion,
+  pullSourceTree,
   pushSourceTree,
   selectGit,
   SourceConflictError,
@@ -1088,6 +1089,13 @@ test("assertSupportedGit names the git below the floor and lets an unknown versi
   );
   assertSupportedGit({ path: "/usr/bin/git", version: "2.9.0" });
   assertSupportedGit({ path: "/usr/bin/git", version: undefined });
+  assert.throws(
+    () => assertSupportedGit({ path: undefined, version: "2.7.4" }),
+    (error: unknown) =>
+      error instanceof GitTooOldError &&
+      error.message ===
+        "Source sync needs git 2.9 or newer; found git 2.7.4. Install a newer git, or put one first on PATH, then try again.",
+  );
 });
 
 function fakeGit(script: string): string {
@@ -1106,6 +1114,21 @@ test("selectGit reports the git PATH resolves first, its version, and no version
     const odd = fakeGit('echo "git (custom build)"');
     process.env.PATH = `${odd}${path.delimiter}${savedPath ?? ""}`;
     assert.deepEqual(await selectGit(), { path: path.join(odd, "git"), version: undefined });
+  } finally {
+    process.env.PATH = savedPath;
+  }
+});
+
+test("pullSourceTree refuses a git below the floor before it runs git", async () => {
+  const savedPath = process.env.PATH;
+  const old = fakeGit('echo "git version 2.7.4"');
+  process.env.PATH = `${old}${path.delimiter}${savedPath ?? ""}`;
+  try {
+    await assert.rejects(
+      pullSourceTree({ access: access("http://127.0.0.1:9/org1-app42.git"), files: [] }),
+      (error: unknown) =>
+        error instanceof GitTooOldError && error.message.includes(`found git 2.7.4 at ${path.join(old, "git")}.`),
+    );
   } finally {
     process.env.PATH = savedPath;
   }
