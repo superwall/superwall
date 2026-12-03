@@ -25,10 +25,12 @@ export interface AscIndex {
   specVersion: string;
   openapi: string;
   fetchedAt?: number;
+  format?: number;
   paths: Record<string, Record<string, AscOperation>>;
 }
 
 const CACHE_FILE = "asc-index.json";
+export const ASC_INDEX_FORMAT = 2;
 
 let mem: AscIndex | undefined;
 let refresh: () => void = () => {};
@@ -38,7 +40,10 @@ export function useAscRefresh(start: () => void): void {
 }
 
 export function findCachedIndex(): AscIndex | undefined {
-  return (mem ??= readJson<AscIndex>(cache(), CACHE_FILE));
+  if (mem) return mem;
+  const stored = readJson<AscIndex>(cache(), CACHE_FILE);
+  if (stored?.format === ASC_INDEX_FORMAT) mem = stored;
+  return mem;
 }
 
 export function readCachedIndex(): AscIndex {
@@ -56,6 +61,7 @@ export function indexIsStale(index: AscIndex): boolean {
 }
 
 export function writeCachedIndex(index: AscIndex): void {
+  index.format = ASC_INDEX_FORMAT;
   cache().write(CACHE_FILE, JSON.stringify(index));
   mem = index;
 }

@@ -402,3 +402,12 @@ test("asc docs --refresh --quiet downloads silently, and still answers a query",
   assert.match((answered.json as { markdown: string }).markdown, /^App Store Connect API — spec 6\.0\n\nNothing matches "thing"\.$/);
   useIndex(FIXTURE_INDEX);
 });
+
+test("renderAscDocs shows the linkage body of a /relationships/ operation and an id example", () => {
+  const one = renderAscDocs("/v1/appStoreVersions/V1/relationships/build", "patch");
+  assert.match(one, /Body → `data: \{type: builds, id\}`/);
+  assert.match(one, /superwall asc patch \/v1\/appStoreVersions\/\{id\}\/relationships\/build -d id=<builds id>/);
+  const many = renderAscDocs("/v1/betaGroups/G1/relationships/builds", "delete");
+  assert.match(many, /Body → `data: \[\{type: builds, id\}\]`/);
+  assert.match(many, /superwall asc delete \/v1\/betaGroups\/\{id\}\/relationships\/builds -d id=<builds id>/);
+});

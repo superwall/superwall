@@ -8,6 +8,7 @@ export const command = defineCommand({
   details: `Each -d names an attribute or a relationship of the body; its type comes from Apple's
 schema. A body the schema would refuse is stopped before it is sent (--force sends it
 as-is). superwall asc docs <path> post lists the fields.
+A /relationships/ path takes the related ids as -d id=<id>, once per id.
 
 Executes an arbitrary App Store Connect POST through the signed proxy, with schema validation unless force is set. It can submit reviews, release versions or replace price schedules; repeating a call may repeat its effects.`,
   args: {
@@ -27,6 +28,7 @@ Executes an arbitrary App Store Connect POST through the signed proxy, with sche
   },
   examples: [
     ["asc post /v1/subscriptionGroups -d referenceName=Pro -d app=<asc-app-id>", "Create a subscription group"],
+    ["asc post /v1/betaGroups/<id>/relationships/builds -d id=<build-id>", "Add a build to a beta group"],
   ],
   auth: "required",
   json: true,

@@ -163,6 +163,7 @@ function validateLinkage(type: string, linkage: "one" | "many", body: Record<str
 
 function exampleInvocation(method: string, path: string, op: AscOperation): string {
   const parts = [`superwall asc ${method.toLowerCase()} ${path}`];
+  if (op.linkage) return [...parts, `-d id=<${op.dataType} id>`].join(" ");
   for (const [name, f] of Object.entries(op.attributes ?? {})) {
     if (!f.required) continue;
     parts.push(`-d ${name}=${f.enum ? f.enum[0] : `<${f.type ?? "value"}>`}`);
@@ -182,7 +183,9 @@ function renderOp(method: string, path: string, op: AscOperation): string {
   else if (op.deprecated) lines.push("> ⚠ Deprecated in the App Store Connect API.");
   const attrs = Object.entries(op.attributes ?? {});
   const rels = Object.entries(op.relationships ?? {});
-  if (op.dataType) lines.push("", `Body → \`data.type: ${op.dataType}\``);
+  if (op.linkage === "one") lines.push("", `Body → \`data: {type: ${op.dataType}, id}\``);
+  else if (op.linkage === "many") lines.push("", `Body → \`data: [{type: ${op.dataType}, id}]\``);
+  else if (op.dataType) lines.push("", `Body → \`data.type: ${op.dataType}\``);
   if (attrs.length) {
     lines.push("", "Attributes:");
     for (const [name, f] of attrs) {

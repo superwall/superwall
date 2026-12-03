@@ -5,8 +5,10 @@ import { readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
 import {
+  ASC_INDEX_FORMAT,
   type AscIndex,
   downloadAscIndex,
+  findCachedIndex,
   forgetCachedIndex,
   indexIsStale,
   readCachedIndex,
@@ -189,17 +191,27 @@ const sample: AscIndex = { specVersion: "4.0", openapi: "3.0.1", paths: { "/v1/a
 test("readCachedIndex reads the index from the Superwall home and then answers from memory", () => {
   const home = useHome();
   const file = join(home, "asc-index.json");
-  writeFileSync(file, JSON.stringify(sample));
-  assert.deepEqual(readCachedIndex(), sample);
+  const stored = { ...sample, format: ASC_INDEX_FORMAT };
+  writeFileSync(file, JSON.stringify(stored));
+  assert.deepEqual(readCachedIndex(), stored);
   unlinkSync(file);
-  assert.deepEqual(readCachedIndex(), sample);
+  assert.deepEqual(readCachedIndex(), stored);
+});
+
+test("an index cached in an older format counts as absent, so it is fetched again", () => {
+  const home = useHome();
+  writeFileSync(join(home, "asc-index.json"), JSON.stringify(sample));
+  assert.equal(findCachedIndex(), undefined);
+  assert.throws(() => readCachedIndex(), /Run `superwall asc docs --refresh`/);
+  writeFileSync(join(home, "asc-index.json"), JSON.stringify({ ...sample, format: ASC_INDEX_FORMAT - 1 }));
+  assert.equal(findCachedIndex(), undefined);
 });
 
 test("writeCachedIndex stores the index in the Superwall home and replaces the in-memory index", () => {
   const home = useHome();
   const next: AscIndex = { ...sample, specVersion: "4.1", fetchedAt: 1 };
   writeCachedIndex(next);
-  assert.deepEqual(JSON.parse(readFileSync(join(home, "asc-index.json"), "utf8")), next);
+  assert.deepEqual(JSON.parse(readFileSync(join(home, "asc-index.json"), "utf8")), { ...next, format: ASC_INDEX_FORMAT });
   assert.deepEqual(readdirSync(home), ["asc-index.json"]);
   assert.equal(readCachedIndex(), next);
 });
