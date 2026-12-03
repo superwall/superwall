@@ -1,4 +1,4 @@
-import { app, project, team } from "@/program/flags";
+import { app, ascKey, project, team } from "@/program/flags";
 import { defineCommand } from "@/program/command";
 import { printAscProducts } from "@/core/app-store-connect/store/shortcuts";
 
@@ -10,6 +10,7 @@ export const command = defineCommand({
   },
   flags: {
     team: { ...team, describe: "Apple team id, when your organization has several" },
+    key: ascKey,
     app: { ...app, describe: "Picks the organization: id, name or dashboard link of one of its apps. The organization's key signs the request, not a key saved on the app" },
     project,
   },
@@ -19,6 +20,6 @@ export const command = defineCommand({
   prompts: true,
   mcp: "read",
   run(ctx, { args, flags }) {
-    return printAscProducts(ctx, args.id, flags.team);
+    return printAscProducts(ctx, args.id, { team: flags.team, key: flags.key });
   },
 });
