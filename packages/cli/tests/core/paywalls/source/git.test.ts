@@ -8,12 +8,16 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, test } from "node:test";
 import {
+  assertSupportedGit,
   configParameter,
-  gitAvailable,
   gitEnv,
+  GitTooOldError,
   gitReason,
+  isSupportedGitVersion,
   materializeSourceTree,
+  parseGitVersion,
   pushSourceTree,
+  selectGit,
   SourceConflictError,
   SourceDivergedError,
 } from "@/core/paywalls/source/git";
@@ -107,8 +111,11 @@ afterEach(() => {
   }
 });
 
-test("git is available in this environment", async () => {
-  assert.equal(await gitAvailable(), true);
+test("git is found in this environment, with the path PATH resolves and a parsed version", async () => {
+  const install = await selectGit();
+  assert.ok(install);
+  assert.equal(install.path, execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim());
+  assert.match(install.version ?? "", /^\d+\.\d+/);
 });
 
 test("pushes a fresh tree into an empty repo and reports it committed", async () => {
@@ -345,11 +352,11 @@ test("materializing twice from the same files is byte-stable", () => {
   assert.deepEqual(fs.readdirSync(dir).sort(), [".git", "a.ts", "nested"]);
 });
 
-test("gitAvailable reports false when no git binary is on PATH", async () => {
+test("selectGit finds nothing when no git binary is on PATH", async () => {
   const savedPath = process.env.PATH;
   process.env.PATH = temp("superwall-empty-path-");
   try {
-    assert.equal(await gitAvailable(), false);
+    assert.equal(await selectGit(), undefined);
   } finally {
     process.env.PATH = savedPath;
   }
@@ -1047,6 +1054,93 @@ test("the source token reaches an HTTP remote through a git that ignores GIT_CON
     assert.doesNotMatch(error.message, /deadbeefcafebabe/);
     assert.ok(seen.length > 0);
     for (const header of seen) assert.equal(header, "Bearer art_v1_deadbeefcafebabe");
+  } finally {
+    process.env.PATH = savedPath;
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+test("parseGitVersion reads plain, Apple and Windows git versions and nothing else", () => {
+  assert.equal(parseGitVersion("git version 2.10.1\n"), "2.10.1");
+  assert.equal(parseGitVersion("git version 2.50.1 (Apple Git-155)\n"), "2.50.1");
+  assert.equal(parseGitVersion("git version 2.45.1.windows.1\n"), "2.45.1");
+  assert.equal(parseGitVersion("git version 2.9\n"), "2.9");
+  assert.equal(parseGitVersion("hub version 2.14.2\n"), undefined);
+  assert.equal(parseGitVersion(""), undefined);
+});
+
+test("isSupportedGitVersion holds the floor at git 2.9", () => {
+  assert.equal(isSupportedGitVersion("1.9.5"), false);
+  assert.equal(isSupportedGitVersion("2.8.6"), false);
+  assert.equal(isSupportedGitVersion("2.9"), true);
+  assert.equal(isSupportedGitVersion("2.9.0"), true);
+  assert.equal(isSupportedGitVersion("2.10.1"), true);
+  assert.equal(isSupportedGitVersion("3.0.0"), true);
+});
+
+test("assertSupportedGit names the git below the floor and lets an unknown version through", () => {
+  assert.throws(
+    () => assertSupportedGit({ path: "/opt/old/bin/git", version: "2.7.4" }),
+    (error: unknown) =>
+      error instanceof GitTooOldError &&
+      error.message ===
+        "Source sync needs git 2.9 or newer; found git 2.7.4 at /opt/old/bin/git. Install a newer git, or put one first on PATH, then try again.",
+  );
+  assertSupportedGit({ path: "/usr/bin/git", version: "2.9.0" });
+  assertSupportedGit({ path: "/usr/bin/git", version: undefined });
+});
+
+function fakeGit(script: string): string {
+  const bin = temp("superwall-fakegit-");
+  fs.writeFileSync(path.join(bin, "git"), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
+  return bin;
+}
+
+test("selectGit reports the git PATH resolves first, its version, and no version when it can't be read", async () => {
+  const savedPath = process.env.PATH;
+  try {
+    const old = fakeGit('echo "git version 2.7.4"');
+    process.env.PATH = `${old}${path.delimiter}${savedPath ?? ""}`;
+    assert.deepEqual(await selectGit(), { path: path.join(old, "git"), version: "2.7.4" });
+
+    const odd = fakeGit('echo "git (custom build)"');
+    process.env.PATH = `${odd}${path.delimiter}${savedPath ?? ""}`;
+    assert.deepEqual(await selectGit(), { path: path.join(odd, "git"), version: undefined });
+  } finally {
+    process.env.PATH = savedPath;
+  }
+});
+
+test("a token that never reaches the remote fails with what git ran and its version, never the token", async () => {
+  const real = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+  const bin = fakeGit(
+    `if [ "$1" = "--version" ]; then echo "git version 2.8.0"; exit 0; fi\nunset GIT_CONFIG_PARAMETERS\nexec "${real}" "$@"`,
+  );
+  const savedPath = process.env.PATH;
+  process.env.PATH = `${bin}${path.delimiter}${savedPath ?? ""}`;
+  const server = http.createServer((_request, response) => {
+    response.writeHead(401, { "WWW-Authenticate": 'Basic realm="source"' }).end();
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as AddressInfo;
+  try {
+    const error = await pushSourceTree({
+      access: access(`http://127.0.0.1:${port}/org1-app42.git`),
+      files: [file("paywalls/a/index.tsx", "export default 1;\n")],
+      message: messageFor("a"),
+    }).then(
+      () => undefined,
+      (caught: unknown) => caught,
+    );
+    assert.ok(error instanceof Error);
+    assert.ok(
+      error.message.startsWith(
+        "git clone failed: the source repo refused its token, or the token never reached git " +
+          `(git 2.8.0 at ${path.join(bin, "git")}). git said: could not read Username`,
+      ),
+      error.message,
+    );
+    assert.doesNotMatch(error.message, /deadbeefcafebabe/);
   } finally {
     process.env.PATH = savedPath;
     await new Promise<void>((resolve) => server.close(() => resolve()));
