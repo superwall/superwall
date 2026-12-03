@@ -175,7 +175,12 @@ export type {
   SuperwallTrialReminderNotification,
   SuperwallTrialReminderStaticConfig,
 } from "./notifications";
-export { normalizePlatform, SUPERWALL_PLATFORMS, type SuperwallPlatform } from "./platforms";
+export {
+  normalizePlatform,
+  platformOfDevice,
+  SUPERWALL_PLATFORMS,
+  type SuperwallPlatform,
+} from "./platforms";
 export { dismissesOnPurchase, type SuperwallPostPurchase } from "./postPurchase";
 export type { SuperwallPresentationConfig, SuperwallPresentationStyle } from "./presentation";
 export {

@@ -10,7 +10,7 @@ import { createRuntimeTransport } from "../bridge/transport";
 import {
   configFor,
   dismissesOnPurchase,
-  normalizePlatform,
+  platformOfDevice,
   productIdFor,
   type SuperwallConfig,
   type SuperwallPlatform,
@@ -47,9 +47,6 @@ import type {
   SuperwallSessionOptions,
   SuperwallTransaction,
 } from "./types";
-
-const platformOfDevice = (device: SuperwallRuntimeSnapshot["device"]) =>
-  normalizePlatform(typeof device.platform === "string" ? device.platform : undefined);
 
 type HandlerSets = {
   [E in SuperwallEventName]?: Set<(payload: SuperwallEventMap[E]) => void>;

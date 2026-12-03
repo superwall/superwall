@@ -268,6 +268,20 @@ describe("document attributes", () => {
     );
   });
 
+  it("applies the ios settings on a Mac", async () => {
+    render(<div />, {
+      wrapper: createWrapper({
+        config: { ...testConfig, scrollEnabled: true, ios: { scrollEnabled: false } },
+        host: { device: { platform: "macOS", isMac: true } },
+      }),
+    });
+    await flush();
+
+    await waitFor(() =>
+      expect(document.documentElement.getAttribute("data-sw-scroll")).toBe("false"),
+    );
+  });
+
   it("keeps the built attribute until the host reports a platform", async () => {
     document.documentElement.setAttribute("data-sw-scroll", "false");
     render(<div />, {

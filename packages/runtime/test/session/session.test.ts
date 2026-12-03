@@ -504,6 +504,21 @@ describe("per-platform settings", () => {
     expect(session.getSnapshot().config?.postPurchase).toBe("dismiss");
   });
 
+  it("applies the ios block on a Mac, as the provider does", () => {
+    const { session, transport } = createSession({
+      postPurchase: "dismiss",
+      ios: { postPurchase: "stay", scrollEnabled: false },
+    });
+    transport.accept({
+      event_name: "template_variables",
+      variables: { device: { platform: "macOS" } },
+    });
+    expect(session.getSnapshot().config).toMatchObject({
+      postPurchase: "stay",
+      scrollEnabled: false,
+    });
+  });
+
   it("keeps one resolved object while neither the config nor the platform changes", () => {
     const { session, transport } = createSession(config);
     transport.accept({
