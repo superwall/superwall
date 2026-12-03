@@ -379,10 +379,10 @@ describe("per-platform settings", () => {
     expect(android.html).toContain('data-sw-presentation="modal"');
   }, 240_000);
 
-  it("uses the top-level settings when no platform is given", async () => {
+  it("uses each per-platform setting's default when no platform is given", async () => {
     const built = await buildSnapshot(project(), surface("stores"), {});
-    expect(built.settings.scroll_enabled).toBe(false);
-    expect(built.html).toContain('data-sw-scroll="false"');
+    expect(built.settings.scroll_enabled).toBe(true);
+    expect(built.html).toContain('data-sw-scroll="true"');
   }, 120_000);
 
   it("hands the studio the settings of the platform it previews first", async () => {

@@ -14,6 +14,7 @@ import {
   type SuperwallDeviceVariables,
   type SuperwallProduct,
   type SuperwallProductVariables,
+  type SuperwallResolvedConfig,
   type SuperwallSession,
   type ResolvedBackground,
 } from "@superwall/runtime";
@@ -183,7 +184,7 @@ const DocumentAttributes = ({
   return null;
 };
 
-const Insets = ({ insets }: { insets: SuperwallConfig["insets"] }): null => {
+const Insets = ({ insets }: { insets: SuperwallResolvedConfig["insets"] }): null => {
   React.useEffect(() => {
     const resolved = insetsOf(insets);
     const style = document.documentElement.style;

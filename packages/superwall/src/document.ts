@@ -5,6 +5,7 @@ import {
   type SuperwallConfig,
   type SuperwallDeviceVariables,
   type SuperwallPlatform,
+  type SuperwallResolvedConfig,
 } from "@superwall/runtime";
 import { cutoutOf, idiomOf, modelOf, platformOf } from "./device";
 import type { SuperwallHost } from "./host";
@@ -13,7 +14,7 @@ export const SUPERWALL_GENERATION = 5;
 
 export type DocumentPresentation = "fullscreen" | "modal" | "drawer" | "popup";
 
-const presentationOf = (config: SuperwallConfig | undefined): DocumentPresentation => {
+const presentationOf = (config: SuperwallResolvedConfig | undefined): DocumentPresentation => {
   const style = config?.presentation?.style;
   return style === "modal" || style === "drawer" || style === "popup" ? style : "fullscreen";
 };

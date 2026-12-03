@@ -22,8 +22,8 @@ describe("documentAttributes", () => {
 
   it("applies the platform's own settings for the platform it renders", () => {
     const config = {
-      scrollEnabled: false,
-      android: { scrollEnabled: true, presentation: { style: "modal" as const } },
+      scrollEnabled: { ios: false, android: true },
+      presentation: { android: { style: "modal" as const } },
     };
     expect(documentAttributes(config, "ios")).toMatchObject({
       "data-sw-scroll": "false",
@@ -33,7 +33,7 @@ describe("documentAttributes", () => {
       "data-sw-scroll": "true",
       "data-sw-presentation": "modal",
     });
-    expect(documentAttributes(config)["data-sw-scroll"]).toBe("false");
+    expect(documentAttributes(config)["data-sw-scroll"]).toBe("true");
   });
 });
 
@@ -212,10 +212,9 @@ describe("paywallSettingsOf", () => {
 
   it("applies the platform's own settings for the platform being pushed", () => {
     const config = {
-      scrollEnabled: false,
-      onDeviceCacheEnabled: true,
-      ios: { introductoryOfferEligibility: "eligible" as const },
-      android: { scrollEnabled: true, onDeviceCacheEnabled: false },
+      scrollEnabled: { ios: false, android: true, web: false },
+      onDeviceCacheEnabled: { android: false },
+      introductoryOfferEligibility: { ios: "eligible" as const },
     };
     expect(paywallSettingsOf(config, "ios")).toMatchObject({
       scroll_enabled: false,
@@ -228,7 +227,10 @@ describe("paywallSettingsOf", () => {
     });
     expect(paywallSettingsOf(config, "android").introductory_offer_eligibility).toBeUndefined();
     expect(paywallSettingsOf(config, "web").scroll_enabled).toBe(false);
-    expect(paywallSettingsOf(config).scroll_enabled).toBe(false);
+    expect(paywallSettingsOf(config)).toMatchObject({
+      scroll_enabled: true,
+      on_device_cache: true,
+    });
   });
 
   it("includes the background and checkout destination only when the config sets them", () => {

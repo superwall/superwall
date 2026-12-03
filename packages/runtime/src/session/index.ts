@@ -84,7 +84,7 @@ const createSession = (options: SuperwallSessionOptions): SuperwallSession => {
   let resolvedFor: { config: SuperwallConfig | undefined; platform?: SuperwallPlatform } = {
     config: authored,
   };
-  let resolved = authored;
+  let resolved = configFor(authored);
   const resolveConfig = (platform: SuperwallPlatform | undefined) => {
     if (resolvedFor.config !== authored || resolvedFor.platform !== platform) {
       resolvedFor = { config: authored, platform };
@@ -95,7 +95,7 @@ const createSession = (options: SuperwallSessionOptions): SuperwallSession => {
 
   let snapshot: SuperwallRuntimeSnapshot = {
     status: "idle",
-    config: authored,
+    config: resolved,
     products: seeded,
     productsByReference: productsByReference(seeded),
     variables: {},
@@ -110,7 +110,6 @@ const createSession = (options: SuperwallSessionOptions): SuperwallSession => {
   };
 
   const commit = (patch: Partial<SuperwallRuntimeSnapshot>) => {
-    if ("config" in patch) authored = patch.config;
     const next = { ...snapshot, ...patch };
     next.config = resolveConfig(platformOfDevice(next.device));
     const deviceLocale = next.device.deviceLocale ?? next.device.deviceLanguageCode;
@@ -341,7 +340,10 @@ const createSession = (options: SuperwallSessionOptions): SuperwallSession => {
       commit({});
     },
     configure: (config) => {
-      if (config !== authored) commit({ config });
+      if (config !== authored) {
+        authored = config;
+        commit({});
+      }
     },
     start: (startOptions = {}) => {
       if (snapshot.status !== "listening") {
