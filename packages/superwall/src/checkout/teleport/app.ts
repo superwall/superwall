@@ -441,11 +441,15 @@ export const createAppTeleporter = (paywall: TeleportSession): AppTeleport => {
 
   const settleAbandoned = (record: OpenTeleport) => {
     stop();
-    post({
-      event_name: "stripe_checkout_abandon",
-      checkout_context_id: record.checkoutContextId ?? record.teleportId,
-      product_identifier: record.productIdentifier,
-    });
+    if (
+      !isCustomStoreProductIdentifier(record.checkoutProductIdentifier ?? record.productIdentifier)
+    ) {
+      post({
+        event_name: "stripe_checkout_abandon",
+        checkout_context_id: record.checkoutContextId ?? record.teleportId,
+        product_identifier: record.productIdentifier,
+      });
+    }
     record.settle("abandoned");
     prepare();
   };
@@ -750,7 +754,12 @@ export const createAppTeleporter = (paywall: TeleportSession): AppTeleport => {
     if (productReference === undefined || productReference === record.productReference) return;
     record.productReference = productReference;
     record.productIdentifier = productIdentifierOf(productReference);
-    if (record.productIdentifier === "") return;
+    if (
+      record.productIdentifier === "" ||
+      isCustomStoreProductIdentifier(record.productIdentifier)
+    ) {
+      return;
+    }
     post({
       event_name: "stripe_checkout_start",
       checkout_context_id: record.teleportId,
@@ -802,7 +811,10 @@ export const createAppTeleporter = (paywall: TeleportSession): AppTeleport => {
     };
     phase = { kind: "waiting", record };
     shown = false;
-    if (record.productIdentifier !== "") {
+    if (
+      record.productIdentifier !== "" &&
+      !isCustomStoreProductIdentifier(record.productIdentifier)
+    ) {
       post({
         event_name: "stripe_checkout_start",
         checkout_context_id: record.teleportId,
