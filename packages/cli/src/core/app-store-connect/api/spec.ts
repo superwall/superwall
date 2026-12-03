@@ -1,7 +1,6 @@
 import { cache, readJson } from "@/core/state/store";
 
 const REFRESH_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-const INDEX_FORMAT = 2;
 
 export interface Field {
   required: boolean;
@@ -17,20 +16,22 @@ export interface AscOperation {
   summary?: string;
   deprecated?: boolean;
   dataType?: string;
+  linkage?: "one" | "many";
   attributes?: Record<string, Field>;
   relationships?: Record<string, Relationship>;
   query?: string[];
   accept?: string;
 }
 export interface AscIndex {
-  format?: number;
   specVersion: string;
   openapi: string;
   fetchedAt?: number;
+  format?: number;
   paths: Record<string, Record<string, AscOperation>>;
 }
 
 const CACHE_FILE = "asc-index.json";
+export const ASC_INDEX_FORMAT = 3;
 
 let mem: AscIndex | undefined;
 let refresh: () => void = () => {};
@@ -42,7 +43,8 @@ export function useAscRefresh(start: () => void): void {
 export function findCachedIndex(): AscIndex | undefined {
   if (mem) return mem;
   const stored = readJson<AscIndex>(cache(), CACHE_FILE);
-  return (mem = stored?.format === INDEX_FORMAT ? stored : undefined);
+  if (stored?.format === ASC_INDEX_FORMAT) mem = stored;
+  return mem;
 }
 
 export function readCachedIndex(): AscIndex {
@@ -60,6 +62,7 @@ export function indexIsStale(index: AscIndex): boolean {
 }
 
 export function writeCachedIndex(index: AscIndex): void {
+  index.format = ASC_INDEX_FORMAT;
   cache().write(CACHE_FILE, JSON.stringify(index));
   mem = index;
 }
@@ -140,6 +143,11 @@ function deriveIndex(spec: any): AscIndex {
     return out;
   };
 
+  const isIdentifier = (schema: any): boolean => {
+    const keys = Object.keys(schema?.properties ?? {}).sort();
+    return keys.length === 2 && keys[0] === "id" && keys[1] === "type";
+  };
+
   const vendorJson = (op: any): string | undefined => {
     const types = Object.entries<any>(op.responses ?? {})
       .filter(([status]) => status.startsWith("2"))
@@ -161,8 +169,11 @@ function deriveIndex(spec: any): AscIndex {
       const bodySchema = deref(deref(op.requestBody)?.content?.["application/json"]?.schema);
       if (bodySchema) {
         const data = deref(bodySchema.properties?.data);
-        const type = deref(data?.properties?.type);
+        const many = data?.type === "array";
+        const ident = many ? deref(data.items) : data;
+        const type = deref(ident?.properties?.type);
         if (Array.isArray(type?.enum)) entry.dataType = type.enum[0];
+        if (isIdentifier(ident)) entry.linkage = many ? "many" : "one";
         const attrs = fields(deref(data?.properties?.attributes));
         const rels = relationships(deref(data?.properties?.relationships));
         if (Object.keys(attrs).length) entry.attributes = attrs;
@@ -180,7 +191,7 @@ function deriveIndex(spec: any): AscIndex {
   }
 
   return {
-    format: INDEX_FORMAT,
+    format: ASC_INDEX_FORMAT,
     specVersion: String(spec.info?.version ?? "unknown"),
     openapi: String(spec.openapi ?? "unknown"),
     paths,
@@ -212,5 +223,6 @@ export async function downloadAscIndex(timeoutMs = DOWNLOAD_TIMEOUT_MS): Promise
   const spec = JSON.parse(await unzipSingleJson(bytes));
   const index = deriveIndex(spec);
   index.fetchedAt = Date.now();
+  index.format = ASC_INDEX_FORMAT;
   return index;
 }

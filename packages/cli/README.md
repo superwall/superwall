@@ -544,8 +544,25 @@ superwall asc post /v1/subscriptions \
   • subscriptionPeriod "MONTHLY" not allowed — use ONE_WEEK|ONE_MONTH|…|ONE_YEAR
 ```
 
-Fix the value and it goes through. Anything the commands below don't cover is
-`asc get|post|patch|delete /v1/…`.
+Fix the value and it goes through. A `-d` key the operation doesn't define is
+refused the same way (`unknown field: <key>`). `--force` sends the body as-is.
+
+A `/relationships/` path takes the related ids with `-d id=<id>`, and the CLI
+builds the linkage body Apple expects: `{"data":{"type":…,"id":…}}` for a
+to-one relationship, `{"data":[…]}` for a to-many one. Repeat `-d id=` for
+several ids; the relationship's name works as the key too (`-d builds=<id>`).
+`asc delete` takes `-d` and `--force` for the to-many removals that need a body:
+
+```bash
+superwall asc patch /v1/appStoreVersions/<id>/relationships/build -d id=<buildId>
+superwall asc post /v1/betaGroups/<id>/relationships/builds -d id=<buildA> -d id=<buildB>
+superwall asc delete /v1/betaGroups/<id>/relationships/builds -d id=<buildA>
+```
+
+`-d 'data:=…'` still sends `data` exactly as given, such as `data:=null` to
+clear a to-one relationship.
+
+Anything the commands below don't cover is `asc get|post|patch|delete /v1/…`.
 
 ### Subscriptions and in-app purchases
 

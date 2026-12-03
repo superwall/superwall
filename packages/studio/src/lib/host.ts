@@ -32,6 +32,18 @@ export const previewDevice = (device: HostVariables): HostVariables => {
   return rest;
 };
 
+const PRESET_OWNED = ["simulatorModel", "safeAreaInsets", "interfaceType", "isMac"] as const;
+
+const sampledDevice = (
+  device: HostVariables | undefined,
+  frame: Record<string, unknown> | undefined,
+): HostVariables | undefined => {
+  if (device === undefined || frame === undefined) return device;
+  const rest = { ...device };
+  for (const key of PRESET_OWNED) delete rest[key];
+  return rest;
+};
+
 export const withApplePayOverride = (
   device: HostVariables,
   edited: HostVariables | undefined,
@@ -53,9 +65,9 @@ export const hostStateFor = ({
   edited,
 }: HostInputs): HostState => {
   const device: HostVariables = previewDevice({
-    ...defaults.device,
-    ...sourceSamples?.device,
-    ...samples.device,
+    ...sampledDevice(defaults.device, frame),
+    ...sampledDevice(sourceSamples?.device, frame),
+    ...sampledDevice(samples.device, frame),
     ...frame,
     interfaceStyle: theme === "dark" ? "Dark" : "Light",
     ...(locale ? { deviceLocale: locale, deviceLanguageCode: locale.split(/[-_]/)[0] } : {}),

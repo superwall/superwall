@@ -269,7 +269,7 @@ skill.
   answer only a vendor `+json` type and refuse `application/json` with 406, so
   the cached index keeps that type as `accept` and `asc get` sends it; an agent
   never has to know it, so there is no `--accept` flag. CSV/gzip-only reads get
-  none: the client parses JSON only. Bump `INDEX_FORMAT` in `spec.ts` whenever
+  none: the client parses JSON only. Bump `ASC_INDEX_FORMAT` in `spec.ts` whenever
   the index gains a field: an older cached index is then fetched again instead
   of serving without it for a week. A schema that can't be downloaded doesn't
   block a GET: it warns and asks for JSON.

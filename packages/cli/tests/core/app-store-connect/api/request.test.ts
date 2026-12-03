@@ -9,6 +9,7 @@ import { command as patch } from "@/commands/app-store-connect/api/patch";
 import { command as post } from "@/commands/app-store-connect/api/post";
 import { ApiError, type SuperwallApi } from "@/core/api/client";
 import { forgetCachedIndex, readCachedIndex, writeCachedIndex } from "@/core/app-store-connect/api/spec";
+import { cache } from "@/core/state/store";
 import { buildZip, serveZip } from "../../../helpers/asc-spec";
 import { ascRoutes, fakeAscApi } from "../../../helpers/asc-proxy";
 import { helpLine, runCommand, runLine } from "../../../helpers/command";
@@ -367,13 +368,17 @@ const VENDOR_SPEC = {
   },
 };
 
+const cacheOlderIndex = () => {
+  cache().write("asc-index.json", JSON.stringify({ format: 2, specVersion: "4.5", openapi: "3.0.1", fetchedAt: Date.now(), paths: {} }));
+  forgetCachedIndex();
+};
+
 const sentAccept = (requests: { path: string; headers?: Record<string, string> }[]) =>
   requests.filter((request) => request.path.includes("/proxy/")).map((request) => request.headers?.accept);
 
 test("asc get asks Apple for the vendor type its schema names, and plain JSON for every other path", async () => {
   serveZip(buildZip([{ name: "openapi.json", data: Buffer.from(JSON.stringify(VENDOR_SPEC)), deflate: true }]));
-  writeCachedIndex({ specVersion: "4.5", openapi: "3.0.1", fetchedAt: Date.now(), paths: {} });
-  forgetCachedIndex();
+  cacheOlderIndex();
   const { api, requests } = fakeAscApi();
   for (const path of [
     "/v1/apps/1/perfPowerMetrics?filter[metricType]=HANG&filter[platform]=IOS",
@@ -389,8 +394,7 @@ test("asc get asks Apple for the vendor type its schema names, and plain JSON fo
 });
 
 test("asc get still sends when Apple's schema can't be downloaded, and says the Accept falls back to JSON", async () => {
-  writeCachedIndex({ specVersion: "4.5", openapi: "3.0.1", fetchedAt: Date.now(), paths: {} });
-  forgetCachedIndex();
+  cacheOlderIndex();
   serveZip(Buffer.from("nope"), 503);
   const { api, requests } = fakeAscApi({ "GET /v1/apps/1/perfPowerMetrics": { data: [] } });
   const result = await runCommand(get, { api, args: { path: "/v1/apps/1/perfPowerMetrics" }, json: true });

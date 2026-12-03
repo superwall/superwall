@@ -10,6 +10,7 @@ schema and its id from the path. A body the schema would refuse is stopped befor
 sent (--force sends it as-is). superwall asc docs <path> patch lists the fields.
 included:=[...] and meta:={...} stay at the top level of the body, beside data, for
 Apple's inline-created resources (\${local-id}).
+A /relationships/ path takes the related ids as -d id=<id>, once per id.
 
 Executes an arbitrary App Store Connect PATCH through the signed proxy, with schema validation unless force is set. It can overwrite attributes, relationships and distribution settings.`,
   args: {
@@ -30,6 +31,7 @@ Executes an arbitrary App Store Connect PATCH through the signed proxy, with sch
   },
   examples: [
     ["asc patch /v1/apps/<asc-app-id> -d <field>=<value>", "Change one field"],
+    ["asc patch /v1/appStoreVersions/<id>/relationships/build -d id=<build-id>", "Point a version at a build"],
   ],
   auth: "required",
   json: true,

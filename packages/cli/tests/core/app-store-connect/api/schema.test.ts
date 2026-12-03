@@ -208,6 +208,7 @@ test("buildAscBody on PATCH takes no id from a templated path and sends a bare e
 
 test("validateAscBody names every missing field, and lets PATCH and non-string values through", () => {
   assert.deepEqual(validateAscBody(OP, "post", {}), [
+    "missing data: the body needs data of type things",
     "missing required attribute: name",
     "missing required attribute: tier",
     "missing required attribute: blob",
@@ -219,6 +220,96 @@ test("validateAscBody names every missing field, and lets PATCH and non-string v
   ]);
   assert.deepEqual(validateAscBody(OP, "patch", { data: { attributes: { tier: 1 }, relationships: [] } }), []);
   assert.deepEqual(validateAscBody({}, "post", { data: "x" }), []);
+});
+
+test("buildAscBody puts the id of a to-one relationship PATCH in data, and takes none from the path", () => {
+  const path = "/v1/appStoreVersions/V1/relationships/build";
+  const found = lookupAscOp("patch", path);
+  assert.ok(found);
+  const body = buildAscBody(found.op, "patch", path, { id: "B1" });
+  assert.deepEqual(body, { data: { type: "builds", id: "B1" } });
+  assert.deepEqual(validateAscBody(found.op, "patch", body), []);
+  assert.deepEqual(buildAscBody(found.op, "patch", path, { build: 7 }), { data: { type: "builds", id: "7" } });
+});
+
+test("buildAscBody lists to-many relationship ids under data, by id or by the relationship's name", () => {
+  const path = "/v1/betaGroups/G1/relationships/builds";
+  for (const verb of ["post", "delete"]) {
+    const found = lookupAscOp(verb, path);
+    assert.ok(found);
+    const body = buildAscBody(found.op, verb, path, { builds: "B1" });
+    assert.deepEqual(body, { data: [{ type: "builds", id: "B1" }] });
+    assert.deepEqual(validateAscBody(found.op, verb, body), []);
+    assert.deepEqual(buildAscBody(found.op, verb, path, { id: ["B1", "B2"] }), {
+      data: [
+        { type: "builds", id: "B1" },
+        { type: "builds", id: "B2" },
+      ],
+    });
+  }
+});
+
+test("buildAscBody passes a linkage body given as data through, null included", () => {
+  const raw = { data: [{ type: "builds", id: "B1" }] };
+  const many: AscOperation = { dataType: "builds", linkage: "many" };
+  assert.equal(buildAscBody(many, "post", "/v1/betaGroups/G1/relationships/builds", raw), raw);
+  const cleared = { data: null };
+  const one: AscOperation = { dataType: "builds", linkage: "one" };
+  assert.equal(buildAscBody(one, "patch", "/v1/appStoreVersions/V1/relationships/build", cleared), cleared);
+  assert.deepEqual(validateAscBody(one, "patch", cleared), []);
+});
+
+test("validateAscBody names what a linkage body gets wrong", () => {
+  const one: AscOperation = { dataType: "builds", linkage: "one" };
+  const many: AscOperation = { dataType: "builds", linkage: "many" };
+  const path = "/v1/appStoreVersions/V1/relationships/build";
+  assert.deepEqual(validateAscBody(one, "patch", buildAscBody(one, "patch", path, {})), [
+    "missing data: pass the builds id as -d id=<builds id>",
+  ]);
+  assert.deepEqual(validateAscBody(one, "patch", buildAscBody(one, "patch", path, { name: "x" })), [
+    "unknown field: name — pass the builds id as -d id=<builds id>",
+    "missing data: pass the builds id as -d id=<builds id>",
+  ]);
+  assert.deepEqual(validateAscBody(one, "patch", buildAscBody(one, "patch", path, { id: "B1", note: "x" })), [
+    "unknown field: note — pass the builds id as -d id=<builds id>",
+  ]);
+  assert.deepEqual(validateAscBody(one, "patch", buildAscBody(one, "patch", path, { id: ["B1", "B2"] })), [
+    "data must be {type: builds, id}",
+  ]);
+  for (const bad of [["B1", { id: "B2" }], ["B1", null], [true]])
+    assert.deepEqual(
+      validateAscBody(many, "post", buildAscBody(many, "post", "/v1/betaGroups/G1/relationships/builds", { id: bad })),
+      ["data must be [{type: builds, id}]"],
+    );
+  assert.deepEqual(validateAscBody(one, "patch", { data: { type: "apps", id: "A1" } }), ["data must be {type: builds, id}"]);
+  assert.deepEqual(validateAscBody(many, "post", { data: { type: "builds", id: "B1" } }), [
+    "data must be [{type: builds, id}]",
+  ]);
+  assert.deepEqual(validateAscBody(many, "post", { data: [{ type: "builds", id: 1 }] }), [
+    "data must be [{type: builds, id}]",
+  ]);
+  const nested = buildAscBody(many, "post", "/v1/betaGroups/G1/relationships/builds", { id: { nested: "x" } });
+  assert.deepEqual(validateAscBody(many, "post", nested), ["data must be [{type: builds, id}]"]);
+});
+
+test("validateAscBody refuses attributes and relationships the operation doesn't define", () => {
+  const body = buildAscBody(OP, "patch", "/v1/things/T1", { name: "x", colour: "red", owner: "O1" });
+  assert.deepEqual(validateAscBody(OP, "patch", body), ["unknown attribute: colour"]);
+  assert.deepEqual(
+    validateAscBody(OP, "patch", { data: { type: "things", relationships: { friend: { data: null } } } }),
+    ["unknown relationship: friend"],
+  );
+  assert.deepEqual(validateAscBody({ dataType: "bares" }, "post", { data: { type: "bares", attributes: { a: 1 } } }), [
+    "unknown attribute: a",
+  ]);
+});
+
+test("the reported attribute-wrapped PATCH is now refused instead of reaching Apple", () => {
+  const path = "/v1/appStoreVersions/V1";
+  const found = lookupAscOp("patch", path);
+  assert.ok(found);
+  const problems = validateAscBody(found.op, "patch", buildAscBody(found.op, "patch", path, { id: "B1" }));
+  assert.deepEqual(problems, ["unknown attribute: id"]);
 });
 
 test("renderAscDocs lists top-level resources for an empty query", () => {
@@ -355,4 +446,13 @@ test("asc docs --refresh --quiet downloads silently, and still answers a query",
   const answered = await runCommand(docs, { api: {}, args: { query: ["thing"] }, flags: { refresh: true, quiet: true }, json: true });
   assert.match((answered.json as { markdown: string }).markdown, /^App Store Connect API — spec 6\.0\n\nNothing matches "thing"\.$/);
   useIndex(FIXTURE_INDEX);
+});
+
+test("renderAscDocs shows the linkage body of a /relationships/ operation and an id example", () => {
+  const one = renderAscDocs("/v1/appStoreVersions/V1/relationships/build", "patch");
+  assert.match(one, /Body → `data: \{type: builds, id\}`/);
+  assert.match(one, /superwall asc patch \/v1\/appStoreVersions\/\{id\}\/relationships\/build -d id=<builds id>/);
+  const many = renderAscDocs("/v1/betaGroups/G1/relationships/builds", "delete");
+  assert.match(many, /Body → `data: \[\{type: builds, id\}\]`/);
+  assert.match(many, /superwall asc delete \/v1\/betaGroups\/\{id\}\/relationships\/builds -d id=<builds id>/);
 });
