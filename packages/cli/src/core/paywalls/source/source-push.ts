@@ -5,7 +5,14 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { formatSharedLock, type SettledSurface } from "@/core/paywalls/project/lock";
 import { readSourceBase, writeSourceBase } from "./base";
-import { gitAvailable, pushSourceTree, type DirectPushResult, type SourceAccess } from "./git";
+import {
+  assertSupportedGit,
+  pushSourceTree,
+  selectGit,
+  type DirectPushResult,
+  type GitInstall,
+  type SourceAccess,
+} from "./git";
 import type { CommitMessageInput } from "./commit";
 import { LOCK_FILE } from "./scope";
 import type { SourceFile } from "./source";
@@ -33,8 +40,12 @@ export class GitRequiredError extends Error {
   }
 }
 
-export async function assertGit(hasGit: () => Promise<boolean> = gitAvailable): Promise<void> {
-  if (!(await hasGit())) throw new GitRequiredError();
+export async function assertGit(
+  find: () => Promise<GitInstall | undefined> = selectGit,
+): Promise<void> {
+  const install = await find();
+  if (!install) throw new GitRequiredError();
+  assertSupportedGit(install);
 }
 
 export function withCurrentLock(

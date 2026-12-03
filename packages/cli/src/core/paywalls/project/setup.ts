@@ -19,7 +19,7 @@ import { writeApp } from "@/core/paywalls/project/lock";
 import { IGNORE_WORKSPACE_INSTALL, pnpmWorkspaceAbove } from "@/core/paywalls/project/framework";
 import { projectPackageName } from "@/core/paywalls/project/scaffold";
 import { requireApi } from "@/core/paywalls/project/session";
-import { gitAvailable } from "@/core/paywalls/source/git";
+import { selectGit } from "@/core/paywalls/source/git";
 import { detectExisting, type ExistingIntegration } from "@/core/codebase/existing";
 import { allDeps, readPackageJson } from "@/core/codebase/package";
 import { scanProject, type DetectedApp } from "@/core/codebase/scan";
@@ -152,7 +152,7 @@ export async function installDependencies(
 }
 
 export async function initGit(ui: Renderer, root: string): Promise<void> {
-  if (!(await gitAvailable())) return;
+  if (!(await selectGit())) return;
   const inside = await run("git", ["rev-parse", "--is-inside-work-tree"], { cwd: root }).then(
     () => true,
     () => false,
