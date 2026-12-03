@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { PHONE_LANDSCAPE_QUERY } from "../../src/device";
+import { LANDSCAPE_PHONE, matchesMedia, PORTRAIT_PHONE, SHORT_PORTRAIT_DRAWER } from "../viewport";
 
 const stylesheet = readFileSync(
   resolve(import.meta.dirname, "../../src/provider/insets.css"),
@@ -28,21 +30,6 @@ const parsed = (): CSSRuleList => {
   style.remove();
   return rules;
 };
-
-type Viewport = { width: number; height: number };
-
-const PORTRAIT_PHONE: Viewport = { width: 402, height: 874 };
-const LANDSCAPE_PHONE: Viewport = { width: 874, height: 402 };
-
-const FEATURE = /^\((orientation|min-width):\s*([a-z]+|\d+px)\)$/;
-
-const matchesMedia = (mediaText: string, { width, height }: Viewport): boolean =>
-  mediaText.split(/\s+and\s+/).every((condition) => {
-    const [, feature, value] = FEATURE.exec(condition.trim()) ?? [];
-    if (feature === "orientation") return value === (width > height ? "landscape" : "portrait");
-    if (feature === "min-width") return width >= Number.parseFloat(value!);
-    throw new Error(`insets.test.ts cannot evaluate media condition: ${condition}`);
-  });
 
 const floorsFor = (attributes: Record<string, string>, viewport = PORTRAIT_PHONE): Floors => {
   const root = document.documentElement;
@@ -110,7 +97,7 @@ describe("insets.css floors", () => {
   });
 
   it("keeps portrait floors for a short drawer or modal on a portrait phone, though its viewport is wider than tall", () => {
-    const shortDrawer = { width: 402, height: 393 };
+    const shortDrawer = SHORT_PORTRAIT_DRAWER;
     const shortModal = { width: 440, height: 430 };
     for (const cutout of ["island", "notch", undefined]) {
       const phone = cutout ? { ...unknownPhone, "data-sw-cutout": cutout } : unknownPhone;
@@ -131,6 +118,13 @@ describe("insets.css floors", () => {
     };
     expect(floorsFor(island, { width: 874, height: 300 })).toEqual(floors(0, 59, 21, 59));
     expect(floorsFor(island, { width: 568, height: 320 })).toEqual(floors(0, 59, 21, 59));
+  });
+
+  it("gates the landscape floors on the query the orientation hooks read for a phone", () => {
+    const landscapeRules = Array.from(parsed()).filter(
+      (rule): rule is CSSMediaRule => rule instanceof CSSMediaRule,
+    );
+    expect(landscapeRules.map((rule) => rule.media.mediaText)).toEqual([PHONE_LANDSCAPE_QUERY]);
   });
 
   it("keeps the floors of every cutout it knows", () => {

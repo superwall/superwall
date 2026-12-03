@@ -3,45 +3,55 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createSuperwall } from "../../src/hooks";
 import { useDevice } from "../../src/hooks/useDevice";
 import { createHost, createWrapper, flush, renderWithProvider, testConfig } from "../helpers";
+import { LANDSCAPE_PHONE, PORTRAIT_PHONE, SHORT_PORTRAIT_DRAWER, stubViewport } from "../viewport";
 
 afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-type OrientationStub = {
-  matches: boolean;
-  listeners: Set<() => void>;
-};
-
-const stubMatchMedia = (initialLandscape: boolean): OrientationStub => {
-  const stub: OrientationStub = { matches: initialLandscape, listeners: new Set() };
-  vi.stubGlobal("matchMedia", (query: string) => ({
-    media: query,
-    get matches() {
-      return stub.matches;
-    },
-    addEventListener: (_event: string, listener: () => void) => stub.listeners.add(listener),
-    removeEventListener: (_event: string, listener: () => void) => stub.listeners.delete(listener),
-  }));
-  return stub;
-};
-
 describe("useDevice orientation", () => {
   it("derives orientation from the viewport and tracks changes", async () => {
-    const stub = stubMatchMedia(false);
+    const viewport = stubViewport(PORTRAIT_PHONE);
     const view = renderWithProvider(() => useDevice());
     await flush();
 
     expect(view.result.current.orientation).toBe("portrait");
 
-    act(() => {
-      stub.matches = true;
-      stub.listeners.forEach((listener) => listener());
-    });
+    act(() => viewport.resize(LANDSCAPE_PHONE));
     expect(view.result.current.orientation).toBe("landscape");
 
     view.unmount();
-    expect(stub.listeners.size).toBe(0);
+    expect(viewport.listeners.size).toBe(0);
+  });
+
+  it("reads a short drawer on a portrait iPhone as portrait, though it is wider than tall", async () => {
+    stubViewport(SHORT_PORTRAIT_DRAWER);
+    const view = renderWithProvider(() => useDevice(), {
+      host: { device: { deviceModel: "iPhone18,3" } },
+    });
+    await flush();
+
+    expect(view.result.current.orientation).toBe("portrait");
+  });
+
+  it("reads an iPhone held in landscape as landscape", async () => {
+    stubViewport({ width: 874, height: 300 });
+    const view = renderWithProvider(() => useDevice(), {
+      host: { device: { deviceModel: "iPhone18,3" } },
+    });
+    await flush();
+
+    expect(view.result.current.orientation).toBe("landscape");
+  });
+
+  it("follows the viewport's aspect ratio off a phone", async () => {
+    stubViewport(SHORT_PORTRAIT_DRAWER);
+    const view = renderWithProvider(() => useDevice(), {
+      host: { device: { deviceModel: "iPad16,3" } },
+    });
+    await flush();
+
+    expect(view.result.current.orientation).toBe("landscape");
   });
 });
 

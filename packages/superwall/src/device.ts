@@ -83,3 +83,10 @@ export const cutoutOf = (deviceModel: string | undefined): DeviceCutout | undefi
   if (matchesPrefix(deviceModel, NOTCH_PREFIXES)) return "notch";
   return "island";
 };
+
+export const LANDSCAPE_QUERY = "(orientation: landscape)";
+
+export const PHONE_LANDSCAPE_QUERY = "(orientation: landscape) and (min-width: 500px)";
+
+export const landscapeQueryOf = (device: SuperwallDeviceVariables): string =>
+  idiomOf(device) === "phone" ? PHONE_LANDSCAPE_QUERY : LANDSCAPE_QUERY;
