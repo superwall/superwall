@@ -50,6 +50,32 @@ function lastId(rawPath: string): string | undefined {
   return last && !last.startsWith("{") ? last : undefined;
 }
 
+function linkageIds(value: unknown): string[] {
+  if (Array.isArray(value)) return value.flatMap(linkageIds);
+  if (typeof value === "string" || typeof value === "number") return [String(value)];
+  return [];
+}
+
+function buildLinkageBody(
+  type: string,
+  linkage: "one" | "many",
+  rawPath: string,
+  flat: Record<string, unknown>,
+): Record<string, unknown> {
+  if ("data" in flat) return flat;
+  const name = segments(rawPath).at(-1);
+  const rest: Record<string, unknown> = {};
+  const ids: string[] = [];
+  for (const [k, v] of Object.entries(flat)) {
+    if (k === "id" || k === name) ids.push(...linkageIds(v));
+    else rest[k] = v;
+  }
+  if (!ids.length) return flat;
+  const items = ids.map((id) => ({ type, id }));
+  const [first] = items;
+  return { data: linkage === "many" || items.length > 1 ? items : first, ...rest };
+}
+
 export function buildAscBody(
   op: AscOperation,
   method: string,
@@ -57,6 +83,7 @@ export function buildAscBody(
   flat: Record<string, unknown>,
 ): Record<string, unknown> {
   if (!op.dataType) return flat;
+  if (op.linkage) return buildLinkageBody(op.dataType, op.linkage, rawPath, flat);
   if (flat.data && typeof flat.data === "object") return flat;
 
   const attributes: Record<string, unknown> = {};
@@ -90,7 +117,9 @@ export function validateAscBody(
   method: string,
   body: Record<string, unknown>,
 ): string[] {
+  if (op.linkage && op.dataType) return validateLinkage(op.dataType, op.linkage, body);
   const problems: string[] = [];
+  if (op.dataType && !("data" in body)) problems.push(`missing data: the body needs data of type ${op.dataType}`);
   const data = isRecord(body.data) ? body.data : {};
   const attrs = isRecord(data.attributes) ? data.attributes : {};
   const rels = isRecord(data.relationships) ? data.relationships : {};
@@ -107,6 +136,28 @@ export function validateAscBody(
     if (r.required && !isPatch && !(name in rels))
       problems.push(`missing required relationship: ${name}${r.target ? ` → ${r.target}` : ""}`);
   }
+  if (op.dataType) {
+    for (const name of Object.keys(attrs))
+      if (!op.attributes?.[name]) problems.push(`unknown attribute: ${name}`);
+    for (const name of Object.keys(rels))
+      if (!op.relationships?.[name]) problems.push(`unknown relationship: ${name}`);
+  }
+  return problems;
+}
+
+function validateLinkage(type: string, linkage: "one" | "many", body: Record<string, unknown>): string[] {
+  const shape = linkage === "many" ? `[{type: ${type}, id}]` : `{type: ${type}, id}`;
+  const problems: string[] = [];
+  for (const key of Object.keys(body))
+    if (key !== "data") problems.push(`unknown field: ${key} — pass the ${type} id as -d id=<${type} id>`);
+  if (!("data" in body)) {
+    problems.push(`missing data: pass the ${type} id as -d id=<${type} id>`);
+    return problems;
+  }
+  if (linkage === "one" && body.data === null) return problems;
+  const items = linkage === "many" ? body.data : [body.data];
+  const identifies = (item: unknown) => isRecord(item) && typeof item.id === "string" && item.type === type;
+  if (!Array.isArray(items) || !items.every(identifies)) problems.push(`data must be ${shape}`);
   return problems;
 }
 

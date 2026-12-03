@@ -16,6 +16,7 @@ export interface AscOperation {
   summary?: string;
   deprecated?: boolean;
   dataType?: string;
+  linkage?: "one" | "many";
   attributes?: Record<string, Field>;
   relationships?: Record<string, Relationship>;
   query?: string[];
@@ -135,6 +136,11 @@ function deriveIndex(spec: any): AscIndex {
     return out;
   };
 
+  const isIdentifier = (schema: any): boolean => {
+    const keys = Object.keys(schema?.properties ?? {}).sort();
+    return keys.length === 2 && keys[0] === "id" && keys[1] === "type";
+  };
+
   const paths: AscIndex["paths"] = {};
   for (const [path, ops] of Object.entries<any>(spec.paths ?? {})) {
     for (const method of METHODS) {
@@ -148,8 +154,11 @@ function deriveIndex(spec: any): AscIndex {
       const bodySchema = deref(deref(op.requestBody)?.content?.["application/json"]?.schema);
       if (bodySchema) {
         const data = deref(bodySchema.properties?.data);
-        const type = deref(data?.properties?.type);
+        const many = data?.type === "array";
+        const ident = many ? deref(data.items) : data;
+        const type = deref(ident?.properties?.type);
         if (Array.isArray(type?.enum)) entry.dataType = type.enum[0];
+        if (isIdentifier(ident)) entry.linkage = many ? "many" : "one";
         const attrs = fields(deref(data?.properties?.attributes));
         const rels = relationships(deref(data?.properties?.relationships));
         if (Object.keys(attrs).length) entry.attributes = attrs;

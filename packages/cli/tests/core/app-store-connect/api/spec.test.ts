@@ -78,6 +78,14 @@ const APPLE_SPEC = {
         properties: { type: { $ref: "#/components/schemas/PriceType" } },
       },
       PriceType: { type: "string", enum: ["subscriptionPrices"] },
+      TagLinkage: {
+        type: "object",
+        properties: { type: { type: "string", enum: ["tags"] }, id: { type: "string" } },
+      },
+      TagLinkagesRequest: {
+        type: "object",
+        properties: { data: { type: "array", items: { $ref: "#/components/schemas/TagLinkage" } } },
+      },
       LimitParam: { name: "limit", in: "query" },
     },
   },
@@ -129,6 +137,24 @@ const APPLE_SPEC = {
             },
           },
         },
+      },
+    },
+    "/v1/link/{id}/relationships/app": {
+      patch: {
+        operationId: "link_app_updateToOneRelationship",
+        requestBody: {
+          content: {
+            "application/json": {
+              schema: { properties: { data: { properties: { type: { enum: ["apps"] }, id: { type: "string" } } } } },
+            },
+          },
+        },
+      },
+    },
+    "/v1/link/{id}/relationships/tags": {
+      post: {
+        operationId: "link_tags_createToManyRelationship",
+        requestBody: { content: { "application/json": { schema: { $ref: "#/components/schemas/TagLinkagesRequest" } } } },
       },
     },
     "/v1/subscriptions/{id}": {
@@ -189,7 +215,7 @@ test("indexIsStale treats a missing or week-old fetch time as stale", () => {
   assert.equal(indexIsStale({ ...sample, fetchedAt: Date.now() - 8 * 24 * 60 * 60 * 1000 }), true);
 });
 
-test("downloadAscIndex unzips Apple's spec and derives operations, fields, relationships and query params", async () => {
+test("downloadAscIndex unzips Apple's spec and derives operations, fields, relationships, linkage bodies and query params", async () => {
   const zip = buildZip(
     [
       { name: "README.txt", data: Buffer.from("hello"), extra: 4 },
@@ -236,6 +262,12 @@ test("downloadAscIndex unzips Apple's spec and derives operations, fields, relat
         dataType: "links",
         relationships: { app: { required: false, many: false, target: "apps" } },
       },
+    },
+    "/v1/link/{id}/relationships/app": {
+      patch: { opId: "link_app_updateToOneRelationship", summary: undefined, dataType: "apps", linkage: "one" },
+    },
+    "/v1/link/{id}/relationships/tags": {
+      post: { opId: "link_tags_createToManyRelationship", summary: undefined, dataType: "tags", linkage: "many" },
     },
     "/v1/subscriptions/{id}": {
       patch: { opId: "subscriptions_update", summary: undefined, attributes: { name: { required: false, type: "string" } } },
