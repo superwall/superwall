@@ -20,6 +20,8 @@ const NOTCH_PREFIXES = [
   "iPhone14,5",
   "iPhone14,7",
   "iPhone14,8",
+  "iPhone17,5",
+  "iPhone18,5",
 ];
 
 const FLAT_PREFIXES = [
