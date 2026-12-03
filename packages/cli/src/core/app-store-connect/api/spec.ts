@@ -187,15 +187,29 @@ function deriveIndex(spec: any): AscIndex {
   };
 }
 
-export async function downloadAscIndex(): Promise<AscIndex> {
-  const res = await fetch(
-    "https://developer.apple.com/sample-code/app-store-connect/app-store-connect-openapi-specification.zip",
-  );
-  if (!res.ok)
-    throw new Error(
-      `Couldn't fetch the App Store Connect schema (HTTP ${res.status}). Check your connection and retry.`,
+const DOWNLOAD_TIMEOUT_MS = 60_000;
+
+export async function downloadAscIndex(timeoutMs = DOWNLOAD_TIMEOUT_MS): Promise<AscIndex> {
+  const signal = AbortSignal.timeout(timeoutMs);
+  let bytes: Uint8Array;
+  try {
+    const res = await fetch(
+      "https://developer.apple.com/sample-code/app-store-connect/app-store-connect-openapi-specification.zip",
+      { signal },
     );
-  const spec = JSON.parse(await unzipSingleJson(new Uint8Array(await res.arrayBuffer())));
+    if (!res.ok)
+      throw new Error(
+        `Couldn't fetch the App Store Connect schema (HTTP ${res.status}). Check your connection and retry.`,
+      );
+    bytes = new Uint8Array(await res.arrayBuffer());
+  } catch (error) {
+    if (error instanceof Error && error.name === "TimeoutError")
+      throw new Error(
+        `Couldn't fetch the App Store Connect schema: Apple didn't finish sending it within ${timeoutMs / 1000}s. Check your connection and retry.`,
+      );
+    throw error;
+  }
+  const spec = JSON.parse(await unzipSingleJson(bytes));
   const index = deriveIndex(spec);
   index.fetchedAt = Date.now();
   return index;

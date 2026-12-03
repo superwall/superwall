@@ -15,7 +15,7 @@ import {
 } from "@/core/app-store-connect/api/spec";
 import { startAscRefresh } from "@/hosts/terminal";
 import { ASC_FIXTURE, buildZip, serveZip } from "../../../helpers/asc-spec";
-import { restoreFetch } from "../../../helpers/fetch";
+import { restoreFetch, useFetch } from "../../../helpers/fetch";
 import { clearHomes, useHome } from "../../../helpers/home";
 
 const SPEC_URL =
@@ -354,6 +354,22 @@ test("downloadAscIndex records the Accept type of a read that answers only in Ap
     "post /v1/bare": undefined,
   });
   assert.equal(index.format, 2);
+});
+
+test("downloadAscIndex gives up on a download that stalls, before or after the answer starts", async () => {
+  const timedOut = {
+    message:
+      "Couldn't fetch the App Store Connect schema: Apple didn't finish sending it within 0.05s. Check your connection and retry.",
+  };
+  useFetch([{ match: "developer.apple.com", stall: true }]);
+  await assert.rejects(downloadAscIndex(50), timedOut);
+  useFetch([{ match: "developer.apple.com", stallBody: true }]);
+  await assert.rejects(downloadAscIndex(50), timedOut);
+});
+
+test("downloadAscIndex passes on a failure that isn't its deadline", async () => {
+  useFetch([{ match: "developer.apple.com", fail: true }]);
+  await assert.rejects(downloadAscIndex(), /offline: https:\/\/developer\.apple\.com/);
 });
 
 test("downloadAscIndex reports an HTTP failure", async () => {
