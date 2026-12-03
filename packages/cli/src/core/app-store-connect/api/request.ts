@@ -113,7 +113,7 @@ async function buildAscRequestBody(
   await ensureAscIndex(ctx);
   const found = lookupAscOp(verb, path);
   if (!found) return body;
-  if (found.op.linkage) body = gatherRepeated(options.data, body);
+  if (found.op.linkage) body = gatherRepeated(options.data, body, ["id", path.split("/").filter(Boolean).at(-1) ?? "id"]);
   body = buildAscBody(found.op, verb, path, body);
   const problems = validateAscBody(found.op, verb, body);
   if (problems.length && !options.force)
@@ -125,10 +125,11 @@ async function buildAscRequestBody(
   return body;
 }
 
-function gatherRepeated(pairs: string[], body: Record<string, unknown>): Record<string, unknown> {
+function gatherRepeated(pairs: string[], body: Record<string, unknown>, keys: string[]): Record<string, unknown> {
   const values = new Map<string, unknown[]>();
   for (const pair of pairs)
-    for (const [key, value] of Object.entries(parseParams([pair]))) values.set(key, [...(values.get(key) ?? []), value]);
+    for (const [key, value] of Object.entries(parseParams([pair])))
+      if (keys.includes(key)) values.set(key, [...(values.get(key) ?? []), value]);
   const out = { ...body };
   for (const [key, list] of values) if (list.length > 1) out[key] = list;
   return out;

@@ -235,6 +235,11 @@ test("validateAscBody names what a linkage body gets wrong", () => {
   assert.deepEqual(validateAscBody(one, "patch", buildAscBody(one, "patch", path, { id: ["B1", "B2"] })), [
     "data must be {type: builds, id}",
   ]);
+  for (const bad of [["B1", { id: "B2" }], ["B1", null], [true]])
+    assert.deepEqual(
+      validateAscBody(many, "post", buildAscBody(many, "post", "/v1/betaGroups/G1/relationships/builds", { id: bad })),
+      ["data must be [{type: builds, id}]"],
+    );
   assert.deepEqual(validateAscBody(one, "patch", { data: { type: "apps", id: "A1" } }), ["data must be {type: builds, id}"]);
   assert.deepEqual(validateAscBody(many, "post", { data: { type: "builds", id: "B1" } }), [
     "data must be [{type: builds, id}]",
@@ -242,9 +247,8 @@ test("validateAscBody names what a linkage body gets wrong", () => {
   assert.deepEqual(validateAscBody(many, "post", { data: [{ type: "builds", id: 1 }] }), [
     "data must be [{type: builds, id}]",
   ]);
-  assert.deepEqual(buildAscBody(many, "post", "/v1/betaGroups/G1/relationships/builds", { id: { nested: "x" } }), {
-    id: { nested: "x" },
-  });
+  const nested = buildAscBody(many, "post", "/v1/betaGroups/G1/relationships/builds", { id: { nested: "x" } });
+  assert.deepEqual(validateAscBody(many, "post", nested), ["data must be [{type: builds, id}]"]);
 });
 
 test("validateAscBody refuses attributes and relationships the operation doesn't define", () => {

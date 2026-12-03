@@ -50,10 +50,9 @@ function lastId(rawPath: string): string | undefined {
   return last && !last.startsWith("{") ? last : undefined;
 }
 
-function linkageIds(value: unknown): string[] {
+function linkageIds(value: unknown): unknown[] {
   if (Array.isArray(value)) return value.flatMap(linkageIds);
-  if (typeof value === "string" || typeof value === "number") return [String(value)];
-  return [];
+  return [typeof value === "number" ? String(value) : value];
 }
 
 function buildLinkageBody(
@@ -65,7 +64,7 @@ function buildLinkageBody(
   if ("data" in flat) return flat;
   const name = segments(rawPath).at(-1);
   const rest: Record<string, unknown> = {};
-  const ids: string[] = [];
+  const ids: unknown[] = [];
   for (const [k, v] of Object.entries(flat)) {
     if (k === "id" || k === name) ids.push(...linkageIds(v));
     else rest[k] = v;

@@ -36,3 +36,14 @@ test("the reported to-one relationship PATCH sends the build as data, not as an 
     body: { data: { type: "builds", id: "B1" } },
   });
 });
+
+test("a to-one linkage body spelled out with nested -d keys reaches Apple as written", async () => {
+  const { api, requests } = fakeAscApi({ "PATCH /v1/appStoreVersions/V1/relationships/build": undefined });
+  await runCommand(patch, {
+    api,
+    args: { path: "/v1/appStoreVersions/V1/relationships/build" },
+    flags: { d: ["data[type]=builds", "data[id]=B1"] },
+    json: true,
+  });
+  assert.deepEqual(requests.at(-1)?.body, { data: { type: "builds", id: "B1" } });
+});
