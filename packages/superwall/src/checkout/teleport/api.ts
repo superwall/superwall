@@ -12,7 +12,6 @@ export type ServerTeleport = {
   status: "pending" | "claimed" | "completed" | "expired";
   checkoutContextId?: string;
   checkoutProductIdentifier?: string;
-  /** A paid custom store checkout's transaction id: the app reports the purchase with it. */
   customTransactionId?: string;
   failure?: CheckoutFailure;
 };

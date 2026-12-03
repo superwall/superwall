@@ -54,10 +54,6 @@ export const postCustomStoreSession = async (
 
 export type CustomStoreCheckoutStatus = "pending" | "completed" | "abandoned";
 
-/**
- * The checkout's status: `completed` only once the store's purchase event reached Superwall
- * (the vendor's own "done" is only a hint). Undefined when it couldn't be read; ask again.
- */
 export const readCustomStoreStatus = async (
   publicApiKey: string,
   checkoutContextId: string,

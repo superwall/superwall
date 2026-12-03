@@ -181,8 +181,6 @@ const purchasedQuery = (
   productIdentifier: string | undefined,
   postPurchase: SuperwallPostPurchase | undefined,
 ): ReturnQuery => ({
-  // The SDK redeems a link's checkout as a Stripe one. A custom store purchase reaches it as
-  // `custom_checkout_complete` from the app's teleport check instead, so its link names none.
   ...(isCustomStoreProductIdentifier(productIdentifier)
     ? {}
     : { checkout_context_id: checkoutContextId }),
@@ -234,8 +232,6 @@ export const createTeleportPage = (paywall: TeleportSession, boot: TeleportBoot)
   let pageCheckedAt = 0;
   let returns = 0;
   let successShown = false;
-  // The page's own custom store checkout is open: its `complete()` finishes the purchase, once
-  // the store's checkout is done, so a check that finds it paid doesn't cover the checkout.
   let customCheckoutOpen = false;
   let purchased: ReturnQuery | undefined;
 
@@ -453,7 +449,6 @@ export const createTeleportPage = (paywall: TeleportSession, boot: TeleportBoot)
       saveDismissal(checkoutContextId, purchased.should_dismiss);
       startLoading();
       const key = publicApiKey();
-      // Superwall marked a custom store purchase paid when it confirmed it.
       if (key !== "" && !isCustomStoreProductIdentifier(purchase.productIdentifier)) {
         await withTimeout(
           completeTeleportCheckout(key, checkoutContextId).catch((error: unknown) => {

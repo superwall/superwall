@@ -249,7 +249,6 @@ export type CustomStoreSession = {
   checkoutContextId: string;
   checkoutUrl: string;
   customTransactionId: string;
-  /** What the store's checkout endpoint answered beside the URL, untouched (string values only). */
   metadata?: Record<string, string>;
 };
 

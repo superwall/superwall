@@ -382,8 +382,6 @@ export const createAppTeleporter = (paywall: TeleportSession): AppTeleport => {
     timer = setTimeout(() => void checkParked(record, true), delay);
   };
 
-  // The paywall's own identifier for a product the server names (`custom|<id>`), which is
-  // the one the SDK knows it by.
   const paywallProductIdOf = (identifier: string): string => {
     const bare = bareProductIdentifier(identifier);
     return (
@@ -414,8 +412,6 @@ export const createAppTeleporter = (paywall: TeleportSession): AppTeleport => {
         ? record.checkoutProductIdentifier
         : record.productIdentifier);
     if (customTransactionId !== undefined && isCustomStoreProductIdentifier(paidProduct)) {
-      // A custom store purchase: the SDK finishes it like one made in the app, and reports it
-      // (transaction_complete) with the transaction id the store's events carry.
       post({
         event_name: "custom_checkout_complete",
         product_identifier: paywallProductIdOf(paidProduct),
@@ -539,7 +535,6 @@ export const createAppTeleporter = (paywall: TeleportSession): AppTeleport => {
       const fromPage = record.pageReturn?.failure !== undefined;
       let failure = record.pageReturn?.failure ?? teleport.failure;
       if (failure !== undefined) reportFailure(record, failure, fromPage);
-      // Stripe's checkout status; a custom store checkout is settled by the teleport's status.
       if (
         record.checkoutContextId &&
         !isCustomStoreProductIdentifier(record.checkoutProductIdentifier)

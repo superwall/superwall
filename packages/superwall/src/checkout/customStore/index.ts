@@ -70,8 +70,6 @@ export const customStoreSessionBody = (
 ) => {
   const productIdentifier = bareProductIdentifier(product.productId ?? "");
   const context = checkoutContextOf(snapshot, product, productIdentifier);
-  // On a teleport page the buyer is the app's user, whom the page doesn't know: Superwall takes
-  // them from the teleport, and returns the buyer to the app.
   const teleportId = readTeleportBoot()?.id;
   return {
     productIdentifier,

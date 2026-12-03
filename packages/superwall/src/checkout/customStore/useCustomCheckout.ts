@@ -206,7 +206,6 @@ export const useCustomCheckout = () => {
 
   const openCheckoutUrl = React.useCallback(
     (checkout: CustomCheckout) => {
-      // The store's page takes the checkout over: a page back from it settles by its own checks.
       holdTeleport(false);
       startLoading();
       const restore = (event: PageTransitionEvent) => {
