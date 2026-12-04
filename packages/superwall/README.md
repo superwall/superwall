@@ -190,10 +190,11 @@ Pay is set up, not that a payment will succeed. Apple is asked once per page
 and every `useApplePay()` shares the answer; a check that threw or timed out
 is asked again. `checkApplePay()` is the same answer as a promise for code outside
 React, never `checking`. In Studio, `device.isApplePayAvailable` in the
-Variables panel stands in for Apple's answer while it is set: on is
-`available: true`, off is `no_active_card`, so the teleport branch previews
-in any browser; unset, the browser decides as everywhere else. Every other
-host ignores `device.isApplePayAvailable`. With a product `useApplePay` adds
+Variables panel stands in for Apple's answer: on by default for iOS and off
+for Android, on is `available: true` and off is `no_active_card`, so the
+teleport branch previews in any browser. The same value decides which sheet
+a Stripe purchase opens there: on opens the Apple Pay sheet, off the
+embedded one. Every other host ignores `device.isApplePayAvailable`. With a product `useApplePay` adds
 `product`: `preparing`, `ready`, or `unavailable` with a typed
 `ApplePayProductReason` (`unsupported_host` inside the iOS and Android SDKs
 and in Studio, where a purchase never opens the wallet), `message` and
