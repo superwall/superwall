@@ -902,6 +902,23 @@
       "ok": false
     }
   ],
+  "paywalls_update": [
+    {
+      "input": {
+        "id": "38645",
+        "name": "Parity"
+      },
+      "dryRun": true,
+      "ok": true
+    },
+    {
+      "input": {
+        "id": "999999999999",
+        "name": "Parity"
+      },
+      "ok": false
+    }
+  ],
   "paywalls_duplicate": [
     {
       "input": {

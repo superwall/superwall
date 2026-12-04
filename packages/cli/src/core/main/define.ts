@@ -19,6 +19,8 @@ const FLAGS = {
   periodCount: { type: "number", describe: "products create|update: periods per cycle" },
   trialDays: { type: "number", describe: "products create|update: free-trial days" },
   entitlement: { type: "list", value: "id", describe: "products create: entitlement ids or identifiers to grant" },
+  file: { type: "string", value: "path", describe: "paywalls update: a paywall JSON file to send; - reads stdin" },
+  force: { type: "boolean", describe: "paywalls update --file: send it even if the paywall changed since" },
 } as const satisfies Record<string, FlagSpec>;
 
 export function defineResource(resource: Resource & { examples: readonly Example[] }): Catalog {

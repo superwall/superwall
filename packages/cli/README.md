@@ -344,6 +344,28 @@ or neither, and they say so and how many reported builds would run in test
 mode. An app with a different bundle ID stops before anything is created or
 saved, and points at `apps update <app> --bundle-id <id>`.
 
+Dashboard paywalls are edited the same way. A paywall's settings (name,
+notes, presentation style, products, feature gating, metadata) are
+`paywalls update` fields, and `--file` round-trips the whole paywall through a
+file you edit:
+
+```bash
+superwall paywalls list --app <app>
+superwall paywalls create --app <app> --name "Spring sale"
+superwall paywalls get <paywall> --json > paywall.json   # fetch it
+$EDITOR paywall.json                                     # change name, products, metadata...
+superwall paywalls update --file paywall.json --dry-run  # the PATCH it would send
+superwall paywalls update --file paywall.json            # send what changed
+superwall paywalls publish <paywall>                     # publish its latest saved draft
+```
+
+`update --file` sends only the fields that differ from the paywall now, skips
+the read-only ones (`id`, `status`, `version`, ...), refuses a key a paywall
+update doesn't take, and refuses the file if the paywall changed after it was
+fetched (`--force` overwrites). A flag beside it wins over the file. The
+design itself is edited in the dashboard's editor, or, for a code-first
+paywall, with `superwall push`.
+
 Lists stay usable on big accounts: `--search <text>` matches ids, names and
 identifiers, `--limit <n>` caps the rows, and a terminal shows the first 50 with
 a count of the rest (`--json` returns everything unless `--limit` caps it).
