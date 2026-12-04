@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { PHONE_LANDSCAPE_QUERY } from "../../src/device";
+import { LANDSCAPE_PHONE, matchesMedia, PORTRAIT_PHONE, SHORT_PORTRAIT_DRAWER } from "../viewport";
 
 const stylesheet = readFileSync(
   resolve(import.meta.dirname, "../../src/provider/insets.css"),
@@ -29,14 +31,14 @@ const parsed = (): CSSRuleList => {
   return rules;
 };
 
-const floorsFor = (attributes: Record<string, string>, landscape = false): Floors => {
+const floorsFor = (attributes: Record<string, string>, viewport = PORTRAIT_PHONE): Floors => {
   const root = document.documentElement;
   for (const [name, value] of Object.entries(attributes)) root.setAttribute(name, value);
   const declared = new Map<string, string>();
   const apply = (rules: CSSRuleList) => {
     for (const rule of Array.from(rules)) {
       if (rule instanceof CSSMediaRule) {
-        if (rule.media.mediaText.includes("landscape") === landscape) apply(rule.cssRules);
+        if (matchesMedia(rule.media.mediaText, viewport)) apply(rule.cssRules);
         continue;
       }
       const styleRule = rule as CSSStyleRule;
@@ -79,7 +81,7 @@ describe("insets.css floors", () => {
   });
 
   it("gives a phone whose cutout is unknown the island floors in landscape", () => {
-    expect(floorsFor(unknownPhone, true)).toEqual(floors(0, 59, 21, 59));
+    expect(floorsFor(unknownPhone, LANDSCAPE_PHONE)).toEqual(floors(0, 59, 21, 59));
   });
 
   it("drops the top floor of an unknown-cutout phone in a modal or drawer, and every floor in a popup", () => {
@@ -94,14 +96,45 @@ describe("insets.css floors", () => {
     );
   });
 
+  it("keeps portrait floors for a short drawer or modal on a portrait phone, though its viewport is wider than tall", () => {
+    const shortDrawer = SHORT_PORTRAIT_DRAWER;
+    const shortModal = { width: 440, height: 430 };
+    for (const cutout of ["island", "notch", undefined]) {
+      const phone = cutout ? { ...unknownPhone, "data-sw-cutout": cutout } : unknownPhone;
+      expect(floorsFor({ ...phone, "data-sw-presentation": "drawer" }, shortDrawer)).toEqual(
+        floors(0, 0, 34, 0),
+      );
+      expect(floorsFor({ ...phone, "data-sw-presentation": "modal" }, shortModal)).toEqual(
+        floors(0, 0, 34, 0),
+      );
+    }
+  });
+
+  it("keeps the landscape floors for a drawer on a phone held in landscape", () => {
+    const island = {
+      ...unknownPhone,
+      "data-sw-cutout": "island",
+      "data-sw-presentation": "drawer",
+    };
+    expect(floorsFor(island, { width: 874, height: 300 })).toEqual(floors(0, 59, 21, 59));
+    expect(floorsFor(island, { width: 568, height: 320 })).toEqual(floors(0, 59, 21, 59));
+  });
+
+  it("gates the landscape floors on the query the orientation hooks read for a phone", () => {
+    const landscapeRules = Array.from(parsed()).filter(
+      (rule): rule is CSSMediaRule => rule instanceof CSSMediaRule,
+    );
+    expect(landscapeRules.map((rule) => rule.media.mediaText)).toEqual([PHONE_LANDSCAPE_QUERY]);
+  });
+
   it("keeps the floors of every cutout it knows", () => {
     const phone = (cutout: string) => ({ ...unknownPhone, "data-sw-cutout": cutout });
     expect(floorsFor(phone("island"))).toEqual(floors(59, 0, 34, 0));
     expect(floorsFor(phone("notch"))).toEqual(floors(44, 0, 34, 0));
     expect(floorsFor(phone("none"))).toEqual(floors(20, 0, 0, 0));
     expect(floorsFor(phone("strip"))).toEqual(floors(0, 0, 0, 0));
-    expect(floorsFor(phone("notch"), true)).toEqual(floors(0, 44, 21, 44));
-    expect(floorsFor(phone("none"), true)).toEqual(floors(20, 0, 0, 0));
+    expect(floorsFor(phone("notch"), LANDSCAPE_PHONE)).toEqual(floors(0, 44, 21, 44));
+    expect(floorsFor(phone("none"), LANDSCAPE_PHONE)).toEqual(floors(20, 0, 0, 0));
   });
 
   it("keeps the floors of hosts that are not a phone", () => {

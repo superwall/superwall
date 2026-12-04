@@ -40,6 +40,7 @@ describe("outgoing message builders", () => {
     }),
     outgoing.purchase(product, undefined),
     outgoing.purchase(createSuperwallProduct("bare"), true),
+    outgoing.purchase(product, undefined, { mode: "charge_prorated" }),
   ];
 
   it.each(every.map((message) => [message.event_name, message] as const))(
@@ -83,5 +84,15 @@ describe("outgoing message builders", () => {
       product_identifier: "pro",
       should_dismiss: false,
     });
+  });
+
+  it("carries a Play subscription replacement on a purchase", () => {
+    expect(outgoing.purchase(product, undefined, { mode: "charge_full_price" })).toEqual({
+      event_name: "purchase",
+      product: "primary",
+      product_identifier: "pro",
+      replacement: { mode: "charge_full_price" },
+    });
+    expect(outgoing.purchase(product, undefined)).not.toHaveProperty("replacement");
   });
 });
