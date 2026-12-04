@@ -1,0 +1,173 @@
+import { act, renderHook } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import {
+  createPurchaseSheetStore,
+  sheetFor,
+  usePurchaseSheets,
+  type PurchaseSheetContext,
+} from "../../src/lib/purchaseSheet";
+import { createTeleportTracker, IN_APP, type PreviewPlace } from "../../src/lib/teleport";
+
+const STRIPE = "stripe|test:price_1Pro";
+const BARE_STRIPE = "live:price_1Pro";
+const CUSTOM = "custom|pro_annual";
+const STORE = "pro_5999_year";
+const SAFARI: PreviewPlace = { where: "browser", teleported: true, route: "plan" };
+
+const on = (overrides: Partial<PurchaseSheetContext>): PurchaseSheetContext => ({
+  platform: "iOS",
+  web: false,
+  place: IN_APP,
+  ...overrides,
+});
+
+const product = (productId: string, reference = "annual") => ({
+  reference,
+  productId,
+  variables: {},
+});
+
+describe("sheetFor", () => {
+  it("shows Apple Pay for a Stripe product in Safari when the paywall pays with Apple Pay", () => {
+    expect(sheetFor(STRIPE, on({ place: SAFARI, checkout: "applePay" }))).toBe("applePay");
+    expect(sheetFor(BARE_STRIPE, on({ web: true, checkout: "applePay" }))).toBe("applePay");
+  });
+
+  it("shows the embedded sheet for every other Stripe purchase", () => {
+    expect(sheetFor(STRIPE, on({ checkout: "applePay" }))).toBe("embedded");
+    expect(sheetFor(STRIPE, on({ place: SAFARI, checkout: "sheet" }))).toBe("embedded");
+    expect(sheetFor(STRIPE, on({ place: SAFARI, checkout: "external" }))).toBe("embedded");
+    expect(sheetFor(STRIPE, on({ place: SAFARI }))).toBe("embedded");
+    expect(sheetFor(STRIPE, on({ platform: "Android", web: true, checkout: "applePay" }))).toBe(
+      "embedded",
+    );
+  });
+
+  it("shows the store's own sheet for a store product, by the device's platform", () => {
+    expect(sheetFor(STORE, on({}))).toBe("appStore");
+    expect(sheetFor(STORE, on({ place: SAFARI }))).toBe("appStore");
+    expect(sheetFor(STORE, on({ platform: "Android" }))).toBe("playStore");
+  });
+
+  it("shows the custom store sheet for a custom store product, wherever it is bought", () => {
+    expect(sheetFor(CUSTOM, on({}))).toBe("customStore");
+    expect(sheetFor(CUSTOM, on({ place: SAFARI, checkout: "applePay" }))).toBe("customStore");
+    expect(sheetFor(CUSTOM, on({ platform: "Android" }))).toBe("customStore");
+  });
+
+  it("reads a product that only looks like a Stripe price as a store product", () => {
+    expect(sheetFor("price_1Pro", on({ place: SAFARI, checkout: "applePay" }))).toBe("appStore");
+    expect(sheetFor("custom|", on({}))).toBe("appStore");
+  });
+});
+
+describe("createPurchaseSheetStore", () => {
+  it("opens a sheet for the product and answers the purchase with how it settles", async () => {
+    const store = createPurchaseSheetStore(() => on({ platform: "Android" }));
+    const listener = vi.fn();
+    store.subscribe(listener);
+
+    const outcome = store.open(product(STORE));
+    expect(store.getSnapshot()).toMatchObject({
+      id: 1,
+      kind: "playStore",
+      platform: "Android",
+      product: { reference: "annual" },
+    });
+    expect(listener).toHaveBeenCalledTimes(1);
+
+    store.settle("completed");
+    await expect(outcome).resolves.toBe("completed");
+    expect(store.getSnapshot()).toBeUndefined();
+    expect(listener).toHaveBeenCalledTimes(2);
+  });
+
+  it("reads the context when the sheet opens, not when the store is made", () => {
+    let context = on({});
+    const store = createPurchaseSheetStore(() => context);
+    context = on({ place: SAFARI, checkout: "applePay" });
+    void store.open(product(STRIPE));
+    expect(store.getSnapshot()?.kind).toBe("applePay");
+  });
+
+  it("abandons the open sheet when another purchase opens one", async () => {
+    const store = createPurchaseSheetStore();
+    const first = store.open(product(STORE));
+    const second = store.open(product(STORE, "monthly"));
+    await expect(first).resolves.toBe("abandoned");
+    expect(store.getSnapshot()).toMatchObject({ id: 2, product: { reference: "monthly" } });
+    store.settle("failed");
+    await expect(second).resolves.toBe("failed");
+  });
+
+  it("abandons the open sheet on reset, and ignores a settle with nothing open", async () => {
+    const store = createPurchaseSheetStore();
+    const listener = vi.fn();
+    store.subscribe(listener);
+    store.settle("completed");
+    store.reset();
+    expect(listener).not.toHaveBeenCalled();
+
+    const outcome = store.open(product(STORE));
+    store.reset();
+    await expect(outcome).resolves.toBe("abandoned");
+    expect(store.getSnapshot()).toBeUndefined();
+  });
+
+  it("stops telling a listener once it unsubscribes", () => {
+    const store = createPurchaseSheetStore();
+    const listener = vi.fn();
+    const unsubscribe = store.subscribe(listener);
+    unsubscribe();
+    void store.open(product(STORE));
+    expect(listener).not.toHaveBeenCalled();
+  });
+});
+
+describe("usePurchaseSheets", () => {
+  const ios = { platform: "iOS", web: false, checkout: "applePay" } as const;
+
+  it("keeps one store, reads where the tracker is at open, and abandons on a reset key change", async () => {
+    const tracker = createTeleportTracker();
+    const { result, rerender } = renderHook(
+      ({ resetKey }) => usePurchaseSheets(resetKey, tracker, ios),
+      { initialProps: { resetKey: "a#0" } },
+    );
+    const store = result.current;
+    let outcome: Promise<string> | undefined;
+    act(() => {
+      outcome = store.open(product(STRIPE));
+    });
+    expect(store.getSnapshot()?.kind).toBe("embedded");
+
+    rerender({ resetKey: "a#1" });
+    expect(result.current).toBe(store);
+    await expect(outcome).resolves.toBe("abandoned");
+
+    tracker.feed({ event_name: "open_url_external", url: "http://x/", teleport: true });
+    act(() => {
+      void store.open(product(STRIPE));
+    });
+    expect(store.getSnapshot()?.kind).toBe("applePay");
+  });
+
+  it("follows the context it is given on each render", () => {
+    const tracker = createTeleportTracker();
+    const { result, rerender } = renderHook(
+      ({ platform }) => usePurchaseSheets("a", tracker, { ...ios, platform }),
+      { initialProps: { platform: "iOS" as "iOS" | "Android" } },
+    );
+    rerender({ platform: "Android" });
+    void result.current.open(product(STORE));
+    expect(result.current.getSnapshot()?.kind).toBe("playStore");
+  });
+
+  it("abandons an open sheet when it unmounts", async () => {
+    const { result, unmount } = renderHook(() =>
+      usePurchaseSheets("a", createTeleportTracker(), ios),
+    );
+    const outcome = result.current.open(product(STORE));
+    unmount();
+    await expect(outcome).resolves.toBe("abandoned");
+  });
+});

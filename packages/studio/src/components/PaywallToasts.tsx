@@ -25,6 +25,7 @@ import {
 } from "./NotificationPreview";
 import { DEFAULT_DEVICE_ID, deviceById, notificationScreenFor } from "../lib/devices";
 import { noticeFor, type EventNotice, type PaywallMessageName } from "../lib/notices";
+import { createPurchaseSheetStore, type PurchaseSheetStore } from "../lib/purchaseSheet";
 import { createTeleportTracker, type TeleportTracker } from "../lib/teleport";
 import { timeUntil } from "../lib/time";
 
@@ -160,31 +161,6 @@ const Ask = <T,>({
     Tap triggered a <InlineCode>{verb}</InlineCode> for <InlineCode>{subject}</InlineCode>.
   </Toast>
 );
-
-const PURCHASE: readonly Choice<"completed" | "abandoned" | "failed">[] = [
-  {
-    label: "Abandon",
-    value: "abandoned",
-    action: "transaction_abandon",
-    tone: "warning",
-    done: "purchase abandoned.",
-  },
-  {
-    label: "Fail",
-    value: "failed",
-    action: "transaction_fail",
-    tone: "warning",
-    done: "purchase failed.",
-  },
-  {
-    label: "Complete",
-    value: "completed",
-    primary: true,
-    action: "transaction_complete",
-    tone: "success",
-    done: "purchase completed.",
-  },
-];
 
 const RESTORE: readonly Choice<"restored" | "failed">[] = [
   {
@@ -364,6 +340,7 @@ const ask = <T,>(
 export const createStudioDelegate = (
   reminderTarget: () => ReminderTarget = () => DEFAULT_TARGET,
   tracker: TeleportTracker = createTeleportTracker(),
+  sheets: PurchaseSheetStore = createPurchaseSheetStore(),
 ): HostDelegate => ({
   event: (message) => {
     const change = tracker.feed(message);
@@ -380,7 +357,7 @@ export const createStudioDelegate = (
     const notice = noticeFor(message);
     if (notice) toast.custom(() => <Notice notice={notice} />);
   },
-  purchase: (product) => ask("purchase", "purchase", product.reference, PURCHASE),
+  purchase: (product) => sheets.open(product),
   restore: () => ask("restore", "restore", "purchases", RESTORE),
   close: () => {},
   openUrl: () => {},
@@ -394,12 +371,13 @@ export const createStudioDelegate = (
 export const useStudioDelegate = (
   reminderTarget?: ReminderTarget,
   tracker?: TeleportTracker,
+  sheets?: PurchaseSheetStore,
 ): HostDelegate => {
   const latest = React.useRef(reminderTarget);
   latest.current = reminderTarget;
   return React.useMemo(
-    () => createStudioDelegate(() => latest.current ?? DEFAULT_TARGET, tracker),
-    [tracker],
+    () => createStudioDelegate(() => latest.current ?? DEFAULT_TARGET, tracker, sheets),
+    [tracker, sheets],
   );
 };
 

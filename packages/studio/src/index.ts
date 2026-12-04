@@ -73,6 +73,7 @@ export type {
   StudioActionResult,
   StudioActions,
   StudioAppIdentity,
+  StudioCheckout,
   StudioPresentation,
   StudioScreenshot,
   StudioSource,

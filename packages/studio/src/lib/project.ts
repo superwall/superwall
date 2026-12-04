@@ -2,6 +2,7 @@ import type { StudioUpdate } from "./contract";
 import { parsePresentation } from "./presentation";
 import type {
   StudioAppIdentity,
+  StudioCheckout,
   StudioOrigin,
   StudioScreenFramework,
   StudioSurface,
@@ -33,6 +34,17 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const isStringArray = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every((entry) => typeof entry === "string");
 
+const CHECKOUT_DESTINATION: Record<string, StudioCheckout> = {
+  EXTERNAL: "external",
+  PAYWALL_EMBEDDED: "sheet",
+  PAYWALL_APPLE_PAY: "applePay",
+};
+
+const parseCheckout = (value: unknown): StudioCheckout | undefined =>
+  typeof value === "string" && Object.hasOwn(CHECKOUT_DESTINATION, value)
+    ? CHECKOUT_DESTINATION[value]
+    : undefined;
+
 const parseSurface = (value: unknown): StudioSurface | undefined => {
   if (!isRecord(value)) return undefined;
   const kind: StudioSurfaceKind | undefined =
@@ -40,6 +52,9 @@ const parseSurface = (value: unknown): StudioSurface | undefined => {
   if (!kind || typeof value.id !== "string") return undefined;
   const presentation = parsePresentation(
     isRecord(value.settings) ? value.settings.presentation_style : undefined,
+  );
+  const checkout = parseCheckout(
+    isRecord(value.settings) ? value.settings.web_checkout_destination : undefined,
   );
   const origin = parseOrigin(value.origin);
   return {
@@ -52,6 +67,7 @@ const parseSurface = (value: unknown): StudioSurface | undefined => {
     locales: isStringArray(value.locales) ? value.locales : [],
     ...(isStringArray(value.platforms) ? { platforms: value.platforms } : {}),
     ...(presentation === undefined ? {} : { presentation }),
+    ...(checkout === undefined ? {} : { checkout }),
     paywallId: typeof value.paywallId === "string" ? value.paywallId : undefined,
     ...(origin === undefined ? {} : { origin }),
   };

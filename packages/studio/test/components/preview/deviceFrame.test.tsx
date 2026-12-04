@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHostState, recordingDelegate, type HostState } from "@superwall/host";
 import { DeviceFrame, DevicePlaceholder } from "../../../src/components/preview/DeviceFrame";
 import { deviceById } from "../../../src/lib/devices";
+import { createPurchaseSheetStore } from "../../../src/lib/purchaseSheet";
 
 /**
  * The double-buffer contract: a src change loads a second, hidden iframe
@@ -378,5 +379,100 @@ describe("DeviceFrame in a browser", () => {
     );
     expect(screen.getByTestId("browser-bottom-bar").className).toContain("text-white");
     expect(screen.getByTestId("device-frame").style.background).toBe("rgb(0, 0, 0)");
+  });
+});
+
+describe("DeviceFrame purchase sheets", () => {
+  const props = {
+    title: "preview",
+    src: "/preview/paywall/a",
+    hostState: initialState,
+    delegate: recordingDelegate(),
+    width: device.width,
+    height: device.height,
+  };
+  const annual = {
+    reference: "annual",
+    productId: "pro_5999_year",
+    variables: { price: "$59.99", period: "year" },
+  };
+
+  it("draws the pane's open sheet above the page and browser bars, under the device chrome", () => {
+    const sheets = createPurchaseSheetStore();
+    render(
+      <DeviceFrame
+        {...props}
+        chrome={device.chrome}
+        browser={{ kind: "phone", top: 0, bottom: 0, statusBar: 64, right: 0 }}
+        sheets={sheets}
+      />,
+    );
+    expect(screen.queryByTestId("purchase-sheet")).toBeNull();
+
+    act(() => {
+      void sheets.open(annual);
+    });
+    const sheet = screen.getByTestId("purchase-sheet");
+    expect(sheet.dataset.sheet).toBe("appStore");
+    expect(screen.getByRole("dialog", { name: "Purchase annual" })).toBeDefined();
+    expect(screen.getByText("$59.99 / year")).toBeDefined();
+
+    const layers = [...screen.getByTestId("device-frame").children];
+    const at = (element: Element) =>
+      layers.findIndex((layer) => layer === element || layer.contains(element));
+    expect(at(sheet)).toBeGreaterThan(at(screen.getByTestId("browser-bottom-bar")));
+    expect(at(sheet)).toBeLessThan(at(screen.getByTestId("device-chrome")));
+  });
+
+  it("keeps the sheet clear of the home indicator, or of an Android navigation bar", () => {
+    const sheets = createPurchaseSheetStore();
+    const view = render(<DeviceFrame {...props} chrome={device.chrome} sheets={sheets} />);
+    act(() => {
+      void sheets.open(annual);
+    });
+    expect(screen.getByRole("dialog").style.paddingBottom).toBe("54px");
+    view.unmount();
+
+    const pixel = deviceById("pixel-10");
+    render(
+      <DeviceFrame
+        {...props}
+        width={pixel.width}
+        height={pixel.height}
+        chrome={pixel.chrome}
+        sheets={sheets}
+      />,
+    );
+    expect(screen.getByRole("dialog").style.paddingBottom).toBe(
+      `${(pixel.chrome?.navigationBarHeight ?? 0) + 20}px`,
+    );
+  });
+
+  it("answers the purchase from the sheet's confirm, cancel or backdrop", async () => {
+    const sheets = createPurchaseSheetStore();
+    render(<DeviceFrame {...props} theme="dark" sheets={sheets} />);
+    const outcomes: string[] = [];
+    const buy = () =>
+      act(async () => {
+        void sheets.open(annual).then((outcome) => outcomes.push(outcome));
+      });
+
+    await buy();
+    expect(screen.getByRole("dialog").style.background).toBe("rgb(28, 28, 30)");
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Confirm" })));
+    expect(screen.queryByTestId("purchase-sheet")).toBeNull();
+
+    await buy();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Cancel" })));
+
+    await buy();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Cancel purchase" })));
+
+    expect(outcomes).toEqual(["completed", "abandoned", "abandoned"]);
+  });
+
+  it("draws no sheet without a store", () => {
+    render(<DeviceFrame {...props} />);
+    expect(screen.queryByTestId("purchase-sheet")).toBeNull();
   });
 });

@@ -70,6 +70,7 @@ import {
   type StudioSurface,
   type StudioVersion,
 } from "../lib/surfaces";
+import { usePurchaseSheets, type PurchaseSheetStore } from "../lib/purchaseSheet";
 import { usePreviewPlace, type PreviewPlace } from "../lib/teleport";
 import { timeAgo } from "../lib/time";
 import { type VariableOverrides } from "../lib/variables";
@@ -137,6 +138,7 @@ const StagePane = ({
   onResize,
   canvas,
   browser,
+  sheets,
 }: {
   label?: string;
   width: number;
@@ -155,6 +157,7 @@ const StagePane = ({
   onResize?: (next: FrameSize) => void;
   canvas?: React.RefObject<CanvasHandle | null>;
   browser?: BrowserLayout;
+  sheets?: PurchaseSheetStore;
 }) => {
   const scale = useCanvasScale();
   const [broken, setBroken] = React.useState(false);
@@ -198,6 +201,7 @@ const StagePane = ({
             landscape={landscape}
             theme={theme}
             browser={browser}
+            sheets={sheets}
           />
         ) : (
           <DevicePlaceholder width={width} height={height}>
@@ -375,11 +379,28 @@ export const SurfaceEditor = ({
   };
   const previewSrc = source.previewUrl(surface);
   const local = usePreviewPlace(`${previewSrc}#${reloadKey}`);
-  const delegate = useStudioDelegate(reminder, local.tracker);
   const comparing = usePreviewPlace(`${previewSrc}|${compareKeyOf(compareWith)}#${reloadKey}`);
-  const compareDelegate = useStudioDelegate(reminder, comparing.tracker);
   const compareWeb =
     compareWith?.type === "surface" ? previewsAsWeb(device, compareWith.surface.platforms) : web;
+  const sheetPlatform = device.device?.platform ?? "iOS";
+  const localSheets = usePurchaseSheets(`${previewSrc}#${reloadKey}|${deviceId}`, local.tracker, {
+    platform: sheetPlatform,
+    web,
+    ...(surface.checkout === undefined ? {} : { checkout: surface.checkout }),
+  });
+  const compareCheckout =
+    compareWith?.type === "surface" ? compareWith.surface.checkout : surface.checkout;
+  const compareSheets = usePurchaseSheets(
+    `${previewSrc}|${compareKeyOf(compareWith)}#${reloadKey}|${deviceId}`,
+    comparing.tracker,
+    {
+      platform: sheetPlatform,
+      web: compareWeb,
+      ...(compareCheckout === undefined ? {} : { checkout: compareCheckout }),
+    },
+  );
+  const delegate = useStudioDelegate(reminder, local.tracker, localSheets);
+  const compareDelegate = useStudioDelegate(reminder, comparing.tracker, compareSheets);
   const browserFor = (place: PreviewPlace, paneWeb: boolean): BrowserLayout | undefined => {
     if (responsive) return undefined;
     if (paneWeb) return browserLayoutFor(device, { teleported: false, landscape });
@@ -685,6 +706,7 @@ export const SurfaceEditor = ({
                   }
                   hostState={compareHostState}
                   delegate={compareDelegate}
+                  sheets={compareSheets}
                   reloadKey={reloadKey}
                   empty={"empty" in comparePane ? comparePane.empty : undefined}
                   chrome={chrome}
@@ -702,6 +724,7 @@ export const SurfaceEditor = ({
                 presentation={local.place.where === "browser" ? undefined : presentation}
                 hostState={hostState}
                 delegate={delegate}
+                sheets={localSheets}
                 reloadKey={reloadKey}
                 chrome={chrome}
                 landscape={landscape}

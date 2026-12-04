@@ -1,0 +1,109 @@
+import * as React from "react";
+import type { HostProduct, PurchaseOutcome } from "@superwall/host";
+import type { StudioCheckout } from "./surfaces";
+import type { PreviewPlace, TeleportTracker } from "./teleport";
+
+export type PurchaseSheetKind = "applePay" | "embedded" | "appStore" | "playStore" | "customStore";
+
+export type PurchaseSheetContext = {
+  platform: "iOS" | "Android";
+  web: boolean;
+  place: PreviewPlace;
+  checkout?: StudioCheckout;
+};
+
+export type PurchaseSheet = {
+  id: number;
+  kind: PurchaseSheetKind;
+  product: HostProduct;
+  platform: "iOS" | "Android";
+};
+
+const STRIPE_PRODUCT = /^(stripe\|)?(test|live):price_[^:]+/;
+const CUSTOM_PRODUCT = /^custom\|.+/;
+
+export const sheetFor = (productId: string, context: PurchaseSheetContext): PurchaseSheetKind => {
+  if (CUSTOM_PRODUCT.test(productId)) return "customStore";
+  if (STRIPE_PRODUCT.test(productId)) {
+    const inSafari =
+      context.platform === "iOS" && (context.web || context.place.where === "browser");
+    return inSafari && context.checkout === "applePay" ? "applePay" : "embedded";
+  }
+  return context.platform === "Android" ? "playStore" : "appStore";
+};
+
+export type PurchaseSheetStore = {
+  getSnapshot: () => PurchaseSheet | undefined;
+  subscribe: (listener: () => void) => () => void;
+  open: (product: HostProduct) => Promise<PurchaseOutcome>;
+  settle: (outcome: PurchaseOutcome) => void;
+  reset: () => void;
+};
+
+const DEFAULT_CONTEXT: PurchaseSheetContext = {
+  platform: "iOS",
+  web: false,
+  place: { where: "app", teleported: false },
+};
+
+export const createPurchaseSheetStore = (
+  context: () => PurchaseSheetContext = () => DEFAULT_CONTEXT,
+): PurchaseSheetStore => {
+  let sheet: PurchaseSheet | undefined;
+  let answer: ((outcome: PurchaseOutcome) => void) | undefined;
+  let opened = 0;
+  const listeners = new Set<() => void>();
+  const notify = () => {
+    for (const listener of listeners) listener();
+  };
+  const settle = (outcome: PurchaseOutcome) => {
+    const resolve = answer;
+    if (resolve === undefined) return;
+    sheet = undefined;
+    answer = undefined;
+    notify();
+    resolve(outcome);
+  };
+  return {
+    getSnapshot: () => sheet,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    open: (product) => {
+      settle("abandoned");
+      const current = context();
+      opened += 1;
+      sheet = {
+        id: opened,
+        kind: sheetFor(product.productId, current),
+        product,
+        platform: current.platform,
+      };
+      const outcome = new Promise<PurchaseOutcome>((resolve) => {
+        answer = resolve;
+      });
+      notify();
+      return outcome;
+    },
+    settle,
+    reset: () => settle("abandoned"),
+  };
+};
+
+export const usePurchaseSheets = (
+  resetKey: string,
+  tracker: TeleportTracker,
+  context: Omit<PurchaseSheetContext, "place">,
+): PurchaseSheetStore => {
+  const latest = React.useRef(context);
+  latest.current = context;
+  const store = React.useMemo(
+    () => createPurchaseSheetStore(() => ({ ...latest.current, place: tracker.getSnapshot() })),
+    [tracker],
+  );
+  React.useEffect(() => store.reset, [store, resetKey]);
+  return store;
+};

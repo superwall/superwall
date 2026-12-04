@@ -3,8 +3,10 @@ import type { HostDelegate, HostState } from "@superwall/host";
 import { BrowserChrome } from "./BrowserChrome";
 import { DeviceChrome, duoLayout } from "./DeviceChrome";
 import { HostedIframe } from "./HostedIframe";
+import { PurchaseSheet } from "../sheets/PurchaseSheet";
 import type { BrowserLayout, DeviceChromeSpec } from "../../lib/devices";
 import { presentationRect, type StudioPresentation } from "../../lib/presentation";
+import type { PurchaseSheetStore } from "../../lib/purchaseSheet";
 
 const SWAP_DELAY_MS = 250;
 
@@ -25,6 +27,30 @@ export const DevicePlaceholder = ({
   </div>
 );
 
+const HOME_INDICATOR_INSET = 34;
+
+const OpenSheet = ({
+  store,
+  theme,
+  bottomInset,
+}: {
+  store: PurchaseSheetStore;
+  theme: "light" | "dark";
+  bottomInset: number;
+}) => {
+  const sheet = React.useSyncExternalStore(store.subscribe, store.getSnapshot);
+  if (sheet === undefined) return null;
+  return (
+    <PurchaseSheet
+      key={sheet.id}
+      sheet={sheet}
+      onSettle={store.settle}
+      theme={theme}
+      bottomInset={bottomInset}
+    />
+  );
+};
+
 type Frame = {
   src: string;
   generation: number;
@@ -44,6 +70,7 @@ export const DeviceFrame = ({
   landscape = false,
   theme = "light",
   browser,
+  sheets,
 }: {
   width: number;
   height: number;
@@ -57,6 +84,7 @@ export const DeviceFrame = ({
   landscape?: boolean;
   theme?: "light" | "dark";
   browser?: BrowserLayout;
+  sheets?: PurchaseSheetStore;
 }) => {
   const generation = React.useRef(0);
   const [frames, setFrames] = React.useState<Frame[]>([{ src, generation: 0, ready: true }]);
@@ -174,6 +202,24 @@ export const DeviceFrame = ({
           style={{ height: navigationBar, background: dark ? "#000000" : "#ffffff" }}
         />
       )}
+      {browser && (
+        <BrowserChrome
+          kind={browser.kind}
+          top={browser.top}
+          statusBar={browser.statusBar}
+          right={browser.right}
+          theme={theme}
+        />
+      )}
+      {sheets && (
+        <OpenSheet
+          store={sheets}
+          theme={theme}
+          bottomInset={
+            navigationBar > 0 ? navigationBar : chrome?.homeIndicator ? HOME_INDICATOR_INSET : 0
+          }
+        />
+      )}
       {chrome && (
         <div className="pointer-events-none absolute inset-0" style={{ width, height }}>
           <DeviceChrome
@@ -184,15 +230,6 @@ export const DeviceFrame = ({
             theme={theme}
           />
         </div>
-      )}
-      {browser && (
-        <BrowserChrome
-          kind={browser.kind}
-          top={browser.top}
-          statusBar={browser.statusBar}
-          right={browser.right}
-          theme={theme}
-        />
       )}
     </div>
   );

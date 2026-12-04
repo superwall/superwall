@@ -717,6 +717,58 @@ describe("SurfaceEditor's smaller states", () => {
     expect(frame.getAttribute("height")).toBe("874");
   });
 
+  it("opens a purchase as a sheet in the pane and answers the paywall from it", async () => {
+    const stripe: StudioSurface = {
+      ...live,
+      products: { annual: "stripe|test:price_1Pro" },
+      checkout: "applePay",
+    };
+    renderEditor(
+      <SurfaceEditor
+        source={{ ...source, surfaces: [stripe], previewUrl: () => "/preview" }}
+        surface={stripe}
+        samples={{}}
+      />,
+    );
+    await act(async () => {});
+    const frame = preview();
+    const host = hostOf(frame);
+    const send = (events: Record<string, unknown>[]) =>
+      act(async () => {
+        window.dispatchEvent(
+          new MessageEvent("message", {
+            data: JSON.stringify({ version: 1, direction: "from_paywall", payload: { events } }),
+            source: frame.contentWindow,
+          }),
+        );
+      });
+    const buy = {
+      event_name: "purchase",
+      product: "annual",
+      product_identifier: "stripe|test:price_1Pro",
+    };
+    const replies = () =>
+      host
+        .sent()
+        .flat()
+        .map((event) => event.event_name);
+
+    await send([buy]);
+    expect(screen.getByTestId("purchase-sheet").dataset.sheet).toBe("embedded");
+    expect(screen.queryByRole("button", { name: "Complete" })).toBeNull();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Confirm" })));
+    expect(screen.queryByTestId("purchase-sheet")).toBeNull();
+    expect(replies()).toContain("transaction_complete");
+
+    await send([{ event_name: "open_url_external", url: "http://x/", teleport: true }, buy]);
+    expect(screen.getByTestId("purchase-sheet").dataset.sheet).toBe("applePay");
+
+    fireEvent.change(screen.getByLabelText("Device"), { target: { value: "pixel-10" } });
+    await act(async () => {});
+    expect(screen.queryByTestId("purchase-sheet")).toBeNull();
+    expect(replies()).toContain("transaction_abandon");
+  });
+
   it("reloads a teleported preview in the app when the device changes", async () => {
     renderEditor(
       <SurfaceEditor

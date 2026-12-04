@@ -8,6 +8,7 @@ import {
   useStudioDelegate,
   type ReminderTarget,
 } from "../../src/components/PaywallToasts";
+import { createPurchaseSheetStore } from "../../src/lib/purchaseSheet";
 import { createTeleportTracker } from "../../src/lib/teleport";
 
 const product = { reference: "annual", productId: "pro_5999_year", variables: {} };
@@ -66,44 +67,23 @@ describe("PaywallToasts", () => {
     expect(screen.queryByText(/haptic/i)).toBeNull();
   });
 
-  it("asks you to complete a purchase and reports the outcome", async () => {
-    const delegate = mount();
+  it("opens a purchase in the pane's sheet store instead of a toast", async () => {
+    const sheets = createPurchaseSheetStore();
+    const delegate = createStudioDelegate(undefined, undefined, sheets);
+    render(<PaywallToasts surfaceKey="a/pro" />);
     let outcome: string | undefined;
     await act(async () => {
       Promise.resolve(delegate.purchase(product)).then((value) => {
         outcome = value;
       });
     });
-    expect(await screen.findByText("annual")).toBeDefined();
 
-    fireEvent.click(await screen.findByRole("button", { name: "Complete" }));
-    await settle();
+    expect(sheets.getSnapshot()).toMatchObject({ kind: "appStore", product });
+    expect(screen.queryByText("annual")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Complete" })).toBeNull();
 
-    expect(outcome).toBe("completed");
-    expect(await screen.findByText(/purchase completed/)).toBeDefined();
-  });
-
-  it("lets you abandon or fail a purchase, so a paywall has to handle both", async () => {
-    const delegate = mount();
-    const outcomes: string[] = [];
-    await act(async () => {
-      Promise.resolve(delegate.purchase(product)).then((value) => {
-        outcomes.push(value);
-      });
-    });
-    fireEvent.click(await screen.findByRole("button", { name: "Abandon" }));
-    await settle();
-
-    const monthly = { reference: "monthly", productId: "pro_999_month", variables: {} };
-    await act(async () => {
-      Promise.resolve(delegate.purchase(monthly)).then((value) => {
-        outcomes.push(value);
-      });
-    });
-    fireEvent.click(within(await askFor("monthly")).getByRole("button", { name: "Fail" }));
-    await settle();
-
-    expect(outcomes).toEqual(["abandoned", "failed"]);
+    await act(async () => sheets.settle("failed"));
+    expect(outcome).toBe("failed");
   });
 
   it("asks you whether a restore finds anything", async () => {
@@ -389,5 +369,27 @@ describe("PaywallToasts teleports", () => {
     });
 
     expect(tracker.getSnapshot().where).toBe("browser");
+  });
+});
+
+describe("PaywallToasts purchase sheets", () => {
+  it("opens a hook-made delegate's purchases in the sheet store it is given", async () => {
+    const sheets = createPurchaseSheetStore();
+    let delegate: HostDelegate | undefined;
+    const Probe = () => {
+      delegate = useStudioDelegate(undefined, undefined, sheets);
+      return null;
+    };
+    render(<Probe />);
+    let outcome: string | undefined;
+    await act(async () => {
+      Promise.resolve(delegate?.purchase(product)).then((value) => {
+        outcome = value;
+      });
+    });
+    expect(sheets.getSnapshot()?.product).toBe(product);
+
+    await act(async () => sheets.settle("completed"));
+    expect(outcome).toBe("completed");
   });
 });
