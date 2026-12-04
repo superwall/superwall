@@ -76,7 +76,7 @@ the schemas strip what they do not declare.
 | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
 | `ping`                                                                 | `substitutions`, `page_styles`, optional `version`, `products`, `coordinates`, `fonts`    |
 | `close`, `restore`                                                     | none                                                                                      |
-| `purchase`                                                             | `product` (reference), optional `product_identifier`, `should_dismiss`                    |
+| `purchase`                                                             | `product` (reference), optional `product_identifier`, `should_dismiss`, `replacement`     |
 | `open_url`                                                             | `url`, optional `browser_type: "payment_sheet"`                                           |
 | `open_url_external`                                                    | `url`, optional `teleport`, `teleport_id`, `product_identifier`, `waiting_screen`         |
 | `open_payment_sheet`                                                   | `url`                                                                                     |

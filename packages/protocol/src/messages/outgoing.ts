@@ -46,11 +46,20 @@ const openPaymentSheet = z.object({
 
 const restore = z.object({ event_name: z.literal("restore") });
 
+export const PurchaseReplacementModeSchema = z.enum([
+  "default",
+  "charge_prorated",
+  "charge_full_price",
+]);
+
+export type TPurchaseReplacementMode = z.infer<typeof PurchaseReplacementModeSchema>;
+
 const purchase = z.object({
   event_name: z.literal("purchase"),
   product: z.string(),
   product_identifier: z.string().optional(),
   should_dismiss: z.boolean().optional(),
+  replacement: z.object({ mode: PurchaseReplacementModeSchema }).optional(),
 });
 
 const custom = z.object({
