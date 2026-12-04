@@ -181,9 +181,35 @@ test("collectProjectDeclarations keeps products and per-surface platforms from t
     stray: ["s"],
   });
   assert.deepEqual(declarations.platforms, { "paywall/a": ["ios", "android"], "funnel/b": undefined });
+  assert.equal(declarations.complete, true);
 });
 
-test("a framework without studioProject, or one that throws, declares nothing", async () => {
+test("a surface whose config failed to load marks the declarations incomplete", async () => {
+  const framework: Framework = {
+    discoverProject: () => {
+      throw new Error("unused");
+    },
+    buildSnapshot: async () => {
+      throw new Error("unused");
+    },
+    startPreviewServer: async () => ({}),
+    studioProject: async () => {
+      const empty: Record<string, string> = {};
+      return {
+        surfaces: [
+          { kind: "paywall", id: "a", products: { monthly: "m" } },
+          { kind: "paywall", id: "b", products: empty, configFailed: true },
+        ],
+      };
+    },
+  };
+
+  const declarations = await collectProjectDeclarations(framework, "/tmp");
+  assert.equal(declarations.complete, false);
+  assert.deepEqual(declarations.products, { monthly: ["m"] });
+});
+
+test("a framework without studioProject declares nothing, and one that throws is incomplete", async () => {
   const bare: Framework = {
     discoverProject: () => {
       throw new Error("unused");
@@ -193,7 +219,11 @@ test("a framework without studioProject, or one that throws, declares nothing", 
     },
     startPreviewServer: async () => ({}),
   };
-  assert.deepEqual(await collectProjectDeclarations(bare, "/tmp"), { products: {}, platforms: {} });
+  assert.deepEqual(await collectProjectDeclarations(bare, "/tmp"), {
+    products: {},
+    platforms: {},
+    complete: true,
+  });
   assert.deepEqual(
     await collectProjectDeclarations(
       {
@@ -204,7 +234,7 @@ test("a framework without studioProject, or one that throws, declares nothing", 
       },
       "/tmp",
     ),
-    { products: {}, platforms: {} },
+    { products: {}, platforms: {}, complete: false },
   );
 });
 

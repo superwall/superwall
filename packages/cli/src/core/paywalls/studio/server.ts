@@ -1,11 +1,17 @@
+import * as fs from "node:fs";
 import * as path from "node:path";
 import pc from "picocolors";
 import { renderUnicodeCompact } from "uqr";
 import { openBrowser } from "@/core/account/browser";
-import { frameworkVersion, resolveFramework } from "@/core/paywalls/project/framework";
+import {
+  frameworkVersion,
+  resolveFramework,
+  type Framework,
+  type FrameworkProject,
+} from "@/core/paywalls/project/framework";
 import { writeProjectScaffold } from "@/core/paywalls/project/scaffold";
 import { allowLocalNetworking } from "@/core/paywalls/project/scheme";
-import { collectProjectDeclarations, writeProjectTypes } from "@/core/paywalls/project/types";
+import { TYPES_FILE, collectProjectDeclarations, writeProjectTypes } from "@/core/paywalls/project/types";
 import { refreshUpdateCheck, renderUpdateNotice, resolveUpdate } from "@/core/support/upgrade";
 import { VERSION } from "@/environment";
 import { ui } from "@/ui";
@@ -35,6 +41,23 @@ function printDevUpdate(dir: string): void {
   else ui.info(renderUpdateNotice(update));
 }
 
+async function writeCurrentTypes(framework: Framework, project: FrameworkProject): Promise<void> {
+  const declarations = await collectProjectDeclarations(framework, project.root);
+  if (!declarations.complete && fs.existsSync(path.join(project.superwallDir, TYPES_FILE))) return;
+  writeProjectTypes(project, declarations.products);
+}
+
+function rewriteTypesOnChange(framework: Framework): (root: string) => Promise<void> {
+  const queues = new Map<string, Promise<void>>();
+  return (root) => {
+    const next = (queues.get(root) ?? Promise.resolve()).then(() =>
+      writeCurrentTypes(framework, framework.discoverProject(root)),
+    );
+    queues.set(root, next.catch(() => undefined));
+    return next;
+  };
+}
+
 export async function runStudio(input: StudioInput, deps: StudioDeps = {}): Promise<void> {
   const dirs = resolveProjectDirs(input.dirs);
   const dir = dirs[0] ?? process.cwd();
@@ -53,7 +76,7 @@ export async function runStudio(input: StudioInput, deps: StudioDeps = {}): Prom
     );
   }
   for (const one of projects) {
-    writeProjectTypes(one, (await collectProjectDeclarations(framework, one.root)).products);
+    await writeCurrentTypes(framework, one);
     writeProjectScaffold({
       root: one.root,
       superwallDir: one.superwallDir,
@@ -72,6 +95,7 @@ export async function runStudio(input: StudioInput, deps: StudioDeps = {}): Prom
       host: input.host,
       platformStylesheet: runtimeUrl ? `${runtimeUrl}/live.css` : undefined,
       studio,
+      onProjectChange: rewriteTypesOnChange(framework),
     },
   );
   const url = server.resolvedUrls?.local[0] ?? `http://localhost:${requestedPort}/`;
