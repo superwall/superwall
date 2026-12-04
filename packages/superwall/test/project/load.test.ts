@@ -52,6 +52,18 @@ describe("importDefault", () => {
     const dir = scaffold({ "broken.mjs": "this is not javascript {{{" });
     expect(await importDefault(path.join(dir, "broken.mjs"))).toBeUndefined();
   });
+
+  it("returns the edited module after the file is rewritten", async () => {
+    const dir = scaffold({ "config.mjs": 'export default { products: { monthly: "a" } };' });
+    const file = path.join(dir, "config.mjs");
+    expect(await importDefault(file)).toEqual({ products: { monthly: "a" } });
+
+    fs.writeFileSync(file, 'export default { products: { monthly: "a", offer: "b" } };');
+    const later = new Date(Date.now() + 5_000);
+    fs.utimesSync(file, later, later);
+
+    expect(await importDefault(file)).toEqual({ products: { monthly: "a", offer: "b" } });
+  });
 });
 
 describe("loadSurfaceConfig", () => {
