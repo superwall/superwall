@@ -230,6 +230,67 @@ describe("SurfaceEditor hosting a published paywall", () => {
     });
   });
 
+  it("seeds a reloaded preview with the attributes the paywall wrote, until the surface changes", () => {
+    const view = renderEditor(
+      <SurfaceEditor
+        source={source}
+        surface={live}
+        samples={{ user: { firstName: "Ada", plan: "free" } }}
+      />,
+    );
+    const frame = preview();
+    const host = hostOf(frame);
+    host.ping();
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: JSON.stringify({
+            version: 1,
+            direction: "from_paywall",
+            payload: {
+              events: [
+                {
+                  event_name: "user_attribute_updated",
+                  attributes: [
+                    { key: "onboarding_focus", value: "sleep" },
+                    { key: "plan", value: "pro" },
+                  ],
+                },
+              ],
+            },
+          }),
+          source: frame.contentWindow,
+        }),
+      );
+    });
+    expect(host.sent()).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Reload preview" }));
+    const reloaded = preview();
+    expect(reloaded).not.toBe(frame);
+    const again = hostOf(reloaded);
+    again.ping();
+    expect(again.sent()[0]?.[0]).toMatchObject({
+      variables: { user: { firstName: "Ada", plan: "pro", onboarding_focus: "sleep" } },
+    });
+
+    view.rerender(
+      <StudioHostProvider mode="local" home={{ href: "/", navigate: () => {} }}>
+        <SurfaceEditor
+          source={source}
+          surface={pushed}
+          samples={{ user: { firstName: "Ada", plan: "free" } }}
+        />
+      </StudioHostProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Reload preview" }));
+    const other = hostOf(preview());
+    other.ping();
+    const [variables] = other.sent()[0] ?? [];
+    expect(variables).toMatchObject({ variables: { user: { plan: "free" } } });
+    expect(JSON.stringify(variables)).not.toContain("onboarding_focus");
+  });
+
   it("lists only the locales the host knows", () => {
     renderEditor(<SurfaceEditor source={source} surface={live} samples={{}} />);
     expect(screen.queryByLabelText("Locale")).toBeNull();

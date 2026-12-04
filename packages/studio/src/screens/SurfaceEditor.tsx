@@ -1,5 +1,10 @@
 import * as React from "react";
-import { hasIntroductoryOffer, type HostDelegate, type HostState } from "@superwall/host";
+import {
+  hasIntroductoryOffer,
+  type HostDelegate,
+  type HostState,
+  type HostVariables,
+} from "@superwall/host";
 import { ActionMenu, type ActionProgress } from "../components/menus/ActionMenu";
 import { CompareMenu, type CompareOption } from "../components/menus/CompareMenu";
 import { ProductsMenu } from "../components/menus/ProductsMenu";
@@ -240,6 +245,7 @@ const compareKeyOf = (target: CompareTarget | undefined): string => {
 };
 
 const NO_SAMPLES: Samples = {};
+const NO_WRITES: HostVariables = {};
 
 const nameOf = (surface: StudioSurface): string => surface.label ?? `${surface.kind}/${surface.id}`;
 
@@ -261,6 +267,16 @@ export const SurfaceEditor = ({
   const [theme, setTheme] = React.useState<"light" | "dark">("light");
   const [locale, setLocale] = React.useState<string | undefined>(undefined);
   const [edited, setEdited] = React.useState<VariableOverrides>({});
+  const [writes, setWrites] = React.useState<{ surface: StudioSurface; user: HostVariables }>();
+  const written = writes?.surface === surface ? writes.user : NO_WRITES;
+  const recordWrites = React.useCallback(
+    (attributes: HostVariables) =>
+      setWrites((current) => ({
+        surface,
+        user: { ...(current?.surface === surface ? current.user : NO_WRITES), ...attributes },
+      })),
+    [surface],
+  );
   const [panelOpen, setPanelOpen] = React.useState(false);
   const [compareWith, setCompareWith] = React.useState<CompareTarget | undefined>(() =>
     hasOriginal(surface) && new URLSearchParams(window.location.search).get("compare") === "origin"
@@ -375,9 +391,9 @@ export const SurfaceEditor = ({
   };
   const previewSrc = source.previewUrl(surface);
   const local = usePreviewPlace(`${previewSrc}#${reloadKey}`);
-  const delegate = useStudioDelegate(reminder, local.tracker);
+  const delegate = useStudioDelegate(reminder, local.tracker, recordWrites);
   const comparing = usePreviewPlace(`${previewSrc}|${compareKeyOf(compareWith)}#${reloadKey}`);
-  const compareDelegate = useStudioDelegate(reminder, comparing.tracker);
+  const compareDelegate = useStudioDelegate(reminder, comparing.tracker, recordWrites);
   const compareWeb =
     compareWith?.type === "surface" ? previewsAsWeb(device, compareWith.surface.platforms) : web;
   const browserFor = (place: PreviewPlace, paneWeb: boolean): BrowserLayout | undefined => {
@@ -418,12 +434,24 @@ export const SurfaceEditor = ({
         defaults,
         sourceSamples: source.samples,
         samples,
+        written,
         frame: responsive ? undefined : frameDevice,
         theme,
         locale,
         edited,
       }),
-    [surface, defaults, source.samples, samples, responsive, frameDevice, theme, locale, edited],
+    [
+      surface,
+      defaults,
+      source.samples,
+      samples,
+      written,
+      responsive,
+      frameDevice,
+      theme,
+      locale,
+      edited,
+    ],
   );
   const compareFrameDevice = React.useMemo(
     () => deviceVariablesFor(device, compareWeb, landscape),
@@ -438,6 +466,7 @@ export const SurfaceEditor = ({
             defaults,
             sourceSamples: source.samples,
             samples,
+            written,
             frame: responsive ? undefined : compareFrameDevice,
             theme,
             locale,
@@ -451,6 +480,7 @@ export const SurfaceEditor = ({
       defaults,
       source.samples,
       samples,
+      written,
       responsive,
       compareFrameDevice,
       theme,
