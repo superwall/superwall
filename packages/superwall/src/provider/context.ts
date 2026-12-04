@@ -2,9 +2,11 @@ import * as React from "react";
 import { useColorScheme } from "../hooks/useColorScheme";
 import {
   backgroundOf,
+  configFor,
   createSuperwallSession,
   detectSuperwallHost,
   INSET_EDGES,
+  isPlatformSetting,
   insetsOf,
   pendingHostMessages,
   type ITransport,
@@ -12,6 +14,7 @@ import {
   type SuperwallDeviceVariables,
   type SuperwallProduct,
   type SuperwallProductVariables,
+  type SuperwallResolvedConfig,
   type SuperwallSession,
   type ResolvedBackground,
 } from "@superwall/runtime";
@@ -19,7 +22,7 @@ import { simulateApplePay } from "../checkout/applePay/available";
 import { readTeleportBoot } from "../checkout/teleport/boot";
 import { teleportFor } from "../checkout/teleport/flow";
 import { documentAttributes, HOST_ATTRIBUTE_NAMES, hostAttributes } from "../document";
-import { idiomOf } from "../device";
+import { type DevicePlatform, idiomOf, platformOf } from "../device";
 import { hostOf, type SuperwallHost } from "../host";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { useSuperwallSnapshot } from "../hooks/useSuperwallSnapshot";
@@ -137,26 +140,67 @@ export const SuperwallProvider = ({
     }
   }, [config, value]);
 
-  // Document semantics (`data-sw-*`) on <html>; the platform stylesheet reads
-  // them. In dev there is no build step, so the provider reasserts them.
-  React.useEffect(() => {
-    for (const [name, attribute] of Object.entries(documentAttributes(config))) {
-      document.documentElement.setAttribute(name, attribute);
-    }
-  }, [config]);
-
   return React.createElement(
     SuperwallContext.Provider,
     { value },
-    React.createElement(ColorScheme, { background: backgroundOf(config?.background) }),
+    React.createElement(PlatformDocument, { config }),
     React.createElement(HostAttributes),
     React.createElement(StudioApplePay),
-    React.createElement(Insets, { insets: config?.insets }),
     React.createElement(HostStateContext.Provider, { value: ready }, children),
   );
 };
 
-const Insets = ({ insets }: { insets: SuperwallConfig["insets"] }): null => {
+const PlatformDocument = ({
+  config,
+}: {
+  config: SuperwallConfig | undefined;
+}): React.ReactElement => {
+  const { device } = useSuperwallSnapshot();
+  const platform = platformOf(device);
+  const resolved = React.useMemo(() => configFor(config, platform), [config, platform]);
+  const background = React.useMemo(() => backgroundOf(resolved?.background), [resolved]);
+  const keepBuiltBackground =
+    platform === undefined && isPlatformSetting("background", config?.background);
+
+  return React.createElement(
+    React.Fragment,
+    null,
+    React.createElement(ColorScheme, { background, keepBuiltBackground }),
+    React.createElement(DocumentAttributes, { config, platform }),
+    React.createElement(Insets, { insets: resolved?.insets }),
+  );
+};
+
+const ATTRIBUTE_SETTINGS: Readonly<Record<string, "scrollEnabled" | "presentation">> = {
+  "data-sw-scroll": "scrollEnabled",
+  "data-sw-presentation": "presentation",
+};
+
+const DocumentAttributes = ({
+  config,
+  platform,
+}: {
+  config: SuperwallConfig | undefined;
+  platform: DevicePlatform | undefined;
+}): null => {
+  React.useEffect(() => {
+    for (const [name, attribute] of Object.entries(documentAttributes(config, platform))) {
+      const setting = ATTRIBUTE_SETTINGS[name];
+      if (
+        platform === undefined &&
+        setting !== undefined &&
+        isPlatformSetting(setting, config?.[setting])
+      ) {
+        continue;
+      }
+      document.documentElement.setAttribute(name, attribute);
+    }
+  }, [config, platform]);
+
+  return null;
+};
+
+const Insets = ({ insets }: { insets: SuperwallResolvedConfig["insets"] }): null => {
   React.useEffect(() => {
     const resolved = insetsOf(insets);
     const style = document.documentElement.style;
@@ -231,7 +275,13 @@ const StudioApplePay = (): null => {
   return null;
 };
 
-const ColorScheme = ({ background }: { background?: ResolvedBackground }): null => {
+const ColorScheme = ({
+  background,
+  keepBuiltBackground,
+}: {
+  background?: ResolvedBackground;
+  keepBuiltBackground: boolean;
+}): null => {
   const scheme = useColorScheme();
 
   React.useEffect(() => {
@@ -242,8 +292,10 @@ const ColorScheme = ({ background }: { background?: ResolvedBackground }): null 
     if (background) {
       root.style.backgroundColor =
         scheme === "dark" ? (background.dark ?? background.light) : background.light;
+    } else if (!keepBuiltBackground) {
+      root.style.removeProperty("background-color");
     }
-  }, [scheme, background]);
+  }, [scheme, background, keepBuiltBackground]);
 
   return null;
 };

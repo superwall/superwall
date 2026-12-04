@@ -7,6 +7,8 @@ import { resolveTarget } from "./targets";
 
 const PRICED: readonly PricedKind[] = ["subscription", "iap"];
 const DEFAULT_TERRITORY = "USA";
+const NEVER_APPROVED = new Set(["MISSING_METADATA", "READY_TO_SUBMIT", "WAITING_FOR_REVIEW", "IN_REVIEW", "DEVELOPER_ACTION_NEEDED", "REJECTED"]);
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface PriceView {
   id: string;
@@ -132,6 +134,20 @@ async function replaceSubscriptionPrices(
   return skipped;
 }
 
+async function resolveStartDate(session: AscSession, id: string, requested: string | undefined): Promise<string | undefined> {
+  const document = await session.get(`/v1/subscriptions/${id}?fields[subscriptions]=state`);
+  const subscription = document?.one;
+  if (!subscription) throw new Error(`No subscription ${id}.`);
+  const state = attribute(subscription, "state");
+  if (state && NEVER_APPROVED.has(state)) return requested;
+  const earliest = new Date(Date.now() + DAY_MS).toISOString().slice(0, 10);
+  if (requested === undefined) return earliest;
+  if (requested < earliest) {
+    throw new Error(`Subscription ${id} is ${state ?? "approved"}, so a price change must start on or after ${earliest}: --start-date ${earliest}`);
+  }
+  return requested;
+}
+
 export async function runPricesSet(session: AscSession, input: AscInput): Promise<AscOutput> {
   const { kind, id } = resolveTarget(input, PRICED);
   const territory = textOf(input, "territory") ?? DEFAULT_TERRITORY;
@@ -145,12 +161,13 @@ export async function runPricesSet(session: AscSession, input: AscInput): Promis
   if (!availability || availability.territories.length === 0) {
     throw new Error(`Subscription ${id} isn't available anywhere yet: superwall asc availability set --subscription ${id} --available-territories all`);
   }
-  const options = { startDate: textOf(input, "startDate"), preserveCurrentPrice: booleanOf(input, "preserveCurrentPrice") };
+  const startDate = await resolveStartDate(session, id, textOf(input, "startDate"));
+  const options = { startDate, preserveCurrentPrice: booleanOf(input, "preserveCurrentPrice") };
   const skipped = await replaceSubscriptionPrices(session, id, { territory, price }, availability.territories, options);
   if (session.dryRun) return { value: undefined };
   const territories = availability.territories.length - skipped.length;
   return {
     value: { prices: await listSubscriptionPrices(session, id), ...(skipped.length ? { skippedTerritories: skipped } : {}) },
-    heading: `Priced at ${price} in ${territory}, equalized across ${plural(territories, "territory")}`,
+    heading: `Priced at ${price} in ${territory}, equalized across ${plural(territories, "territory")}${startDate ? `, effective ${startDate}` : ""}`,
   };
 }

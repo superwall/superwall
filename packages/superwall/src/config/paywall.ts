@@ -1,6 +1,7 @@
 import type {
   SuperwallConfig,
   SuperwallPlatform,
+  SuperwallPlatformValues,
   SuperwallTeleportConfig,
 } from "@superwall/runtime";
 import type { ProductReference, StripeProductReference, SuperwallProducts } from "../hooks";
@@ -62,7 +63,15 @@ type SellsOnWeb<TDefinition> = TDefinition extends { checkout: unknown }
   : false;
 
 export type PostPurchaseFor<TDefinition> =
-  SellsOnWeb<TDefinition> extends true ? unknown : { postPurchase?: "dismiss" | "stay" };
+  SellsOnWeb<TDefinition> extends true
+    ? unknown
+    : TDefinition extends { postPurchase: infer TPostPurchase }
+      ? [TPostPurchase] extends [NativePostPurchase | SuperwallPlatformValues<NativePostPurchase>]
+        ? unknown
+        : { postPurchase?: NativePostPurchase }
+      : unknown;
+
+type NativePostPurchase = "dismiss" | "stay";
 
 export const definePaywall = <TDefinition extends PaywallDefinition>(
   definition: TDefinition & PostPurchaseFor<TDefinition>,

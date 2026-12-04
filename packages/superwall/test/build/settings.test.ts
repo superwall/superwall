@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { SuperwallConfig } from "@superwall/runtime";
 import {
   allowedHostsWire,
   checkoutNeedsPaymentUi,
@@ -18,6 +19,22 @@ describe("documentAttributes", () => {
     expect(documentAttributes({ scrollEnabled: false })).toMatchObject({
       "data-sw-scroll": "false",
     });
+  });
+
+  it("applies the platform's own settings for the platform it renders", () => {
+    const config = {
+      scrollEnabled: { ios: false, android: true },
+      presentation: { android: { style: "modal" as const } },
+    };
+    expect(documentAttributes(config, "ios")).toMatchObject({
+      "data-sw-scroll": "false",
+      "data-sw-presentation": "fullscreen",
+    });
+    expect(documentAttributes(config, "android")).toMatchObject({
+      "data-sw-scroll": "true",
+      "data-sw-presentation": "modal",
+    });
+    expect(documentAttributes(config)["data-sw-scroll"]).toBe("true");
   });
 });
 
@@ -192,6 +209,49 @@ describe("paywallSettingsOf", () => {
     expect(paywallSettingsOf({ featureGating: "nonGated" })).toMatchObject({
       feature_gating: "non_gated",
     });
+  });
+
+  it("applies the platform's own settings for the platform being pushed", () => {
+    const config = {
+      scrollEnabled: { ios: false, android: true, web: false },
+      onDeviceCacheEnabled: { android: false },
+      introductoryOfferEligibility: { ios: "eligible" as const },
+    };
+    expect(paywallSettingsOf(config, "ios")).toMatchObject({
+      scroll_enabled: false,
+      on_device_cache: true,
+      introductory_offer_eligibility: "always_eligible",
+    });
+    expect(paywallSettingsOf(config, "android")).toMatchObject({
+      scroll_enabled: true,
+      on_device_cache: false,
+    });
+    expect(paywallSettingsOf(config, "android").introductory_offer_eligibility).toBeUndefined();
+    expect(paywallSettingsOf(config, "web").scroll_enabled).toBe(false);
+    expect(paywallSettingsOf(config)).toMatchObject({
+      scroll_enabled: true,
+      on_device_cache: true,
+    });
+  });
+
+  it("pushes the default for an empty per-platform object, never {}", () => {
+    const config = { scrollEnabled: {}, onDeviceCacheEnabled: {} } as SuperwallConfig;
+    for (const platform of ["ios", "android", "web", undefined] as const) {
+      const settings = paywallSettingsOf(config, platform);
+      expect(settings.scroll_enabled).toBe(true);
+      expect(settings.on_device_cache).toBe(true);
+    }
+    expect(documentAttributes(config, "android")["data-sw-scroll"]).toBe("true");
+  });
+
+  it("keeps an empty object as the own value of a setting that can be an object", () => {
+    expect(paywallSettingsOf({ presentation: {} }, "ios").presentation_style).toEqual(
+      paywallSettingsOf({}, "ios").presentation_style,
+    );
+    expect(
+      paywallSettingsOf({ presentation: { style: "drawer", drawer: { height: 50 } } }, "android")
+        .presentation_style,
+    ).toMatchObject({ type: "DRAWER", height: 50 });
   });
 
   it("includes the background and checkout destination only when the config sets them", () => {
