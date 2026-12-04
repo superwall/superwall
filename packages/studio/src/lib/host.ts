@@ -44,15 +44,16 @@ const sampledDevice = (
   return rest;
 };
 
+export const applePayOn = (platform: unknown, edited: unknown): boolean =>
+  typeof edited === "boolean" ? edited : platform !== "Android";
+
 export const withApplePayOverride = (
   device: HostVariables,
   edited: HostVariables | undefined,
-): HostVariables => {
-  const { isApplePayAvailable: _sampled, ...rest } = device;
-  return typeof edited?.isApplePayAvailable === "boolean"
-    ? { ...rest, isApplePayAvailable: edited.isApplePayAvailable }
-    : rest;
-};
+): HostVariables => ({
+  ...device,
+  isApplePayAvailable: applePayOn(device.platform, edited?.isApplePayAvailable),
+});
 
 export const hostStateFor = ({
   surface,

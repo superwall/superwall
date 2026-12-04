@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { deviceById, deviceVariablesFor } from "../../src/lib/devices";
-import { hostStateFor, previewDevice, studioDefaults } from "../../src/lib/host";
+import { applePayOn, hostStateFor, previewDevice, studioDefaults } from "../../src/lib/host";
 import type { StudioSurface } from "../../src/lib/surfaces";
 
 const surface: StudioSurface = {
@@ -173,17 +173,24 @@ describe("hostStateFor", () => {
 describe("device.isApplePayAvailable", () => {
   const sampled = { device: { isApplePayAvailable: true } };
 
-  it("drops the sampled and default value, so the browser's own check decides", () => {
+  it("is on for iOS and off for Android while unset, as the pay sheet picker reads it", () => {
+    const off = { device: { isApplePayAvailable: false } };
     expect(
-      state(inputs({ samples: sampled, sourceSamples: { ...defaults, ...sampled } })).device,
-    ).not.toHaveProperty("isApplePayAvailable");
-    expect(
-      state(
-        inputs({
-          defaults: { ...defaults, device: { ...defaults.device, isApplePayAvailable: true } },
-        }),
-      ).device,
-    ).not.toHaveProperty("isApplePayAvailable");
+      state(inputs({ samples: off, sourceSamples: { ...defaults, ...off } })).device,
+    ).toMatchObject({ isApplePayAvailable: true });
+    expect(state(inputs({ samples: off, frame: { platform: "Android" } })).device).toMatchObject({
+      isApplePayAvailable: false,
+    });
+  });
+
+  it.each([
+    ["iOS", undefined, true],
+    ["Android", undefined, false],
+    ["iOS", false, false],
+    ["Android", true, true],
+    ["iOS", "yes", true],
+  ])("reads %s with %s edited as %s", (platform, edited, on) => {
+    expect(applePayOn(platform, edited)).toBe(on);
   });
 
   it.each([true, false])("forwards an edited %s over a sampled true", (value) => {
@@ -197,6 +204,6 @@ describe("device.isApplePayAvailable", () => {
     expect(
       state(inputs({ samples: sampled, edited: { device: { isApplePayAvailable: "yes" } } }))
         .device,
-    ).not.toHaveProperty("isApplePayAvailable");
+    ).toMatchObject({ isApplePayAvailable: true });
   });
 });

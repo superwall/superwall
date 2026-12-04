@@ -52,7 +52,7 @@ import {
   type BrowserLayout,
   type DeviceChromeSpec,
 } from "../lib/devices";
-import { hostStateFor, previewDevice, studioDefaults } from "../lib/host";
+import { applePayOn, hostStateFor, previewDevice, studioDefaults } from "../lib/host";
 import { percent } from "../lib/canvas";
 import { hostedUrl, originalUrl, surfacePath } from "../lib/preview";
 import { latestVersion, liveVersion } from "../lib/promotion";
@@ -77,7 +77,7 @@ import { type VariableOverrides } from "../lib/variables";
 
 const APPLE_PAY_PATH = "device.isApplePayAvailable";
 const APPLE_PAY_HINT =
-  "Simulates Apple Pay for useApplePay(). Unset, the browser’s own check decides.";
+  "Simulates Apple Pay for useApplePay() and the pay sheets. On by default on iOS.";
 
 const STEPPER =
   "flex w-8 items-center justify-center outline-none transition-colors duration-hover hover:bg-accent focus-visible:bg-accent hover:[&>svg]:filter-none focus-visible:[&>svg]:filter-none";
@@ -387,7 +387,7 @@ export const SurfaceEditor = ({
   const compareWeb =
     compareWith?.type === "surface" ? previewsAsWeb(device, compareWith.surface.platforms) : web;
   const sheetPlatform = device.device?.platform ?? "iOS";
-  const applePayOff = edited.device?.isApplePayAvailable === false;
+  const applePayOff = !applePayOn(sheetPlatform, edited.device?.isApplePayAvailable);
   const localSheets = usePurchaseSheets(`${previewSrc}#${reloadKey}|${deviceId}`, local.tracker, {
     platform: sheetPlatform,
     web,
@@ -579,14 +579,14 @@ export const SurfaceEditor = ({
           ...samples.device,
           ...frameDevice,
         }),
-        isApplePayAvailable: false,
+        isApplePayAvailable: applePayOn(sheetPlatform, undefined),
       }).map((row) => (row.path === APPLE_PAY_PATH ? { ...row, hint: APPLE_PAY_HINT } : row)),
       params: rows("params", { ...defaults.params, ...source.samples?.params }),
       products: Object.entries(surface.products ?? {}).flatMap(([reference, identifier]) =>
         rows(`products.${reference}`, samples.products?.[identifier]),
       ),
     };
-  }, [defaults, source.samples, samples, frameDevice, surface.products]);
+  }, [defaults, source.samples, samples, frameDevice, surface.products, sheetPlatform]);
 
   const missingProducts = React.useMemo(() => {
     if (!samples.products) return [];

@@ -775,6 +775,71 @@ describe("SurfaceEditor's smaller states", () => {
     expect(replies()).toContain("transaction_abandon");
   });
 
+  it("shows Apple Pay on by default, as the sheet picker reads it, and off opens the embedded sheet", async () => {
+    const stripe: StudioSurface = {
+      ...live,
+      platforms: ["web"],
+      products: { annual: "stripe|test:price_1Pro" },
+      checkout: "applePay",
+    };
+    renderEditor(
+      <SurfaceEditor
+        source={{ ...source, surfaces: [stripe], previewUrl: () => "/preview" }}
+        surface={stripe}
+        samples={{}}
+      />,
+    );
+    await act(async () => {});
+    const frame = preview();
+    const host = hostOf(frame);
+    const buy = () =>
+      act(async () => {
+        window.dispatchEvent(
+          new MessageEvent("message", {
+            data: JSON.stringify({
+              version: 1,
+              direction: "from_paywall",
+              payload: {
+                events: [
+                  {
+                    event_name: "purchase",
+                    product: "annual",
+                    product_identifier: "stripe|test:price_1Pro",
+                  },
+                ],
+              },
+            }),
+            source: frame.contentWindow,
+          }),
+        );
+      });
+    const sheet = () => screen.getByTestId("purchase-sheet").dataset.sheet;
+    const applePaySent = () =>
+      host
+        .sent()
+        .flat()
+        .map((event) => JSON.stringify(event).match(/"isApplePayAvailable":(true|false)/)?.[1])
+        .filter((value) => value !== undefined)
+        .at(-1);
+
+    host.ping();
+    fireEvent.click(screen.getByRole("button", { name: "Variables" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Device/ }));
+    const applePay = screen.getByRole("switch", { name: "device.isApplePayAvailable" });
+    expect(applePay.getAttribute("aria-checked")).toBe("true");
+    expect(applePaySent()).toBe("true");
+    await buy();
+    expect(sheet()).toBe("applePay");
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Close" })));
+
+    fireEvent.click(applePay);
+    expect(applePay.getAttribute("aria-checked")).toBe("false");
+    await act(async () => {});
+    expect(applePaySent()).toBe("false");
+    await buy();
+    expect(sheet()).toBe("embedded");
+  });
+
   it("fails the purchase from the sheet while Payment fails is on", async () => {
     const stripe: StudioSurface = { ...live, products: { annual: "stripe|test:price_1Pro" } };
     renderEditor(

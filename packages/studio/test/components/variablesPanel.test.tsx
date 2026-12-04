@@ -36,7 +36,7 @@ describe("a row with a hint", () => {
       {
         path: "device.isApplePayAvailable",
         value: false,
-        hint: "Simulates Apple Pay for useApplePay(). Unset, the browser’s own check decides.",
+        hint: "Simulates Apple Pay for useApplePay() and the pay sheets. On by default on iOS.",
       },
     ],
   };
@@ -45,7 +45,7 @@ describe("a row with a hint", () => {
   it("shows the hint under the control, off and with no Reset while unset", () => {
     render(<VariablesPanel overrides={{}} groups={applePay} onChange={() => {}} />);
     open();
-    expect(screen.getByText(/Unset, the browser’s own check decides/)).toBeTruthy();
+    expect(screen.getByText(/On by default on iOS/)).toBeTruthy();
     expect(
       screen
         .getByRole("switch", { name: "device.isApplePayAvailable" })

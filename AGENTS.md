@@ -612,7 +612,9 @@ state, delegate })` answers the handshake, streams variables as a patch, and
     only on iOS in Safari (web, or a teleport's browser place) with the
     surface's `checkout` (`StudioSurface.checkout`, read from the payload's
     settings by `lib/project.ts`) at `applePay` and `isApplePayAvailable` not
-    switched off, else the embedded sheet; any other id is the App Store on iOS
+    switched off (`applePayOn` in `lib/host.ts`: on by default for iOS, off for
+    Android, the same value the Variables switch shows and the paywall's
+    `useApplePay()` hears), else the embedded sheet; any other id is the App Store on iOS
     and Google Play on Android. The sheets in `src/components/sheets/` stand
     for what a shopper sees: Apple Pay and the App Store are rebuilt 1:1 from
     iOS simulator captures, the embedded sheet draws Stripe's Payment Element

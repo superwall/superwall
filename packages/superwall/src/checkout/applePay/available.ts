@@ -11,9 +11,8 @@ import { applePayErrorOf, type ApplePayError } from "./index";
  *   here: Wallet holds none, or the device cannot use Apple Pay.
  * - `"unsupported_browser"`: the page has no
  *   `ApplePaySession.canMakePaymentsWithActiveCard`,
- *   as inside the Android SDK, in Chrome, Firefox or Edge on a desktop, and in
- *   Studio in those browsers while `device.isApplePayAvailable` is unset in its
- *   Variables panel. The card sheet may still offer Apple Pay there through a
+ *   as inside the Android SDK and in Chrome, Firefox or Edge on a desktop.
+ *   The card sheet may still offer Apple Pay there through a
  *   QR code scanned with an iPhone, which is not direct Apple Pay.
  * - `"insecure_context"`: the page is not served over HTTPS. Safari offers
  *   Apple Pay only on HTTPS pages, `http://localhost` included.
@@ -39,9 +38,9 @@ export type ApplePayUnavailableReason =
  * merchant (`merchant.<hostname>.stripe`). It answers the same way on every
  * host: inside the iOS SDK, on the web, and on a teleport page. Any usable
  * card counts, Apple Cash with no balance too, so `available` means Apple Pay
- * is set up, not that a payment will go through. In Studio, turning
- * `device.isApplePayAvailable` on or off in the Variables panel decides the
- * answer instead of the browser; while it is unset the browser decides.
+ * is set up, not that a payment will go through. In Studio,
+ * `device.isApplePayAvailable` in the Variables panel decides the answer
+ * instead of the browser: on for iOS and off for Android until you switch it.
  */
 export type UseApplePayResult =
   | {
@@ -230,7 +229,7 @@ export const simulateApplePay = (available: boolean | undefined): void => {
  * lands; a later call while it is still `timed_out` asks Apple again. A check
  * that threw is asked again next time. It never rejects and
  * never resolves `checking`. In Studio it follows `device.isApplePayAvailable`
- * from the Variables panel while that is set, as `useApplePay()` does. See
+ * from the Variables panel, as `useApplePay()` does. See
  * `UseApplePayResult`.
  *
  * ```ts
