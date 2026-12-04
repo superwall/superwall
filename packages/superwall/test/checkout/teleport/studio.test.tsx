@@ -6,6 +6,7 @@ import { createStudioTeleporter, provideInlineRouter } from "../../../src/checko
 import { usePurchase, useSuperwallSession, useTeleport } from "../../../src/hooks";
 import { PaywallRouter, useRouter, type RouteMap } from "../../../src/navigation/index";
 import { createWrapper, flush } from "../../helpers";
+import { PORTRAIT_PHONE, SHORT_PORTRAIT_DRAWER, stubViewport } from "../../viewport";
 
 const config: SuperwallConfig = {
   products: { card: "live:price_1:14days-free", annual: "pro_year" },
@@ -321,25 +322,6 @@ const phone = {
 const root = () => document.documentElement;
 const floor = (edge: string) => root().style.getPropertyValue(`--sw-safe-area-floor-${edge}`);
 
-const stubOrientation = (landscape: boolean) => {
-  const listeners = new Set<() => void>();
-  let matches = landscape;
-  vi.stubGlobal("matchMedia", (query: string) => ({
-    media: query,
-    get matches() {
-      return query === "(orientation: landscape)" && matches;
-    },
-    addEventListener: (_event: string, listener: () => void) => listeners.add(listener),
-    removeEventListener: (_event: string, listener: () => void) => listeners.delete(listener),
-  }));
-  return {
-    rotate: (next: boolean) => {
-      matches = next;
-      for (const listener of listeners) listener();
-    },
-  };
-};
-
 describe("the document on the studio's web half", () => {
   it("describes the browser after a teleport, without the app's floors", async () => {
     await mount({ device: phone });
@@ -411,7 +393,7 @@ describe("the document on the studio's web half", () => {
   });
 
   it("keeps the app's insets on a phone in landscape, where the studio floats Safari's bar over the page", async () => {
-    const orientation = stubOrientation(true);
+    const viewport = stubViewport({ width: 874, height: 300 });
     const landscapePhone = {
       ...phone,
       safeAreaInsets: { top: 0, right: 59, bottom: 21, left: 59 },
@@ -425,14 +407,14 @@ describe("the document on the studio's web half", () => {
     expect(floor("left")).toBe("59px");
     expect(floor("bottom")).toBe("21px");
 
-    act(() => orientation.rotate(false));
+    act(() => viewport.resize(PORTRAIT_PHONE));
 
     expect(root().getAttribute("data-sw-platform")).toBe("web");
     expect(floor("left")).toBe("");
   });
 
   it("describes the browser on a tablet in landscape, where the studio draws Safari's bounds", async () => {
-    stubOrientation(true);
+    stubViewport({ width: 1180, height: 820 });
     await mount({
       device: { platform: "iOS", deviceModel: "iPad16,3", safeAreaInsets: { top: 24, bottom: 20 } },
     });
@@ -440,6 +422,16 @@ describe("the document on the studio's web half", () => {
 
     expect(root().getAttribute("data-sw-platform")).toBe("web");
     expect(floor("top")).toBe("");
+  });
+
+  it("describes the browser after a teleport from a short drawer on a portrait phone", async () => {
+    stubViewport(SHORT_PORTRAIT_DRAWER);
+    await mount({ device: phone });
+    await act(async () => captured.router?.push("checkout"));
+
+    expect(root().getAttribute("data-sw-platform")).toBe("web");
+    expect(floor("left")).toBe("");
+    expect(floor("bottom")).toBe("");
   });
 
   it("keeps the app's attributes when the push does not teleport", async () => {

@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cutoutOf, idiomOf, modelOf, platformOf } from "../src/device";
+import {
+  cutoutOf,
+  idiomOf,
+  LANDSCAPE_QUERY,
+  landscapeQueryOf,
+  modelOf,
+  PHONE_LANDSCAPE_QUERY,
+  platformOf,
+} from "../src/device";
 
 describe("platformOf", () => {
   it("reads the host's platform in whichever case it arrives", () => {
@@ -106,5 +114,18 @@ describe("simulatorModel", () => {
 
   it("falls back to deviceModel on a real device", () => {
     expect(modelOf({ deviceModel: "iPhone18,3" })).toBe("iPhone18,3");
+  });
+});
+
+describe("landscapeQueryOf", () => {
+  it("asks a phone for a landscape viewport wider than any portrait iPhone", () => {
+    expect(landscapeQueryOf({ deviceModel: "iPhone18,3" })).toBe(PHONE_LANDSCAPE_QUERY);
+    expect(landscapeQueryOf({ interfaceType: "iphone" })).toBe(PHONE_LANDSCAPE_QUERY);
+  });
+
+  it("asks anything else for a landscape viewport alone", () => {
+    expect(landscapeQueryOf({ deviceModel: "iPad16,3" })).toBe(LANDSCAPE_QUERY);
+    expect(landscapeQueryOf({ platform: "Android" })).toBe(LANDSCAPE_QUERY);
+    expect(landscapeQueryOf({})).toBe(LANDSCAPE_QUERY);
   });
 });

@@ -70,7 +70,7 @@
   --sw-safe-area-floor-bottom: 0px;
 }
 
-@media (orientation: landscape) {
+@media (orientation: landscape) and (min-width: 500px) {
   :root:where([data-sw-platform="ios"][data-sw-cutout="notch"]) {
     --sw-safe-area-floor-top: 0px;
     --sw-safe-area-floor-right: 44px;
