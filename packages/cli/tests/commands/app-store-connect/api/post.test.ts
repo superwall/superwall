@@ -31,6 +31,59 @@ test("builds the JSON:API body from -d fields and sends it", async () => {
   });
 });
 
+const INLINE_VERSION = {
+  type: "appCustomProductPageVersions",
+  id: "${v1}",
+  relationships: { appCustomProductPageLocalizations: { data: [{ type: "appCustomProductPageLocalizations", id: "${l1}" }] } },
+};
+
+test("flat -d fields with included:= send included at the top level, its relationships intact", async () => {
+  const { api, requests } = fakeAscApi({ "POST /v1/appCustomProductPages": { data: { id: "P1" } } });
+  const included = [INLINE_VERSION, { type: "appCustomProductPageLocalizations", id: "${l1}", attributes: { locale: "en-US" } }];
+  await runCommand(post, {
+    api,
+    args: { path: "/v1/appCustomProductPages" },
+    flags: {
+      d: ["name=Spring", "app=1", 'appCustomProductPageVersions:=["${v1}"]', `included:=${JSON.stringify(included)}`],
+      force: true,
+    },
+    json: true,
+  });
+  assert.deepEqual(requests.at(-1)?.body, {
+    data: {
+      type: "appCustomProductPages",
+      attributes: { name: "Spring" },
+      relationships: {
+        app: { data: { type: "apps", id: "1" } },
+        appCustomProductPageVersions: { data: [{ type: "appCustomProductPageVersions", id: "${v1}" }] },
+      },
+    },
+    included,
+  });
+});
+
+test("included[n] bracket keys land in the top-level included", async () => {
+  const { api, requests } = fakeAscApi({ "POST /v1/appCustomProductPages": { data: { id: "P1" } } });
+  await runCommand(post, {
+    api,
+    args: { path: "/v1/appCustomProductPages" },
+    flags: {
+      d: [
+        "name=Spring",
+        "app=1",
+        "included[0][type]=appCustomProductPageVersions",
+        "included[0][id]=${v1}",
+        "included[0][relationships][appCustomProductPageLocalizations][data][0][type]=appCustomProductPageLocalizations",
+        "included[0][relationships][appCustomProductPageLocalizations][data][0][id]=${l1}",
+      ],
+    },
+    json: true,
+  });
+  const body = requests.at(-1)?.body as { data: { attributes?: Record<string, unknown> }; included?: unknown };
+  assert.deepEqual(body.data.attributes, { name: "Spring" });
+  assert.deepEqual(body.included, [INLINE_VERSION]);
+});
+
 test("a body Apple's schema refuses is stopped, unless --force", async () => {
   const { api, requests } = fakeAscApi();
   const refused = await runCommand(post, { api, args: { path: "/v1/subscriptionGroups" }, flags: { d: ["app=555"] } });
@@ -42,4 +95,60 @@ test("a body Apple's schema refuses is stopped, unless --force", async () => {
   await runCommand(post, { api, args: { path: "/v1/subscriptionGroups" }, flags: { d: ["app=555"], force: true }, json: true });
   assert.equal(process.exitCode, undefined);
   assert.equal(requests.at(-1)?.method, "POST");
+});
+
+test("the reported to-many relationship POST lists the builds under data, named by relationship or by id", async () => {
+  const { api, requests } = fakeAscApi();
+  const path = "/v1/betaGroups/G1/relationships/builds";
+  await runCommand(post, { api, args: { path }, flags: { d: ["builds=B1"] }, json: true });
+  assert.deepEqual(requests.at(-1)?.body, { data: [{ type: "builds", id: "B1" }] });
+  await runCommand(post, { api, args: { path }, flags: { d: ["id=B1", "id=B2"] }, json: true });
+  assert.deepEqual(requests.at(-1)?.body, {
+    data: [
+      { type: "builds", id: "B1" },
+      { type: "builds", id: "B2" },
+    ],
+  });
+});
+
+test("a -d the relationship doesn't take is stopped before it reaches Apple", async () => {
+  const { api, requests } = fakeAscApi();
+  const refused = await runCommand(post, {
+    api,
+    args: { path: "/v1/betaGroups/G1/relationships/builds" },
+    flags: { d: ["build=B1"] },
+  });
+  assert.equal(process.exitCode, 1);
+  assert.match(refused.said("error")[0] ?? "", /unknown field: build — pass the builds id as -d id=<builds id>/);
+  assert.ok(!requests.some((request) => request.method === "POST"));
+});
+
+test("a linkage body spelled out with nested -d keys reaches Apple as written", async () => {
+  const { api, requests } = fakeAscApi();
+  const path = "/v1/betaGroups/G1/relationships/builds";
+  await runCommand(post, {
+    api,
+    args: { path },
+    flags: { d: ["data[0][type]=builds", "data[0][id]=B1", "data[1][type]=builds", "data[1][id]=B2"] },
+    json: true,
+  });
+  assert.deepEqual(requests.at(-1)?.body, {
+    data: [
+      { type: "builds", id: "B1" },
+      { type: "builds", id: "B2" },
+    ],
+  });
+});
+
+test("a list of ids with a member that isn't an id is stopped instead of half sent", async () => {
+  const { api, requests } = fakeAscApi();
+  const refused = await runCommand(post, {
+    api,
+    args: { path: "/v1/betaGroups/G1/relationships/builds" },
+    flags: { d: ['id:=["B1",{"id":"B2"}]'] },
+  });
+  assert.equal(process.exitCode, 1);
+  assert.match(refused.said("error")[0] ?? "", /data must be \[\{type: builds, id\}\]/);
+  assert.ok(!requests.some((request) => request.method === "POST"));
+  process.exitCode = undefined;
 });

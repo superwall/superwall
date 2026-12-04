@@ -16,18 +16,22 @@ export interface AscOperation {
   summary?: string;
   deprecated?: boolean;
   dataType?: string;
+  linkage?: "one" | "many";
   attributes?: Record<string, Field>;
   relationships?: Record<string, Relationship>;
   query?: string[];
+  accept?: string;
 }
 export interface AscIndex {
   specVersion: string;
   openapi: string;
   fetchedAt?: number;
+  format?: number;
   paths: Record<string, Record<string, AscOperation>>;
 }
 
 const CACHE_FILE = "asc-index.json";
+export const ASC_INDEX_FORMAT = 3;
 
 let mem: AscIndex | undefined;
 let refresh: () => void = () => {};
@@ -37,7 +41,10 @@ export function useAscRefresh(start: () => void): void {
 }
 
 export function findCachedIndex(): AscIndex | undefined {
-  return (mem ??= readJson<AscIndex>(cache(), CACHE_FILE));
+  if (mem) return mem;
+  const stored = readJson<AscIndex>(cache(), CACHE_FILE);
+  if (stored?.format === ASC_INDEX_FORMAT) mem = stored;
+  return mem;
 }
 
 export function readCachedIndex(): AscIndex {
@@ -55,6 +62,7 @@ export function indexIsStale(index: AscIndex): boolean {
 }
 
 export function writeCachedIndex(index: AscIndex): void {
+  index.format = ASC_INDEX_FORMAT;
   cache().write(CACHE_FILE, JSON.stringify(index));
   mem = index;
 }
@@ -135,6 +143,19 @@ function deriveIndex(spec: any): AscIndex {
     return out;
   };
 
+  const isIdentifier = (schema: any): boolean => {
+    const keys = Object.keys(schema?.properties ?? {}).sort();
+    return keys.length === 2 && keys[0] === "id" && keys[1] === "type";
+  };
+
+  const vendorJson = (op: any): string | undefined => {
+    const types = Object.entries<any>(op.responses ?? {})
+      .filter(([status]) => status.startsWith("2"))
+      .flatMap(([, response]) => Object.keys(response?.content ?? {}));
+    if (types.includes("application/json")) return undefined;
+    return types.find((type) => type.endsWith("+json"));
+  };
+
   const paths: AscIndex["paths"] = {};
   for (const [path, ops] of Object.entries<any>(spec.paths ?? {})) {
     for (const method of METHODS) {
@@ -148,8 +169,11 @@ function deriveIndex(spec: any): AscIndex {
       const bodySchema = deref(deref(op.requestBody)?.content?.["application/json"]?.schema);
       if (bodySchema) {
         const data = deref(bodySchema.properties?.data);
-        const type = deref(data?.properties?.type);
+        const many = data?.type === "array";
+        const ident = many ? deref(data.items) : data;
+        const type = deref(ident?.properties?.type);
         if (Array.isArray(type?.enum)) entry.dataType = type.enum[0];
+        if (isIdentifier(ident)) entry.linkage = many ? "many" : "one";
         const attrs = fields(deref(data?.properties?.attributes));
         const rels = relationships(deref(data?.properties?.relationships));
         if (Object.keys(attrs).length) entry.attributes = attrs;
@@ -160,27 +184,45 @@ function deriveIndex(spec: any): AscIndex {
         .filter((p: any) => p?.in === "query")
         .map((p: any) => p.name);
       if (query.length) entry.query = query;
+      const accept = method === "get" ? vendorJson(op) : undefined;
+      if (accept) entry.accept = accept;
       (paths[path] ??= {})[method] = entry;
     }
   }
 
   return {
+    format: ASC_INDEX_FORMAT,
     specVersion: String(spec.info?.version ?? "unknown"),
     openapi: String(spec.openapi ?? "unknown"),
     paths,
   };
 }
 
-export async function downloadAscIndex(): Promise<AscIndex> {
-  const res = await fetch(
-    "https://developer.apple.com/sample-code/app-store-connect/app-store-connect-openapi-specification.zip",
-  );
-  if (!res.ok)
-    throw new Error(
-      `Couldn't fetch the App Store Connect schema (HTTP ${res.status}). Check your connection and retry.`,
+const DOWNLOAD_TIMEOUT_MS = 60_000;
+
+export async function downloadAscIndex(timeoutMs = DOWNLOAD_TIMEOUT_MS): Promise<AscIndex> {
+  const signal = AbortSignal.timeout(timeoutMs);
+  let bytes: Uint8Array;
+  try {
+    const res = await fetch(
+      "https://developer.apple.com/sample-code/app-store-connect/app-store-connect-openapi-specification.zip",
+      { signal },
     );
-  const spec = JSON.parse(await unzipSingleJson(new Uint8Array(await res.arrayBuffer())));
+    if (!res.ok)
+      throw new Error(
+        `Couldn't fetch the App Store Connect schema (HTTP ${res.status}). Check your connection and retry.`,
+      );
+    bytes = new Uint8Array(await res.arrayBuffer());
+  } catch (error) {
+    if (error instanceof Error && error.name === "TimeoutError")
+      throw new Error(
+        `Couldn't fetch the App Store Connect schema: Apple didn't finish sending it within ${timeoutMs / 1000}s. Check your connection and retry.`,
+      );
+    throw error;
+  }
+  const spec = JSON.parse(await unzipSingleJson(bytes));
   const index = deriveIndex(spec);
   index.fetchedAt = Date.now();
+  index.format = ASC_INDEX_FORMAT;
   return index;
 }

@@ -5,16 +5,18 @@ import { readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
 import {
+  ASC_INDEX_FORMAT,
   type AscIndex,
   downloadAscIndex,
+  findCachedIndex,
   forgetCachedIndex,
   indexIsStale,
   readCachedIndex,
   writeCachedIndex,
 } from "@/core/app-store-connect/api/spec";
 import { startAscRefresh } from "@/hosts/terminal";
-import { buildZip, serveZip } from "../../../helpers/asc-spec";
-import { restoreFetch } from "../../../helpers/fetch";
+import { ASC_FIXTURE, buildZip, serveZip } from "../../../helpers/asc-spec";
+import { restoreFetch, useFetch } from "../../../helpers/fetch";
 import { clearHomes, useHome } from "../../../helpers/home";
 
 const SPEC_URL =
@@ -44,7 +46,10 @@ const APPLE_SPEC = {
                     properties: {
                       data: {
                         type: "object",
-                        properties: { type: { type: "string", enum: ["subscriptionGroups"] }, id: { type: "string" } },
+                        properties: {
+                          type: { type: "string", enum: ["subscriptionGroups"] },
+                          id: { type: "string" },
+                        },
                       },
                     },
                   },
@@ -57,7 +62,10 @@ const APPLE_SPEC = {
                       },
                     },
                   },
-                  owner: { type: "object", properties: { data: { type: "object", properties: {} } } },
+                  owner: {
+                    type: "object",
+                    properties: { data: { type: "object", properties: {} } },
+                  },
                 },
               },
             },
@@ -78,6 +86,14 @@ const APPLE_SPEC = {
         properties: { type: { $ref: "#/components/schemas/PriceType" } },
       },
       PriceType: { type: "string", enum: ["subscriptionPrices"] },
+      TagLinkage: {
+        type: "object",
+        properties: { type: { type: "string", enum: ["tags"] }, id: { type: "string" } },
+      },
+      TagLinkagesRequest: {
+        type: "object",
+        properties: { data: { type: "array", items: { $ref: "#/components/schemas/TagLinkage" } } },
+      },
       LimitParam: { name: "limit", in: "query" },
     },
   },
@@ -86,7 +102,11 @@ const APPLE_SPEC = {
       post: {
         operationId: "subscriptions_create",
         summary: "Create a subscription",
-        requestBody: { content: { "application/json": { schema: { $ref: "#/components/schemas/CreateRequest" } } } },
+        requestBody: {
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/CreateRequest" } },
+          },
+        },
       },
       get: {
         operationId: "subscriptions_list",
@@ -104,7 +124,13 @@ const APPLE_SPEC = {
         requestBody: {
           content: {
             "application/json": {
-              schema: { properties: { data: { properties: { type: { enum: ["bares"] }, attributes: { type: "object" } } } } },
+              schema: {
+                properties: {
+                  data: {
+                    properties: { type: { enum: ["bares"] }, attributes: { type: "object" } },
+                  },
+                },
+              },
             },
           },
         },
@@ -121,7 +147,13 @@ const APPLE_SPEC = {
                   data: {
                     properties: {
                       type: { enum: ["links"] },
-                      relationships: { properties: { app: { properties: { data: { properties: { type: { enum: ["apps"] } } } } } } },
+                      relationships: {
+                        properties: {
+                          app: {
+                            properties: { data: { properties: { type: { enum: ["apps"] } } } },
+                          },
+                        },
+                      },
                     },
                   },
                 },
@@ -129,6 +161,24 @@ const APPLE_SPEC = {
             },
           },
         },
+      },
+    },
+    "/v1/link/{id}/relationships/app": {
+      patch: {
+        operationId: "link_app_updateToOneRelationship",
+        requestBody: {
+          content: {
+            "application/json": {
+              schema: { properties: { data: { properties: { type: { enum: ["apps"] }, id: { type: "string" } } } } },
+            },
+          },
+        },
+      },
+    },
+    "/v1/link/{id}/relationships/tags": {
+      post: {
+        operationId: "link_tags_createToManyRelationship",
+        requestBody: { content: { "application/json": { schema: { $ref: "#/components/schemas/TagLinkagesRequest" } } } },
       },
     },
     "/v1/subscriptions/{id}": {
@@ -140,7 +190,12 @@ const APPLE_SPEC = {
             "application/json": {
               schema: {
                 properties: {
-                  data: { properties: { attributes: { properties: { name: { type: "string" } } }, relationships: { type: "object" } } },
+                  data: {
+                    properties: {
+                      attributes: { properties: { name: { type: "string" } } },
+                      relationships: { type: "object" },
+                    },
+                  },
                 },
               },
             },
@@ -163,19 +218,46 @@ const sample: AscIndex = { specVersion: "4.0", openapi: "3.0.1", paths: { "/v1/a
 test("readCachedIndex reads the index from the Superwall home and then answers from memory", () => {
   const home = useHome();
   const file = join(home, "asc-index.json");
-  writeFileSync(file, JSON.stringify(sample));
-  assert.deepEqual(readCachedIndex(), sample);
+  const stored = { ...sample, format: ASC_INDEX_FORMAT };
+  writeFileSync(file, JSON.stringify(stored));
+  assert.deepEqual(readCachedIndex(), stored);
   unlinkSync(file);
-  assert.deepEqual(readCachedIndex(), sample);
+  assert.deepEqual(readCachedIndex(), stored);
+});
+
+test("an index cached in an older format counts as absent, so it is fetched again", () => {
+  const home = useHome();
+  writeFileSync(join(home, "asc-index.json"), JSON.stringify(sample));
+  assert.equal(findCachedIndex(), undefined);
+  assert.throws(() => readCachedIndex(), /Run `superwall asc docs --refresh`/);
+  writeFileSync(join(home, "asc-index.json"), JSON.stringify({ ...sample, format: 1 }));
+  assert.equal(findCachedIndex(), undefined);
+  writeFileSync(join(home, "asc-index.json"), JSON.stringify({ ...sample, format: 2 }));
+  assert.equal(findCachedIndex(), undefined);
 });
 
 test("writeCachedIndex stores the index in the Superwall home and replaces the in-memory index", () => {
   const home = useHome();
   const next: AscIndex = { ...sample, specVersion: "4.1", fetchedAt: 1 };
   writeCachedIndex(next);
-  assert.deepEqual(JSON.parse(readFileSync(join(home, "asc-index.json"), "utf8")), next);
+  assert.deepEqual(JSON.parse(readFileSync(join(home, "asc-index.json"), "utf8")), { ...next, format: ASC_INDEX_FORMAT });
   assert.deepEqual(readdirSync(home), ["asc-index.json"]);
   assert.equal(readCachedIndex(), next);
+});
+
+test("the checked-in fixture index reads back from disk as a current index with its vendor types", () => {
+  const home = useHome();
+  writeFileSync(join(home, "asc-index.json"), JSON.stringify(ASC_FIXTURE));
+  const index = findCachedIndex();
+  assert.deepEqual(index, ASC_FIXTURE);
+  assert.equal(
+    index?.paths["/v1/apps/{id}/perfPowerMetrics"]?.get?.accept,
+    "application/vnd.apple.xcode-metrics+json",
+  );
+  assert.equal(
+    index?.paths["/v1/diagnosticSignatures/{id}/logs"]?.get?.accept,
+    "application/vnd.apple.diagnostic-logs+json",
+  );
 });
 
 test("readCachedIndex asks for a refresh when there is no schema yet", () => {
@@ -189,7 +271,7 @@ test("indexIsStale treats a missing or week-old fetch time as stale", () => {
   assert.equal(indexIsStale({ ...sample, fetchedAt: Date.now() - 8 * 24 * 60 * 60 * 1000 }), true);
 });
 
-test("downloadAscIndex unzips Apple's spec and derives operations, fields, relationships and query params", async () => {
+test("downloadAscIndex unzips Apple's spec and derives operations, fields, relationships, linkage bodies and query params", async () => {
   const zip = buildZip(
     [
       { name: "README.txt", data: Buffer.from("hello"), extra: 4 },
@@ -204,6 +286,10 @@ test("downloadAscIndex unzips Apple's spec and derives operations, fields, relat
   assert.ok(index.fetchedAt !== undefined && index.fetchedAt >= before);
   assert.equal(index.specVersion, "4.1");
   assert.equal(index.openapi, "3.0.1");
+  assert.equal(index.format, ASC_INDEX_FORMAT);
+  const home = useHome();
+  writeFileSync(join(home, "asc-index.json"), JSON.stringify({ ...index, fetchedAt: 1 }));
+  assert.equal(findCachedIndex()?.specVersion, "4.1");
   assert.deepEqual(index.paths, {
     "/v1/subscriptions": {
       get: {
@@ -237,8 +323,18 @@ test("downloadAscIndex unzips Apple's spec and derives operations, fields, relat
         relationships: { app: { required: false, many: false, target: "apps" } },
       },
     },
+    "/v1/link/{id}/relationships/app": {
+      patch: { opId: "link_app_updateToOneRelationship", summary: undefined, dataType: "apps", linkage: "one" },
+    },
+    "/v1/link/{id}/relationships/tags": {
+      post: { opId: "link_tags_createToManyRelationship", summary: undefined, dataType: "tags", linkage: "many" },
+    },
     "/v1/subscriptions/{id}": {
-      patch: { opId: "subscriptions_update", summary: undefined, attributes: { name: { required: false, type: "string" } } },
+      patch: {
+        opId: "subscriptions_update",
+        summary: undefined,
+        attributes: { name: { required: false, type: "string" } },
+      },
       delete: { opId: "subscriptions_delete", summary: undefined },
     },
   });
@@ -254,23 +350,90 @@ test("downloadAscIndex reads a stored entry and defaults a spec without version 
   assert.deepEqual((await downloadAscIndex()).paths, {});
 });
 
+test("downloadAscIndex records the Accept type of a read that answers only in Apple's own JSON", async () => {
+  const answers = (...types: string[]) => ({
+    responses: {
+      "400": { content: { "application/json": {} } },
+      "200": { content: Object.fromEntries(types.map((type) => [type, {}])) },
+    },
+  });
+  const spec = {
+    paths: {
+      "/v1/apps/{id}/perfPowerMetrics": {
+        get: answers("application/vnd.apple.xcode-metrics+json"),
+      },
+      "/v1/diagnosticSignatures/{id}/logs": {
+        get: answers("application/vnd.apple.diagnostic-logs+json"),
+      },
+      "/v1/apps": { get: answers("application/json") },
+      "/v1/subscriptionPricePoints/{id}": { get: answers("application/json", "text/csv") },
+      "/v1/financeReports": { get: answers("application/a-gzip") },
+      "/v1/subscriptionOfferCodeOneTimeUseCodes/{id}/values": { get: answers("text/csv") },
+      "/v1/bare": { get: {}, post: answers("application/vnd.apple.other+json") },
+    },
+  };
+  serveZip(buildZip([{ name: "spec.json", data: Buffer.from(JSON.stringify(spec)) }]));
+  const index = await downloadAscIndex();
+  const accepts = Object.fromEntries(
+    Object.entries(index.paths).flatMap(([path, ops]) =>
+      Object.entries(ops).map(([method, op]) => [`${method} ${path}`, op.accept]),
+    ),
+  );
+  assert.deepEqual(accepts, {
+    "get /v1/apps/{id}/perfPowerMetrics": "application/vnd.apple.xcode-metrics+json",
+    "get /v1/diagnosticSignatures/{id}/logs": "application/vnd.apple.diagnostic-logs+json",
+    "get /v1/apps": undefined,
+    "get /v1/subscriptionPricePoints/{id}": undefined,
+    "get /v1/financeReports": undefined,
+    "get /v1/subscriptionOfferCodeOneTimeUseCodes/{id}/values": undefined,
+    "get /v1/bare": undefined,
+    "post /v1/bare": undefined,
+  });
+  assert.equal(index.format, ASC_INDEX_FORMAT);
+});
+
+test("downloadAscIndex gives up on a download that stalls, before or after the answer starts", async () => {
+  const timedOut = {
+    message:
+      "Couldn't fetch the App Store Connect schema: Apple didn't finish sending it within 0.05s. Check your connection and retry.",
+  };
+  useFetch([{ match: "developer.apple.com", stall: true }]);
+  await assert.rejects(downloadAscIndex(50), timedOut);
+  useFetch([{ match: "developer.apple.com", stallBody: true }]);
+  await assert.rejects(downloadAscIndex(50), timedOut);
+});
+
+test("downloadAscIndex passes on a failure that isn't its deadline", async () => {
+  useFetch([{ match: "developer.apple.com", fail: true }]);
+  await assert.rejects(downloadAscIndex(), /offline: https:\/\/developer\.apple\.com/);
+});
+
 test("downloadAscIndex reports an HTTP failure", async () => {
   serveZip(Buffer.alloc(0), 503);
   await assert.rejects(downloadAscIndex(), {
-    message: "Couldn't fetch the App Store Connect schema (HTTP 503). Check your connection and retry.",
+    message:
+      "Couldn't fetch the App Store Connect schema (HTTP 503). Check your connection and retry.",
   });
 });
 
 test("downloadAscIndex refuses archives it can't read", async () => {
   serveZip(Buffer.from("not a zip archive at all, just text"));
-  await assert.rejects(downloadAscIndex(), { message: "App Store Connect spec: no zip directory found." });
+  await assert.rejects(downloadAscIndex(), {
+    message: "App Store Connect spec: no zip directory found.",
+  });
   serveZip(buildZip([{ name: "spec.json", data: Buffer.from("{}") }], { badDirectory: true }));
-  await assert.rejects(downloadAscIndex(), { message: "App Store Connect spec: malformed zip directory." });
+  await assert.rejects(downloadAscIndex(), {
+    message: "App Store Connect spec: malformed zip directory.",
+  });
   serveZip(buildZip([{ name: "spec.yaml", data: Buffer.from("openapi: 3") }]));
-  await assert.rejects(downloadAscIndex(), { message: "App Store Connect spec: no JSON entry in archive." });
+  await assert.rejects(downloadAscIndex(), {
+    message: "App Store Connect spec: no JSON entry in archive.",
+  });
 });
 
-function fakeSpawn(calls: { cmd: string; args: readonly string[]; options: Record<string, unknown> }[]) {
+function fakeSpawn(
+  calls: { cmd: string; args: readonly string[]; options: Record<string, unknown> }[],
+) {
   let unrefs = 0;
   const impl = ((cmd: string, args: readonly string[], options: Record<string, unknown>) => {
     calls.push({ cmd, args, options });

@@ -18,6 +18,7 @@ import {
   type SuperwallSession,
   type ResolvedBackground,
 } from "@superwall/runtime";
+import { simulateApplePay } from "../checkout/applePay/available";
 import { readTeleportBoot } from "../checkout/teleport/boot";
 import { teleportFor } from "../checkout/teleport/flow";
 import { documentAttributes, HOST_ATTRIBUTE_NAMES, hostAttributes } from "../document";
@@ -144,6 +145,7 @@ export const SuperwallProvider = ({
     { value },
     React.createElement(PlatformDocument, { config }),
     React.createElement(HostAttributes),
+    React.createElement(StudioApplePay),
     React.createElement(HostStateContext.Provider, { value: ready }, children),
   );
 };
@@ -240,6 +242,21 @@ const HostAttributes = (): null => {
       else root.style.removeProperty(`--sw-safe-area-floor-${edge}`);
     }
   }, [device, webHalf]);
+
+  return null;
+};
+
+const StudioApplePay = (): null => {
+  const { device } = useSuperwallSnapshot();
+  const override =
+    hostOf() === "studio" && typeof device.isApplePayAvailable === "boolean"
+      ? device.isApplePayAvailable
+      : undefined;
+
+  React.useLayoutEffect(() => {
+    simulateApplePay(override);
+    return () => simulateApplePay(undefined);
+  }, [override]);
 
   return null;
 };

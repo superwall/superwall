@@ -33,9 +33,14 @@ test("without --app it removes the organization's key for a team", async () => {
     human.wrote("DELETE", "").map((request) => request.path),
     ["/v2/organizations/9/app-store-connect/TEAM1"],
   );
-  assert.deepEqual(human.said("success"), ["Removed App Store Connect credential TEAM1"]);
+  assert.deepEqual(human.said("success"), ["Removed the default App Store Connect key of team TEAM1"]);
   const json = await keys(remove, { args: { key: "TEAM1" }, json: true }, { routes });
   assert.deepEqual(json.json(), { deleted: true, teamId: "TEAM1" });
+  const one = await keys(remove, { args: { key: "TEAM1" }, flags: { keyId: "K2" } }, { routes });
+  assert.deepEqual(one.wrote("DELETE", "").map((request) => request.path), ["/v2/organizations/9/app-store-connect/TEAM1?key_id=K2"]);
+  assert.deepEqual(one.said("success"), ["Removed App Store Connect key K2 of team TEAM1"]);
+  const oneJson = await keys(remove, { args: { key: "TEAM1" }, flags: { keyId: "K2" }, json: true }, { routes });
+  assert.deepEqual(oneJson.json(), { deleted: true, teamId: "TEAM1", keyId: "K2" });
   const usage = await keys(remove);
   assert.deepEqual(usage.said("error"), ["Usage: superwall asc keys delete <team_id>"]);
 });
@@ -44,6 +49,7 @@ test("--dry-run plans a delete without making it", async () => {
   for (const input of [
     { args: { key: "api_key" }, flags: { app: "8", dryRun: true } },
     { args: { key: "TEAM1" }, flags: { dryRun: true } },
+    { args: { key: "TEAM1" }, flags: { dryRun: true, keyId: "K2" } },
   ]) {
     const human = await keys(remove, input);
     assert.match(human.said("info")[0] ?? "", /^\[dry-run\] would /);

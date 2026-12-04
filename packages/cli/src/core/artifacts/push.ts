@@ -2,9 +2,11 @@ import { setTimeout as sleep } from "node:timers/promises";
 import type { CommandContext } from "@/program/command";
 import { ApiError, ApiUnreachableError, type SuperwallApi } from "@/core/api/client";
 import {
-  gitAvailable,
+  assertSupportedGit,
   pushSourceTree,
+  selectGit,
   type DirectPushResult,
+  type GitInstall,
   type SourceAccess,
   type SourceCommit,
 } from "@/core/paywalls/source/git";
@@ -46,7 +48,7 @@ export interface PushSeams {
   sleep?: (ms: number) => Promise<unknown>;
   now?: () => number;
   fetchVersion?: Parameters<typeof warnIfSdkBehind>[2];
-  hasGit?: () => Promise<boolean>;
+  selectGit?: () => Promise<GitInstall | undefined>;
 }
 
 export const toSourceAccess = (access: Awaited<ReturnType<typeof mintSourceAccess>>): SourceAccess => ({
@@ -315,9 +317,11 @@ export async function runArtifactPush(
 ): Promise<void> {
   const project = readProject(input.dir);
   await warnIfSdkBehind(ctx.ui, project.root, seams.fetchVersion);
-  if (!(await (seams.hasGit ?? gitAvailable)())) {
+  const install = await (seams.selectGit ?? selectGit)();
+  if (!install) {
     throw new ArtifactError("`superwall artifacts push` uses git to send your source. Install git, then try again.");
   }
+  assertSupportedGit(install);
   const checked = await collectSourceFiles(project.root, readSourceFile);
   if (!checked.ok) throw new ArtifactError(checked.reason);
 

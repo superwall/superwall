@@ -55,6 +55,27 @@ test("without --app it lists the organization's keys, and --json stays clean of 
   );
 });
 
+test("without --app it shows each key of a team and which one is the default", async () => {
+  const api = {
+    org: {},
+    forOrg: (id: string) => ({ ...api, org: { id } }),
+    list: async () => [{ id: 1, organization_id: "org-1", applications: [] }],
+    get: async () => ({
+      data: [
+        { team_id: "654WA6T89J", account_name: "Acme", key_id: "BLRAT3B99H", is_default: true },
+        { team_id: "654WA6T89J", account_name: "Acme", key_id: "95T4G3H96C", is_default: false },
+        { id: "T2", name: "Old" },
+      ],
+    }),
+  } as unknown as SuperwallApi;
+  const result = await runCommand(list, { api });
+  assert.deepEqual(result.said("info"), [
+    "`Acme`  654WA6T89J  key BLRAT3B99H  default",
+    "`Acme`  654WA6T89J  key 95T4G3H96C",
+    "`Old`  T2",
+  ]);
+});
+
 test("unknown key commands name the ones that exist", () => {
   const groups = [
     {
