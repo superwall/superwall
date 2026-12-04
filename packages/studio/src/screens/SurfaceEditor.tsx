@@ -383,9 +383,11 @@ export const SurfaceEditor = ({
   const compareWeb =
     compareWith?.type === "surface" ? previewsAsWeb(device, compareWith.surface.platforms) : web;
   const sheetPlatform = device.device?.platform ?? "iOS";
+  const applePayOff = edited.device?.isApplePayAvailable === false;
   const localSheets = usePurchaseSheets(`${previewSrc}#${reloadKey}|${deviceId}`, local.tracker, {
     platform: sheetPlatform,
     web,
+    applePayOff,
     ...(surface.checkout === undefined ? {} : { checkout: surface.checkout }),
   });
   const compareCheckout =
@@ -396,6 +398,7 @@ export const SurfaceEditor = ({
     {
       platform: sheetPlatform,
       web: compareWeb,
+      applePayOff,
       ...(compareCheckout === undefined ? {} : { checkout: compareCheckout }),
     },
   );

@@ -33,6 +33,15 @@ describe("sheetFor", () => {
     expect(sheetFor(BARE_STRIPE, on({ web: true, checkout: "applePay" }))).toBe("applePay");
   });
 
+  it("falls back to the embedded sheet when Apple Pay is switched off in the variables", () => {
+    expect(sheetFor(STRIPE, on({ place: SAFARI, checkout: "applePay", applePayOff: true }))).toBe(
+      "embedded",
+    );
+    expect(sheetFor(STRIPE, on({ place: SAFARI, checkout: "applePay", applePayOff: false }))).toBe(
+      "applePay",
+    );
+  });
+
   it("shows the embedded sheet for every other Stripe purchase", () => {
     expect(sheetFor(STRIPE, on({ checkout: "applePay" }))).toBe("embedded");
     expect(sheetFor(STRIPE, on({ place: SAFARI, checkout: "sheet" }))).toBe("embedded");

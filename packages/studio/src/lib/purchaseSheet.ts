@@ -10,6 +10,7 @@ export type PurchaseSheetContext = {
   web: boolean;
   place: PreviewPlace;
   checkout?: StudioCheckout;
+  applePayOff?: boolean;
 };
 
 export type PurchaseSheet = {
@@ -27,7 +28,9 @@ export const sheetFor = (productId: string, context: PurchaseSheetContext): Purc
   if (STRIPE_PRODUCT.test(productId)) {
     const inSafari =
       context.platform === "iOS" && (context.web || context.place.where === "browser");
-    return inSafari && context.checkout === "applePay" ? "applePay" : "embedded";
+    return inSafari && context.checkout === "applePay" && context.applePayOff !== true
+      ? "applePay"
+      : "embedded";
   }
   return context.platform === "Android" ? "playStore" : "appStore";
 };

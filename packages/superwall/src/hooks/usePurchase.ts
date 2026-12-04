@@ -203,7 +203,8 @@ export const usePurchase = <
   const hasApiKey =
     typeof snapshot.device.publicApiKey === "string" && snapshot.device.publicApiKey !== "";
 
-  const webMode: CheckoutMode | undefined = hasApiKey ? mode : undefined;
+  const studio = hostOf() === "studio";
+  const webMode: CheckoutMode | undefined = hasApiKey && !studio ? mode : undefined;
   useAttributionRefresh();
   useAutoPrefetch();
   useIdentityRefresh();
@@ -221,6 +222,7 @@ export const usePurchase = <
       clearWebFailure(session);
       dismissStoreFailure(session, session.getSnapshot().lastPurchaseFailure);
       if (
+        !studio &&
         product &&
         (sessionsFor(session).isStripeProduct(reference) ||
           isCustomStoreProductIdentifier(product.productId)) &&
@@ -325,7 +327,7 @@ export const usePurchase = <
       }
       return teleporter.handOff(reference, store, attempt) as Promise<PurchaseResult<TVariables>>;
     },
-    [session, webMode, queryStore],
+    [session, webMode, queryStore, studio],
   );
 
   const purchase = React.useCallback(

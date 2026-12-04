@@ -396,6 +396,11 @@ describe("DeviceFrame purchase sheets", () => {
     productId: "pro_5999_year",
     variables: { price: "$59.99", period: "year" },
   };
+  const monthly = {
+    reference: "monthly",
+    productId: "test:price_1:no-trial",
+    variables: { price: "$9.99", period: "month" },
+  };
 
   it("draws the pane's open sheet above the page and browser bars, under the device chrome", () => {
     const sheets = createPurchaseSheetStore();
@@ -414,8 +419,8 @@ describe("DeviceFrame purchase sheets", () => {
     });
     const sheet = screen.getByTestId("purchase-sheet");
     expect(sheet.dataset.sheet).toBe("appStore");
-    expect(screen.getByRole("dialog", { name: "Purchase annual" })).toBeDefined();
-    expect(screen.getByText("$59.99 / year")).toBeDefined();
+    expect(screen.getByRole("dialog", { name: "App Store" })).toBeDefined();
+    expect(screen.getByText("$59.99 per year")).toBeDefined();
 
     const layers = [...screen.getByTestId("device-frame").children];
     const at = (element: Element) =>
@@ -428,7 +433,7 @@ describe("DeviceFrame purchase sheets", () => {
     const sheets = createPurchaseSheetStore();
     const view = render(<DeviceFrame {...props} chrome={device.chrome} sheets={sheets} />);
     act(() => {
-      void sheets.open(annual);
+      void sheets.open(monthly);
     });
     expect(screen.getByRole("dialog").style.paddingBottom).toBe("54px");
     view.unmount();
@@ -454,7 +459,7 @@ describe("DeviceFrame purchase sheets", () => {
     const outcomes: string[] = [];
     const buy = () =>
       act(async () => {
-        void sheets.open(annual).then((outcome) => outcomes.push(outcome));
+        void sheets.open(monthly).then((outcome) => outcomes.push(outcome));
       });
 
     await buy();
