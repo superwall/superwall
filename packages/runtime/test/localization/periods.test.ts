@@ -47,6 +47,14 @@ describe("languageCandidates", () => {
       expect(resolveLocale(device, localization)).toBe(copy);
       expect(getLocalizedPeriod("week", languageCandidates(device))).toBe(week);
     }
+    const regional = { defaultLocale: "en", messages: { en: {}, "zh-TW": {}, "zh-CN": {} } };
+    for (const [device, copy, week] of [
+      ["zh-Hant-CN", "zh-TW", "週"],
+      ["zh-Hans-TW", "zh-CN", "周"],
+    ]) {
+      expect(resolveLocale(device, regional)).toBe(copy);
+      expect(getLocalizedPeriod("week", languageCandidates(device))).toBe(week);
+    }
   });
 
   it("translates periods in Indonesian and Hebrew for legacy-coded devices", () => {

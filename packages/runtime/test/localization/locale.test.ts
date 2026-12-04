@@ -119,6 +119,16 @@ describe("resolveLocale", () => {
     ).toBe("en");
   });
 
+  it("keeps an explicit script over the script its region implies", () => {
+    const catalogs = { defaultLocale: "en", messages: { en: {}, "zh-TW": {}, "zh-CN": {} } };
+    expect(resolveLocale("zh-Hant-CN", catalogs)).toBe("zh-TW");
+    expect(resolveLocale("zh-Hans-TW", catalogs)).toBe("zh-CN");
+    expect(resolveLocale("zh-Hans_HK", catalogs)).toBe("zh-CN");
+    expect(
+      resolveLocale("zh-Hant-CN", { defaultLocale: "en", messages: { en: {}, "zh-CN": {} } }),
+    ).toBe("en");
+  });
+
   it("prefers the most specific catalog over inferred ones", () => {
     const catalogs = {
       defaultLocale: "en",

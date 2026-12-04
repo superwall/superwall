@@ -41,7 +41,10 @@ const localeCandidates = (locale: string): string[] => {
   const candidates: string[] = [];
   if (script && region) candidates.push(`${language}-${script}-${region}`);
   if (script) candidates.push(`${language}-${script}`);
-  if (region) candidates.push(`${language}-${region}`);
+  const regionScript = region ? localeScript(`${language}-${region}`) : undefined;
+  if (region && !(script && regionScript && regionScript !== script)) {
+    candidates.push(`${language}-${region}`);
+  }
   const inferred = script ? undefined : localeScript(locale);
   if (inferred && region) candidates.push(`${language}-${inferred}-${region}`);
   if (inferred) candidates.push(`${language}-${inferred}`);
