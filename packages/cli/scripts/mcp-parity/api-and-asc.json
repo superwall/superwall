@@ -1410,6 +1410,43 @@
     },
     {
       "input": {
+        "path": "/v1/subscriptionOfferCodes",
+        "d": [
+          "name=parity",
+          "customerEligibilities:=[\"EXPIRED\"]",
+          "offerEligibility=STACK_WITH_INTRO_OFFERS",
+          "duration=ONE_MONTH",
+          "offerMode=PAY_AS_YOU_GO",
+          "numberOfPeriods:=1",
+          "subscription=0",
+          "prices:=[{\"type\":\"subscriptionOfferCodePrices\",\"id\":\"${p1}\"}]",
+          "included:=[{\"type\":\"subscriptionOfferCodePrices\",\"id\":\"${p1}\",\"relationships\":{\"territory\":{\"data\":{\"type\":\"territories\",\"id\":\"USA\"}},\"subscriptionPricePoint\":{\"data\":{\"type\":\"subscriptionPricePoints\",\"id\":\"0\"}}}}]"
+        ],
+        "app": "43674"
+      },
+      "dryRun": true,
+      "ok": true
+    },
+    {
+      "input": {
+        "path": "/v1/subscriptionOfferCodes",
+        "d": [
+          "name=parity",
+          "customerEligibilities:=[\"EXPIRED\"]",
+          "offerEligibility=STACK_WITH_INTRO_OFFERS",
+          "duration=ONE_MONTH",
+          "offerMode=PAY_AS_YOU_GO",
+          "numberOfPeriods:=1",
+          "subscription=0",
+          "prices:=[{\"type\":\"subscriptionOfferCodePrices\",\"id\":\"${p1}\"}]"
+        ],
+        "app": "43674"
+      },
+      "dryRun": true,
+      "ok": false
+    },
+    {
+      "input": {
         "path": "/v1/subscriptionGroups",
         "d": [
           "referenceName=parity"

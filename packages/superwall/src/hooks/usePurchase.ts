@@ -222,7 +222,8 @@ export const usePurchase = <
       dismissStoreFailure(session, session.getSnapshot().lastPurchaseFailure);
       if (
         product &&
-        sessionsFor(session).isStripeProduct(reference) &&
+        (sessionsFor(session).isStripeProduct(reference) ||
+          isCustomStoreProductIdentifier(product.productId)) &&
         teleporter.kind === "app" &&
         teleporter.available()
       ) {
@@ -294,14 +295,17 @@ export const usePurchase = <
       if (
         product &&
         isCustomStoreProductIdentifier(product.productId) &&
-        (hostOf() === "web-paywall" || hostOf() === "web-sdk")
+        (hostOf() === "web-paywall" || hostOf() === "web-sdk" || hostOf() === "web-teleport")
       ) {
+        if (teleporter.kind === "page" && !(await teleporter.whenUnsettled())) {
+          return { status: "abandoned", product };
+        }
         const status = await purchaseCustomStoreOnWeb(session, reference, { postPurchase });
         return { status, product };
       }
       if (teleporter.kind === "page" && product) {
         console.warn(
-          `A teleport page sells only Stripe products, so "${reference}" can't be bought here.`,
+          `A teleport page sells only Stripe and custom store products, so "${reference}" can't be bought here.`,
         );
         return { status: "failed", product };
       }

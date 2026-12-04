@@ -77,6 +77,38 @@ function buildLinkageBody(
   return { data: linkage === "many" || items.length > 1 ? items : first, ...rest };
 }
 
+const LINKAGE_OBJECT = '{"type":"…","id":"…"}';
+const LINKAGE_SHAPE = `an id or ${LINKAGE_OBJECT}`;
+
+function describeValue(value: unknown): string {
+  return value === undefined ? "nothing" : JSON.stringify(value);
+}
+
+function linkageOf(name: string, target: string | undefined, value: unknown): { type: string | undefined; id: string } {
+  if (typeof value === "string" || typeof value === "number") return { type: target, id: String(value) };
+  if (isRecord(value)) {
+    const extra = Object.keys(value).filter((key) => key !== "type" && key !== "id");
+    if (extra.length)
+      throw new Error(
+        `-d ${name}: a relationship takes ${LINKAGE_SHAPE}, not ${extra.join(", ")}. Create the resource inline with included:=[{"type":…,"id":"\${local}",…}] and pass its id here.`,
+      );
+    if (typeof value.id !== "string" && typeof value.id !== "number")
+      throw new Error(`-d ${name}: ${describeValue(value)} has no id. A relationship takes ${LINKAGE_SHAPE}.`);
+    if (value.type !== undefined && typeof value.type !== "string")
+      throw new Error(`-d ${name}: the type in ${describeValue(value)} must be a string.`);
+    return { type: value.type ?? target, id: String(value.id) };
+  }
+  throw new Error(`-d ${name}: a relationship takes ${LINKAGE_SHAPE}, got ${describeValue(value)}.`);
+}
+
+function relationshipData(name: string, target: string | undefined, many: boolean, value: unknown): unknown {
+  if (many) return (Array.isArray(value) ? value : [value]).map((item) => linkageOf(name, target, item));
+  if (value === null) return null;
+  if (Array.isArray(value))
+    throw new Error(`-d ${name}: a to-one relationship takes one ${LINKAGE_SHAPE}, got a list ${describeValue(value)}.`);
+  return linkageOf(name, target, value);
+}
+
 export function buildAscBody(
   op: AscOperation,
   method: string,
@@ -95,12 +127,7 @@ export function buildAscBody(
     if (TOP_LEVEL_MEMBERS.has(k) && !rel && !op.attributes?.[k]) {
       topLevel[k] = v;
     } else if (rel) {
-      const ids: unknown[] = Array.isArray(v) ? v : [v];
-      relationships[k] = {
-        data: rel.many
-          ? ids.map((id) => ({ type: rel.target, id: String(id) }))
-          : { type: rel.target, id: String(v) },
-      };
+      relationships[k] = { data: relationshipData(k, rel.target, rel.many === true, v) };
     } else {
       attributes[k] = castAttr(op.attributes?.[k], v);
     }
@@ -146,6 +173,43 @@ export function validateAscBody(
     for (const name of Object.keys(rels))
       if (!op.relationships?.[name]) problems.push(`unknown relationship: ${name}`);
   }
+  problems.push(...validateLinkages(body, rels));
+  return problems;
+}
+
+const LOCAL_ID = /^\$\{.+\}$/;
+
+function validateLinkages(body: Record<string, unknown>, rels: Record<string, unknown>): string[] {
+  const included = Array.isArray(body.included) ? body.included : [];
+  const inlined = new Set<string>();
+  const problems: string[] = [];
+  included.forEach((entry, i) => {
+    if (isRecord(entry) && typeof entry.type === "string" && typeof entry.id === "string")
+      inlined.add(`${entry.type} ${entry.id}`);
+    else problems.push(`included[${i}] needs a string type and id`);
+  });
+  const check = (where: string, relationships: Record<string, unknown>) => {
+    for (const [name, rel] of Object.entries(relationships)) {
+      if (!isRecord(rel) || !("data" in rel) || rel.data === null) continue;
+      const label = `${where}${name}`;
+      for (const item of Array.isArray(rel.data) ? rel.data : [rel.data]) {
+        if (!isRecord(item) || typeof item.type !== "string" || typeof item.id !== "string") {
+          problems.push(`${label} → ${describeValue(item)} must be ${LINKAGE_OBJECT} with string values`);
+          continue;
+        }
+        if (item.id === "[object Object]") {
+          problems.push(`${label} → ${describeValue(item)} isn't an id: pass the id itself or ${LINKAGE_OBJECT}`);
+          continue;
+        }
+        if (LOCAL_ID.test(item.id) && !inlined.has(`${item.type} ${item.id}`))
+          problems.push(`${label} → ${item.id} has no included ${item.type} with that id`);
+      }
+    }
+  };
+  check("", rels);
+  included.forEach((entry, i) => {
+    if (isRecord(entry) && isRecord(entry.relationships)) check(`included[${i}].`, entry.relationships);
+  });
   return problems;
 }
 
