@@ -267,15 +267,16 @@ export const SurfaceEditor = ({
   const [theme, setTheme] = React.useState<"light" | "dark">("light");
   const [locale, setLocale] = React.useState<string | undefined>(undefined);
   const [edited, setEdited] = React.useState<VariableOverrides>({});
-  const [writes, setWrites] = React.useState<{ surface: StudioSurface; user: HostVariables }>();
-  const written = writes?.surface === surface ? writes.user : NO_WRITES;
+  const writesKey = source.previewUrl(surface);
+  const [writes, setWrites] = React.useState<{ surface: string; user: HostVariables }>();
+  const written = writes?.surface === writesKey ? writes.user : NO_WRITES;
   const recordWrites = React.useCallback(
     (attributes: HostVariables) =>
       setWrites((current) => ({
-        surface,
-        user: { ...(current?.surface === surface ? current.user : NO_WRITES), ...attributes },
+        surface: writesKey,
+        user: { ...(current?.surface === writesKey ? current.user : NO_WRITES), ...attributes },
       })),
-    [surface],
+    [writesKey],
   );
   const [panelOpen, setPanelOpen] = React.useState(false);
   const [compareWith, setCompareWith] = React.useState<CompareTarget | undefined>(() =>
@@ -572,8 +573,15 @@ export const SurfaceEditor = ({
         .map(([key, value]) => ({ path: `${prefix}.${key}`, value }))
         .toSorted((a, b) => a.path.localeCompare(b.path));
 
+    const seeded: HostVariables = { ...defaults.user, ...source.samples?.user, ...samples.user };
+
     return {
-      user: rows("user", { ...defaults.user, ...source.samples?.user, ...samples.user }),
+      user: rows("user", { ...seeded, ...edited.user, ...written }).map(({ path }): VariableRow => {
+        const key = path.slice("user.".length);
+        if (key in written) return { path, value: written[key], origin: "written" };
+        if (key in seeded) return { path, value: seeded[key] };
+        return { path, value: undefined, origin: "added" };
+      }),
       device: rows("device", {
         ...previewDevice({
           ...defaults.device,
@@ -588,7 +596,7 @@ export const SurfaceEditor = ({
         rows(`products.${reference}`, samples.products?.[identifier]),
       ),
     };
-  }, [defaults, source.samples, samples, frameDevice, surface.products]);
+  }, [defaults, source.samples, samples, written, edited.user, frameDevice, surface.products]);
 
   const missingProducts = React.useMemo(() => {
     if (!samples.products) return [];
@@ -762,7 +770,12 @@ export const SurfaceEditor = ({
         </Canvas>
 
         <SidePanel open={panelOpen} title="Variables" onClose={() => setPanelOpen(false)}>
-          <VariablesPanel overrides={edited} groups={groups} onChange={setEdited} />
+          <VariablesPanel
+            overrides={edited}
+            groups={groups}
+            onChange={setEdited}
+            onClearWritten={() => setWrites(undefined)}
+          />
         </SidePanel>
       </div>
 

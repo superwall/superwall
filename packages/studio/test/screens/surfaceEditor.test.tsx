@@ -291,6 +291,77 @@ describe("SurfaceEditor hosting a published paywall", () => {
     expect(JSON.stringify(variables)).not.toContain("onboarding_focus");
   });
 
+  it("lists written keys in Variables, adds a key the paywall gets at once, and clears the written ones", () => {
+    const byLabel: StudioSource = {
+      ...source,
+      previewUrl: snapshotPreviewUrl((surface) => `https://cdn.test/${surface.label}.html`),
+    };
+    const view = renderEditor(
+      <SurfaceEditor source={byLabel} surface={live} samples={{ user: { firstName: "Ada" } }} />,
+    );
+    const frame = preview();
+    const host = hostOf(frame);
+    host.ping();
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: JSON.stringify({
+            version: 1,
+            direction: "from_paywall",
+            payload: {
+              events: [
+                {
+                  event_name: "user_attribute_updated",
+                  attributes: [{ key: "onboarding_focus", value: "sleep" }],
+                },
+              ],
+            },
+          }),
+          source: frame.contentWindow,
+        }),
+      );
+    });
+
+    view.rerender(
+      <StudioHostProvider mode="local" home={{ href: "/", navigate: () => {} }}>
+        <SurfaceEditor
+          source={byLabel}
+          surface={{ ...live }}
+          samples={{ user: { firstName: "Ada" } }}
+        />
+      </StudioHostProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /^Variables/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^User/ }));
+    expect(
+      (screen.getByRole("textbox", { name: "user.onboarding_focus" }) as HTMLInputElement).value,
+    ).toBe("sleep");
+    expect(screen.getByText("Written by the paywall")).toBeTruthy();
+
+    fireEvent.change(screen.getByRole("textbox", { name: "New attribute key" }), {
+      target: { value: "sessions" },
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: "New attribute value" }), {
+      target: { value: "4" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect(screen.getByText("Added here")).toBeTruthy();
+    expect(host.sent().at(-1)?.[0]).toMatchObject({
+      variables: { user: { sessions: 4 } },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear written" }));
+    expect(screen.queryByRole("textbox", { name: "user.onboarding_focus" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Reload preview" }));
+    const again = hostOf(preview());
+    again.ping();
+    const [variables] = again.sent()[0] ?? [];
+    expect(variables).toMatchObject({ variables: { user: { firstName: "Ada", sessions: 4 } } });
+    expect(JSON.stringify(variables)).not.toContain("onboarding_focus");
+  });
+
   it("lists only the locales the host knows", () => {
     renderEditor(<SurfaceEditor source={source} surface={live} samples={{}} />);
     expect(screen.queryByLabelText("Locale")).toBeNull();
