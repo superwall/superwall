@@ -159,3 +159,14 @@ test("ascProxy sends each verb through the team's proxy, with an empty body by d
     ],
   );
 });
+
+test("ascProxy asks for the media type it is given on a GET, and JSON otherwise", async () => {
+  const accepts: Array<string | null> = [];
+  globalThis.fetch = (async (_input: string | URL, init: RequestInit = {}) => {
+    accepts.push(new Headers(init.headers).get("accept"));
+    return new Response("{}");
+  }) as typeof fetch;
+  await ascProxy(api, "T1", "get", "/v1/apps/1/perfPowerMetrics", undefined, "application/vnd.apple.xcode-metrics+json");
+  await ascProxy(api, "T1", "get", "/v1/apps");
+  assert.deepEqual(accepts, ["application/vnd.apple.xcode-metrics+json", "application/json"]);
+});

@@ -46,6 +46,12 @@ export const team = {
   describe: "The Apple team, when your organization has several",
 } as const satisfies FlagSpec;
 
+export const ascKey = {
+  type: "string",
+  value: "key id",
+  describe: "Which of the organization's App Store Connect keys signs, when its team has several (default: the team's default; asc keys list shows them)",
+} as const satisfies FlagSpec;
+
 export const artifact = {
   type: "string",
   value: "artifact",

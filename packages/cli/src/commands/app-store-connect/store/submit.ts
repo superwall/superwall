@@ -1,4 +1,4 @@
-import { app, dryRun, project, team } from "@/program/flags";
+import { app, ascKey, dryRun, project, team } from "@/program/flags";
 import { defineCommand } from "@/program/command";
 import { runAscSubmit } from "@/core/app-store-connect/resources/submit";
 
@@ -16,6 +16,7 @@ Starts Apple review for products/groups and submits the review submission. This 
     group: { type: "list", value: "id", describe: "A subscription group to submit (repeatable)" },
     iap: { type: "list", value: "id", describe: "An in-app purchase to submit (repeatable)" },
     team: { ...team, describe: "Apple team id, when your organization has several" },
+    key: ascKey,
     app: { ...app, describe: "Picks the organization: id, name or dashboard link of one of its apps. The organization's key signs the request, not a key saved on the app" },
     project,
     dryRun: { ...dryRun, describe: "Print every request it would send; send no change" },
@@ -26,6 +27,6 @@ Starts Apple review for products/groups and submits the review submission. This 
   prompts: true,
   mcp: "destructive",
   run(ctx, { flags }) {
-    return runAscSubmit(ctx, { ascApp: flags.ascApp, subscription: flags.subscription, group: flags.group, iap: flags.iap, team: flags.team });
+    return runAscSubmit(ctx, { ascApp: flags.ascApp, subscription: flags.subscription, group: flags.group, iap: flags.iap, team: flags.team, key: flags.key });
   },
 });

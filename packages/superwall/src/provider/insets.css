@@ -4,13 +4,22 @@
   --sw-safe-area-floor-bottom: 0px;
   --sw-safe-area-floor-left: 0px;
 
-  --sw-safe-area-inset-top: max(env(safe-area-inset-top, 0px), var(--sw-safe-area-floor-top));
-  --sw-safe-area-inset-right: max(env(safe-area-inset-right, 0px), var(--sw-safe-area-floor-right));
+  --sw-safe-area-inset-top: max(
+    env(safe-area-inset-top, 0px),
+    min(var(--sw-safe-area-floor-top), (1px - env(safe-area-inset-top, 0px)) * 99999)
+  );
+  --sw-safe-area-inset-right: max(
+    env(safe-area-inset-right, 0px),
+    min(var(--sw-safe-area-floor-right), (1px - env(safe-area-inset-right, 0px)) * 99999)
+  );
   --sw-safe-area-inset-bottom: max(
     env(safe-area-inset-bottom, 0px),
-    var(--sw-safe-area-floor-bottom)
+    min(var(--sw-safe-area-floor-bottom), (1px - env(safe-area-inset-bottom, 0px)) * 99999)
   );
-  --sw-safe-area-inset-left: max(env(safe-area-inset-left, 0px), var(--sw-safe-area-floor-left));
+  --sw-safe-area-inset-left: max(
+    env(safe-area-inset-left, 0px),
+    min(var(--sw-safe-area-floor-left), (1px - env(safe-area-inset-left, 0px)) * 99999)
+  );
 
   --sw-inset-top: var(--sw-safe-area-inset-top);
   --sw-inset-right: var(--sw-safe-area-inset-right);
@@ -42,6 +51,11 @@
   --sw-safe-area-floor-bottom: 34px;
 }
 
+:root:where([data-sw-platform="ios"][data-sw-idiom="phone"]:not([data-sw-cutout])) {
+  --sw-safe-area-floor-top: 59px;
+  --sw-safe-area-floor-bottom: 34px;
+}
+
 :root:where([data-sw-platform="ios"][data-sw-cutout="strip"]) {
   --sw-safe-area-floor-top: 0px;
 }
@@ -65,6 +79,13 @@
   }
 
   :root:where([data-sw-platform="ios"][data-sw-cutout="island"]) {
+    --sw-safe-area-floor-top: 0px;
+    --sw-safe-area-floor-right: 59px;
+    --sw-safe-area-floor-bottom: 21px;
+    --sw-safe-area-floor-left: 59px;
+  }
+
+  :root:where([data-sw-platform="ios"][data-sw-idiom="phone"]:not([data-sw-cutout])) {
     --sw-safe-area-floor-top: 0px;
     --sw-safe-area-floor-right: 59px;
     --sw-safe-area-floor-bottom: 21px;

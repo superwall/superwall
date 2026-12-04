@@ -184,7 +184,7 @@ test("a held key without --app becomes the organization's key", async () => {
   assert.equal(team.wrote("PATCH", "").length, 0);
 });
 
-test("a team that already has the organization's key is pointed at asc keys update", async () => {
+test("a key the organization already saved is pointed at asc keys update --replace", async () => {
   const routes = (method: string, path: string) => {
     if (method === "POST" && path.endsWith("/app-store-connect")) {
       throw new ApiError(`POST ${path}`, 409, '{"message":"exists"}');
@@ -197,12 +197,12 @@ test("a team that already has the organization's key is pointed at asc keys upda
   );
   assert.equal(process.exitCode, 1);
   assert.deepEqual(team.said("error"), [
-    `Your organization already has a key for team TEAM1. To replace it, run \`superwall asc keys update --team TEAM1 --key-id K1 --issuer I1 --key-file ${P8_FILE}\`.`,
+    `Key K1 is already saved for team TEAM1. To replace it, run \`superwall asc keys update --team TEAM1 --replace K1 --key-id K1 --issuer I1 --key-file ${P8_FILE}\`.`,
   ]);
   process.exitCode = undefined;
   const resolved = await keys(create, { flags: HELD }, { routes });
   assert.deepEqual(resolved.said("error"), [
-    `Your organization already has a key for this team. To replace it, run \`superwall asc keys update --team <team id> --key-id K1 --issuer I1 --key-file ${KEY_FILE}\`.`,
+    `Key K1 is already saved for this team. To replace it, run \`superwall asc keys update --team <team id> --replace K1 --key-id K1 --issuer I1 --key-file ${KEY_FILE}\`.`,
   ]);
   process.exitCode = undefined;
   const other = await keys(create, { flags: HELD }, {

@@ -28,8 +28,30 @@ export const studioDefaults = (): SampleDefaults => ({
 });
 
 export const previewDevice = (device: HostVariables): HostVariables => {
-  const { publicApiKey: _key, ...rest } = device;
+  const { publicApiKey: _key, localResourceIds: _localResourceIds, ...rest } = device;
   return rest;
+};
+
+const PRESET_OWNED = ["simulatorModel", "safeAreaInsets", "interfaceType", "isMac"] as const;
+
+const sampledDevice = (
+  device: HostVariables | undefined,
+  frame: Record<string, unknown> | undefined,
+): HostVariables | undefined => {
+  if (device === undefined || frame === undefined) return device;
+  const rest = { ...device };
+  for (const key of PRESET_OWNED) delete rest[key];
+  return rest;
+};
+
+export const withApplePayOverride = (
+  device: HostVariables,
+  edited: HostVariables | undefined,
+): HostVariables => {
+  const { isApplePayAvailable: _sampled, ...rest } = device;
+  return typeof edited?.isApplePayAvailable === "boolean"
+    ? { ...rest, isApplePayAvailable: edited.isApplePayAvailable }
+    : rest;
 };
 
 export const hostStateFor = ({
@@ -43,9 +65,9 @@ export const hostStateFor = ({
   edited,
 }: HostInputs): HostState => {
   const device: HostVariables = previewDevice({
-    ...defaults.device,
-    ...sourceSamples?.device,
-    ...samples.device,
+    ...sampledDevice(defaults.device, frame),
+    ...sampledDevice(sourceSamples?.device, frame),
+    ...sampledDevice(samples.device, frame),
     ...frame,
     interfaceStyle: theme === "dark" ? "Dark" : "Light",
     ...(locale ? { deviceLocale: locale, deviceLanguageCode: locale.split(/[-_]/)[0] } : {}),
@@ -75,7 +97,7 @@ export const hostStateFor = ({
   return createHostState({
     paywallId: surface.paywallId ?? "0",
     paywallIdentifier: surface.paywallIdentifier ?? surface.id,
-    device,
+    device: withApplePayOverride(device, edited.device),
     user,
     params,
     products,

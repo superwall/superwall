@@ -408,6 +408,14 @@
       },
       "dryRun": true,
       "ok": false
+    },
+    {
+      "input": {
+        "key": "ZZZZZZZZZZ",
+        "key_id": "ZZZZZZZZZZ"
+      },
+      "dryRun": true,
+      "ok": true
     }
   ],
   "asc_notification_url_check": [
@@ -473,6 +481,13 @@
         "team": "ZZZZZZZZZZ"
       },
       "ok": false
+    },
+    {
+      "input": {
+        "app": "43674",
+        "key": "ZZZZZZZZZZ"
+      },
+      "ok": false
     }
   ],
   "asc_products": [
@@ -510,6 +525,14 @@
       "input": {
         "asc_app": "com.example.does-not-exist",
         "app": "43674"
+      },
+      "ok": false
+    },
+    {
+      "input": {
+        "asc_app": "6761544101",
+        "app": "43674",
+        "key": "ZZZZZZZZZZ"
       },
       "ok": false
     }
@@ -1325,6 +1348,14 @@
         "app": "5861"
       },
       "ok": false
+    },
+    {
+      "input": {
+        "path": "/v1/apps?fields[apps]=bundleId,name",
+        "app": "43674",
+        "key": "ZZZZZZZZZZ"
+      },
+      "ok": false
     }
   ],
   "asc_post": [
@@ -1354,6 +1385,40 @@
         "app": "43674"
       },
       "ok": false
+    },
+    {
+      "input": {
+        "path": "/v1/betaGroups/0/relationships/builds",
+        "d": [
+          "builds=0"
+        ],
+        "app": "43674"
+      },
+      "dryRun": true,
+      "ok": true
+    },
+    {
+      "input": {
+        "path": "/v1/betaGroups/0/relationships/builds",
+        "d": [
+          "bogus=0"
+        ],
+        "app": "43674"
+      },
+      "dryRun": true,
+      "ok": false
+    },
+    {
+      "input": {
+        "path": "/v1/subscriptionGroups",
+        "d": [
+          "referenceName=parity"
+        ],
+        "app": "43674",
+        "key": "ZZZZZZZZZZ"
+      },
+      "dryRun": true,
+      "ok": false
     }
   ],
   "asc_patch": [
@@ -1376,6 +1441,17 @@
         "app": "43674"
       },
       "ok": false
+    },
+    {
+      "input": {
+        "path": "/v1/appStoreVersions/0/relationships/build",
+        "d": [
+          "id=0"
+        ],
+        "app": "43674"
+      },
+      "dryRun": true,
+      "ok": true
     }
   ],
   "asc_delete": [
@@ -1392,6 +1468,18 @@
         "app": "43674"
       },
       "ok": false
+    },
+    {
+      "input": {
+        "path": "/v1/betaGroups/0/relationships/builds",
+        "d": [
+          "id=0",
+          "id=1"
+        ],
+        "app": "43674"
+      },
+      "dryRun": true,
+      "ok": true
     }
   ],
   "asc_docs": [

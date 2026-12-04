@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { command as get } from "@/commands/app-store-connect/api/get";
 import { fakeAscApi } from "../../../helpers/asc-proxy";
+import { useAscIndex } from "../../../helpers/asc-spec";
 import { runCommand } from "../../../helpers/command";
+
+useAscIndex();
 
 afterEach(() => {
   process.exitCode = undefined;

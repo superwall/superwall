@@ -66,6 +66,13 @@ describe("cutoutOf", () => {
     expect(cutoutOf("iPhone18,3")).toBe("island");
   });
 
+  it("reads the iPhone 16e and 17e as notched, not as newer island phones", () => {
+    expect(cutoutOf("iPhone17,5")).toBe("notch");
+    expect(cutoutOf("iPhone18,5")).toBe("notch");
+    expect(cutoutOf("iPhone17,1")).toBe("island");
+    expect(cutoutOf("iPhone18,4")).toBe("island");
+  });
+
   it("reads iPhone Duo as a strip, whose camera edge moves with the fold", () => {
     expect(cutoutOf("iPhone19,4")).toBe("strip");
   });
@@ -88,6 +95,13 @@ describe("simulatorModel", () => {
     expect(modelOf(device)).toBe("iPhone19,4");
     expect(idiomOf(device)).toBe("phone");
     expect(cutoutOf(modelOf(device))).toBe("strip");
+  });
+
+  it("leaves the cutout unknown for a simulator on an SDK that sends no simulatorModel", () => {
+    const device = { platform: "iOS", deviceModel: "arm64", interfaceType: "iphone" };
+    expect(modelOf(device)).toBe("arm64");
+    expect(idiomOf(device)).toBe("phone");
+    expect(cutoutOf(modelOf(device))).toBeUndefined();
   });
 
   it("falls back to deviceModel on a real device", () => {
