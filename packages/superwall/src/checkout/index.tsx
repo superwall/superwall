@@ -59,3 +59,5 @@ export type {
 } from "./customStore/useCustomCheckout";
 export { CustomStoreCheckoutError } from "./customStore";
 export type { PurchaseButtonProps } from "./form/PurchaseButton";
+export { createPageDim } from "./pageDim";
+export type { Curve, PageDim } from "./pageDim";
