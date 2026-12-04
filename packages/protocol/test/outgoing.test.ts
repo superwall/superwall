@@ -57,6 +57,14 @@ describe("OutgoingMessageSchema", () => {
     rejects({ event_name: "purchase" });
   });
 
+  it("parses purchase with a Google Play replacement mode", () => {
+    for (const mode of ["default", "charge_prorated", "charge_full_price"]) {
+      accepts({ event_name: "purchase", product: "primary", replacement: { mode } });
+    }
+    rejects({ event_name: "purchase", product: "primary", replacement: { mode: "deferred" } });
+    rejects({ event_name: "purchase", product: "primary", replacement: {} });
+  });
+
   it("parses requests with their correlation ids", () => {
     accepts({
       event_name: "request_permission",

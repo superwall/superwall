@@ -86,6 +86,10 @@ What happens after a completed purchase is `config.postPurchase` (`"dismiss"`,
 with `purchase(ref, { postPurchase })`; natively it becomes `should_dismiss`
 on the purchase message. `purchase(ref, { stripeMetadata })` is carried to web
 checkout by the framework and ignored by store purchases.
+`purchase(ref, { replacement: { mode } })` adds `replacement: { mode }` to the
+purchase message so the Android SDK (2.9.0+) replaces the active Google Play
+subscription (`"default"`, `"charge_prorated"` or `"charge_full_price"`);
+without it the key is omitted.
 
 A transaction is attributed to a pending purchase by reference, then by store
 identifier, then, for a bare transaction, to the only pending purchase.
