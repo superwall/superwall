@@ -3,6 +3,9 @@ import { definePaywall } from "superwall/config";
 export default definePaywall({
   name: "Apple Pay",
 
+  /** Sold on the web: the studio previews it in Safari, where Apple Pay opens, and push binds it to the web app alone. */
+  platforms: ["web"],
+
   /**
    * What the host paints behind the paywall, per scheme. `--sw-background` in
    * theme.css paints the routes; this is what shows when an iOS scroll

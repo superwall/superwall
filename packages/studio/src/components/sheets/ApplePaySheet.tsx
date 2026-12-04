@@ -8,6 +8,14 @@ import { useTimeline } from "./timeline";
 
 export type ApplePayStep = "ready" | "processing" | "finishing" | "done" | "failed";
 
+const BACKDROP: Record<ApplePayStep, PurchaseOutcome | null> = {
+  ready: "abandoned",
+  processing: null,
+  finishing: null,
+  done: null,
+  failed: "failed",
+};
+
 export const APPLE_PAY_TIMING = {
   processing: 700,
   finishing: 900,
@@ -134,12 +142,14 @@ export const ApplePaySheet = ({
   theme = "light",
   merchant = "Your App",
   failing = false,
+  onBackdrop,
   onSettle,
 }: {
   sheet: PurchaseSheet;
   theme?: "light" | "dark";
   merchant?: string;
   failing?: boolean;
+  onBackdrop?: (outcome: PurchaseOutcome | null) => void;
   onSettle: (outcome: PurchaseOutcome) => void;
 }) => {
   const palette = IOS_PALETTE[theme];
@@ -147,6 +157,7 @@ export const ApplePaySheet = ({
   const lines = applePayLines(quote);
   const [step, setStep] = React.useState<ApplePayStep>("ready");
   const timeline = useTimeline();
+  React.useEffect(() => onBackdrop?.(BACKDROP[step]), [onBackdrop, step]);
 
   const pay = () => {
     setStep("processing");
@@ -163,7 +174,7 @@ export const ApplePaySheet = ({
           ],
     );
   };
-  const close = () => onSettle("abandoned");
+  const close = () => onSettle(step === "failed" ? "failed" : "abandoned");
   const compact = step === "processing" || step === "finishing" || step === "done";
 
   return (

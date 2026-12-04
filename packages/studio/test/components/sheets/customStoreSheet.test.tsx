@@ -71,16 +71,21 @@ describe("CustomStoreSheet", () => {
 
   it("shows the failure and fails when closed", () => {
     const onSettle = vi.fn();
-    const onFailed = vi.fn();
+    const onBackdrop = vi.fn();
     render(
-      <CustomStoreSheet sheet={sheetOf(ANNUAL)} failing onFailed={onFailed} onSettle={onSettle} />,
+      <CustomStoreSheet
+        sheet={sheetOf(ANNUAL)}
+        failing
+        onBackdrop={onBackdrop}
+        onSettle={onSettle}
+      />,
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Complete purchase" }));
     act(() => vi.advanceTimersByTime(CUSTOM_STORE_TIMING.processing));
     expect(sheetStep()).toBe("failed");
     expect(screen.getByRole("alert")).toBeTruthy();
-    expect(onFailed).toHaveBeenCalledOnce();
+    expect(onBackdrop).toHaveBeenLastCalledWith("failed");
 
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(onSettle).toHaveBeenCalledExactlyOnceWith("failed");

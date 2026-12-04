@@ -7,6 +7,13 @@ import { useTimeline } from "./timeline";
 
 export type PlayStoreStep = "ready" | "processing" | "paid" | "failed";
 
+const BACKDROP: Record<PlayStoreStep, PurchaseOutcome | null> = {
+  ready: "abandoned",
+  processing: null,
+  paid: null,
+  failed: "failed",
+};
+
 export const PLAY_STORE_TIMING = { processing: 1300, paid: 1000 } as const;
 
 type PlayPalette = {
@@ -67,7 +74,7 @@ export const PlayStoreSheet = ({
   failing = false,
   bottomInset = 0,
   now,
-  onFailed,
+  onBackdrop,
   onSettle,
 }: {
   sheet: PurchaseSheet;
@@ -76,7 +83,7 @@ export const PlayStoreSheet = ({
   failing?: boolean;
   bottomInset?: number;
   now?: Date;
-  onFailed?: () => void;
+  onBackdrop?: (outcome: PurchaseOutcome | null) => void;
   onSettle: (outcome: PurchaseOutcome) => void;
 }) => {
   const palette = PLAY_PALETTE[theme];
@@ -84,20 +91,13 @@ export const PlayStoreSheet = ({
   const subscription = quote.period !== undefined;
   const [step, setStep] = React.useState<PlayStoreStep>("ready");
   const timeline = useTimeline();
+  React.useEffect(() => onBackdrop?.(BACKDROP[step]), [onBackdrop, step]);
 
   const buy = () => {
     setStep("processing");
     timeline.run(
       failing
-        ? [
-            [
-              PLAY_STORE_TIMING.processing,
-              () => {
-                setStep("failed");
-                onFailed?.();
-              },
-            ],
-          ]
+        ? [[PLAY_STORE_TIMING.processing, () => setStep("failed")]]
         : [
             [PLAY_STORE_TIMING.processing, () => setStep("paid")],
             [PLAY_STORE_TIMING.paid, () => onSettle("completed")],

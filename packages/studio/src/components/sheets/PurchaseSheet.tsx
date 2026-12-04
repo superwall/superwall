@@ -24,8 +24,7 @@ export const PurchaseSheet = ({
   appName?: string;
   failing?: boolean;
 }) => {
-  const [failed, setFailed] = React.useState(false);
-  const fail = React.useCallback(() => setFailed(true), []);
+  const [backdrop, setBackdrop] = React.useState<PurchaseOutcome | null>("abandoned");
   const named = appName === undefined ? {} : { appName };
   return (
     <div
@@ -37,13 +36,17 @@ export const PurchaseSheet = ({
         type="button"
         aria-label="Cancel purchase"
         className="sw-pay-backdrop absolute inset-0 cursor-default bg-black/35"
-        onClick={() => onSettle(failed ? "failed" : "abandoned")}
+        disabled={backdrop === null}
+        onClick={() => {
+          if (backdrop !== null) onSettle(backdrop);
+        }}
       />
       {sheet.kind === "applePay" ? (
         <ApplePaySheet
           sheet={sheet}
           theme={theme}
           failing={failing}
+          onBackdrop={setBackdrop}
           onSettle={onSettle}
           {...(appName === undefined ? {} : { merchant: appName })}
         />
@@ -52,6 +55,7 @@ export const PurchaseSheet = ({
           sheet={sheet}
           theme={theme}
           failing={failing}
+          onBackdrop={setBackdrop}
           onSettle={onSettle}
           {...named}
         />
@@ -61,7 +65,7 @@ export const PurchaseSheet = ({
           theme={theme}
           failing={failing}
           bottomInset={bottomInset}
-          onFailed={fail}
+          onBackdrop={setBackdrop}
           onSettle={onSettle}
           {...named}
         />
@@ -70,7 +74,7 @@ export const PurchaseSheet = ({
           sheet={sheet}
           failing={failing}
           bottomInset={bottomInset}
-          onFailed={fail}
+          onBackdrop={setBackdrop}
           onSettle={onSettle}
           {...(cornerRadius === undefined ? {} : { cornerRadius })}
         />
@@ -79,7 +83,7 @@ export const PurchaseSheet = ({
           sheet={sheet}
           failing={failing}
           bottomInset={bottomInset}
-          onFailed={fail}
+          onBackdrop={setBackdrop}
           onSettle={onSettle}
         />
       )}

@@ -7,6 +7,13 @@ import { useTimeline } from "./timeline";
 
 export type EmbeddedStep = "ready" | "processing" | "paid" | "declined";
 
+const BACKDROP: Record<EmbeddedStep, PurchaseOutcome | null> = {
+  ready: "abandoned",
+  processing: null,
+  paid: null,
+  declined: "failed",
+};
+
 export const EMBEDDED_TIMING = { processing: 1400, paid: 900 } as const;
 
 export const DECLINE_MESSAGE = "Your card was declined.";
@@ -73,7 +80,7 @@ export const EmbeddedSheet = ({
   bottomInset = 0,
   cornerRadius = 44,
   now,
-  onFailed,
+  onBackdrop,
   onSettle,
 }: {
   sheet: PurchaseSheet;
@@ -81,12 +88,13 @@ export const EmbeddedSheet = ({
   bottomInset?: number;
   cornerRadius?: number;
   now?: Date;
-  onFailed?: () => void;
+  onBackdrop?: (outcome: PurchaseOutcome | null) => void;
   onSettle: (outcome: PurchaseOutcome) => void;
 }) => {
   const quote = React.useMemo(() => quoteFor(sheet.product, now), [sheet.product, now]);
   const [step, setStep] = React.useState<EmbeddedStep>("ready");
   const timeline = useTimeline();
+  React.useEffect(() => onBackdrop?.(BACKDROP[step]), [onBackdrop, step]);
   const declined = step === "declined";
   const busy = step === "processing" || step === "paid";
   const subscription = quote.period !== undefined;
@@ -95,15 +103,7 @@ export const EmbeddedSheet = ({
     setStep("processing");
     timeline.run(
       failing
-        ? [
-            [
-              EMBEDDED_TIMING.processing,
-              () => {
-                setStep("declined");
-                onFailed?.();
-              },
-            ],
-          ]
+        ? [[EMBEDDED_TIMING.processing, () => setStep("declined")]]
         : [
             [EMBEDDED_TIMING.processing, () => setStep("paid")],
             [EMBEDDED_TIMING.paid, () => onSettle("completed")],

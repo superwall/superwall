@@ -88,16 +88,16 @@ describe("EmbeddedSheet", () => {
 
   it("keeps the sheet open on a decline, as Stripe does, and fails when closed", () => {
     const onSettle = vi.fn();
-    const onFailed = vi.fn();
+    const onBackdrop = vi.fn();
     render(
-      <EmbeddedSheet sheet={sheetOf(ANNUAL)} failing onFailed={onFailed} onSettle={onSettle} />,
+      <EmbeddedSheet sheet={sheetOf(ANNUAL)} failing onBackdrop={onBackdrop} onSettle={onSettle} />,
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Subscribe" }));
     act(() => vi.advanceTimersByTime(EMBEDDED_TIMING.processing));
     expect(sheetStep()).toBe("declined");
     expect(screen.getByRole("alert").textContent).toBe(DECLINE_MESSAGE);
-    expect(onFailed).toHaveBeenCalledOnce();
+    expect(onBackdrop).toHaveBeenLastCalledWith("failed");
     expect(onSettle).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "Close" }));

@@ -7,6 +7,12 @@ import { useTimeline } from "./timeline";
 
 export type AppStoreStep = "ready" | "processing" | "purchased";
 
+const BACKDROP: Record<AppStoreStep, PurchaseOutcome | null> = {
+  ready: "abandoned",
+  processing: null,
+  purchased: null,
+};
+
 export const APP_STORE_TIMING = { processing: 1200 } as const;
 
 const TESTING_NOTE =
@@ -77,6 +83,7 @@ export const AppStoreSheet = ({
   theme = "light",
   appName = "Your App",
   failing = false,
+  onBackdrop,
   now,
   onSettle,
 }: {
@@ -84,6 +91,7 @@ export const AppStoreSheet = ({
   theme?: "light" | "dark";
   appName?: string;
   failing?: boolean;
+  onBackdrop?: (outcome: PurchaseOutcome | null) => void;
   now?: Date;
   onSettle: (outcome: PurchaseOutcome) => void;
 }) => {
@@ -93,6 +101,7 @@ export const AppStoreSheet = ({
   const regular = recurring(quote);
   const [step, setStep] = React.useState<AppStoreStep>("ready");
   const timeline = useTimeline();
+  React.useEffect(() => onBackdrop?.(BACKDROP[step]), [onBackdrop, step]);
 
   const buy = () => {
     setStep("processing");

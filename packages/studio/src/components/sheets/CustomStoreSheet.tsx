@@ -7,6 +7,12 @@ import { useTimeline } from "./timeline";
 
 export type CustomStoreStep = "ready" | "processing" | "failed";
 
+const BACKDROP: Record<CustomStoreStep, PurchaseOutcome | null> = {
+  ready: "abandoned",
+  processing: null,
+  failed: "failed",
+};
+
 export const CUSTOM_STORE_TIMING = { processing: 900 } as const;
 
 const storeIdOf = (productId: string): string => productId.replace(/^custom\|/, "");
@@ -15,19 +21,20 @@ export const CustomStoreSheet = ({
   sheet,
   failing = false,
   bottomInset = 0,
-  onFailed,
+  onBackdrop,
   onSettle,
 }: {
   sheet: PurchaseSheet;
   failing?: boolean;
   bottomInset?: number;
-  onFailed?: () => void;
+  onBackdrop?: (outcome: PurchaseOutcome | null) => void;
   onSettle: (outcome: PurchaseOutcome) => void;
 }) => {
   const quote = React.useMemo(() => quoteFor(sheet.product), [sheet.product]);
   const regular = recurring(quote);
   const [step, setStep] = React.useState<CustomStoreStep>("ready");
   const timeline = useTimeline();
+  React.useEffect(() => onBackdrop?.(BACKDROP[step]), [onBackdrop, step]);
   const failed = step === "failed";
 
   const complete = () => {
@@ -35,12 +42,7 @@ export const CustomStoreSheet = ({
     timeline.run([
       [
         CUSTOM_STORE_TIMING.processing,
-        failing
-          ? () => {
-              setStep("failed");
-              onFailed?.();
-            }
-          : () => onSettle("completed"),
+        failing ? () => setStep("failed") : () => onSettle("completed"),
       ],
     ]);
   };

@@ -79,9 +79,14 @@ describe("PlayStoreSheet", () => {
 
   it("pays with the declining test card and fails on OK", () => {
     const onSettle = vi.fn();
-    const onFailed = vi.fn();
+    const onBackdrop = vi.fn();
     render(
-      <PlayStoreSheet sheet={sheetOf(ANNUAL)} failing onFailed={onFailed} onSettle={onSettle} />,
+      <PlayStoreSheet
+        sheet={sheetOf(ANNUAL)}
+        failing
+        onBackdrop={onBackdrop}
+        onSettle={onSettle}
+      />,
     );
 
     expect(screen.getByText("Test card, always declines")).toBeTruthy();
@@ -89,7 +94,7 @@ describe("PlayStoreSheet", () => {
     act(() => vi.advanceTimersByTime(PLAY_STORE_TIMING.processing));
     expect(sheetStep()).toBe("failed");
     expect(screen.getByRole("alert").textContent).toBe("Your transaction cannot be completed.");
-    expect(onFailed).toHaveBeenCalledOnce();
+    expect(onBackdrop).toHaveBeenLastCalledWith("failed");
 
     fireEvent.click(screen.getByRole("button", { name: "OK" }));
     expect(onSettle).toHaveBeenCalledExactlyOnceWith("failed");

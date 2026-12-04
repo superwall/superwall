@@ -1,5 +1,10 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { APPLE_PAY_TIMING } from "../../../src/components/sheets/ApplePaySheet";
+import { APP_STORE_TIMING } from "../../../src/components/sheets/AppStoreSheet";
+import { CUSTOM_STORE_TIMING } from "../../../src/components/sheets/CustomStoreSheet";
+import { EMBEDDED_TIMING } from "../../../src/components/sheets/EmbeddedSheet";
+import { PLAY_STORE_TIMING } from "../../../src/components/sheets/PlayStoreSheet";
 import { PurchaseSheet } from "../../../src/components/sheets/PurchaseSheet";
 import type { PurchaseSheet as Sheet, PurchaseSheetKind } from "../../../src/lib/purchaseSheet";
 
@@ -70,6 +75,45 @@ describe("PurchaseSheet", () => {
     act(() => vi.runAllTimers());
     fireEvent.click(screen.getByRole("button", { name: "Cancel purchase" }));
     expect(onSettle.mock.calls).toEqual([["failed"], ["failed"]]);
+    vi.useRealTimers();
+  });
+
+  it.each([
+    ["applePay", "Pay with Passcode", APPLE_PAY_TIMING.processing + APPLE_PAY_TIMING.finishing / 2],
+    ["appStore", "Buy", APP_STORE_TIMING.processing / 2],
+    ["embedded", "Pay", EMBEDDED_TIMING.processing / 2],
+    ["playStore", "Buy", PLAY_STORE_TIMING.processing / 2],
+    ["customStore", "Complete purchase", CUSTOM_STORE_TIMING.processing / 2],
+  ] as const)("ignores the backdrop while the %s sheet is paying", (kind, pay, wait) => {
+    vi.useFakeTimers();
+    const onSettle = vi.fn();
+    render(<PurchaseSheet sheet={sheetOf(kind)} onSettle={onSettle} />);
+    fireEvent.click(screen.getByRole("button", { name: pay }));
+    act(() => vi.advanceTimersByTime(wait));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel purchase" }));
+    expect(onSettle).not.toHaveBeenCalled();
+    vi.useRealTimers();
+  });
+
+  it("ignores the backdrop over the App Store's all-set alert", () => {
+    vi.useFakeTimers();
+    const onSettle = vi.fn();
+    render(<PurchaseSheet sheet={sheetOf("appStore")} onSettle={onSettle} />);
+    fireEvent.click(screen.getByRole("button", { name: "Buy" }));
+    act(() => vi.advanceTimersByTime(APP_STORE_TIMING.processing));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel purchase" }));
+    expect(onSettle).not.toHaveBeenCalled();
+    vi.useRealTimers();
+  });
+
+  it("fails from the backdrop while Apple Pay shows its failure", () => {
+    vi.useFakeTimers();
+    const onSettle = vi.fn();
+    render(<PurchaseSheet sheet={sheetOf("applePay")} failing onSettle={onSettle} />);
+    fireEvent.click(screen.getByRole("button", { name: "Pay with Passcode" }));
+    act(() => vi.advanceTimersByTime(APPLE_PAY_TIMING.processing + APPLE_PAY_TIMING.finishing));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel purchase" }));
+    expect(onSettle).toHaveBeenCalledExactlyOnceWith("failed");
     vi.useRealTimers();
   });
 
