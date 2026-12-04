@@ -137,6 +137,24 @@ describe("resolveLocale", () => {
     );
   });
 
+  it("reaches a Traditional regional catalog before a bare zh catalog", () => {
+    const catalogs = { defaultLocale: "en", messages: { en: {}, zh: {}, "zh-TW": {} } };
+    expect(resolveLocale("zh_HK", catalogs)).toBe("zh-TW");
+    expect(resolveLocale("zh-MO", catalogs)).toBe("zh-TW");
+    expect(resolveLocale("zh-Hant", catalogs)).toBe("zh-TW");
+    expect(resolveLocale("zh-Hant_HK", catalogs)).toBe("zh-TW");
+    expect(resolveLocale("zh_TW", catalogs)).toBe("zh-TW");
+    expect(resolveLocale("zh", catalogs)).toBe("zh");
+    expect(resolveLocale("zh_CN", catalogs)).toBe("zh");
+    expect(resolveLocale("zh-Hans", catalogs)).toBe("zh");
+    expect(resolveLocale("zh_SG", { defaultLocale: "en", messages: { zh: {}, "zh-CN": {} } })).toBe(
+      "zh",
+    );
+    expect(resolveLocale("zh_HK", { defaultLocale: "en", messages: { en: {}, zh: {} } })).toBe(
+      "zh",
+    );
+  });
+
   it("ignores subtags that are neither a script nor a region", () => {
     expect(resolveLocale("de-1996", localization)).toBe("de");
     expect(resolveLocale("de-419", { defaultLocale: "en", messages: { "de-419": {} } })).toBe(

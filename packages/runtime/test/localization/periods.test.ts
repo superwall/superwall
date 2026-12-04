@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { resolveLocale } from "../../src/localization/locale";
 import { getLocalizedPeriod, languageCandidates } from "../../src/localization/periods";
 
 describe("languageCandidates", () => {
@@ -32,6 +33,20 @@ describe("languageCandidates", () => {
     expect(getLocalizedPeriod("weekly", languageCandidates("zh_HK"))).toBe("每週");
     expect(getLocalizedPeriod("week", languageCandidates("zh-Hant_TW"))).toBe("週");
     expect(getLocalizedPeriod("week", languageCandidates("zh_CN"))).toBe("周");
+  });
+
+  it("picks period labels in the same script as the copy catalog", () => {
+    const localization = { defaultLocale: "en", messages: { en: {}, zh: {}, "zh-TW": {} } };
+    for (const [device, copy, week] of [
+      ["zh_HK", "zh-TW", "週"],
+      ["zh-Hant", "zh-TW", "週"],
+      ["zh_TW", "zh-TW", "週"],
+      ["zh_CN", "zh", "周"],
+      ["zh", "zh", "周"],
+    ]) {
+      expect(resolveLocale(device, localization)).toBe(copy);
+      expect(getLocalizedPeriod("week", languageCandidates(device))).toBe(week);
+    }
   });
 
   it("translates periods in Indonesian and Hebrew for legacy-coded devices", () => {
