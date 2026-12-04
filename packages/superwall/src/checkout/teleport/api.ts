@@ -113,16 +113,43 @@ export const readCheckoutOf = async (
   return readCheckoutStatus(await response.json());
 };
 
-export const readTeleportQuery = async (
+export type SavedTeleportSession = {
+  query: Record<string, string>;
+  email?: string;
+  userAttributes: Record<string, string | number | boolean>;
+};
+
+const userAttributesOf = (value: unknown): Record<string, string | number | boolean> => {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return {};
+  const attributes: Record<string, string | number | boolean> = {};
+  for (const [key, item] of Object.entries(value)) {
+    if (
+      typeof item === "string" ||
+      typeof item === "boolean" ||
+      (typeof item === "number" && Number.isFinite(item))
+    ) {
+      attributes[key] = item;
+    }
+  }
+  return attributes;
+};
+
+export const readTeleportSession = async (
   publicApiKey: string,
   teleportId: string,
-): Promise<Record<string, string>> => {
+): Promise<SavedTeleportSession> => {
   const response = await fetchWithRetry(subscriptionsApiUrl("checkout/teleport/session/read"), {
     method: "POST",
     headers: headers(publicApiKey),
     body: JSON.stringify({ teleportId }),
   });
-  return sessionQueryOf(field(await response.json(), "session"));
+  const body: unknown = await response.json();
+  const email = text(body, "email");
+  return {
+    query: sessionQueryOf(field(body, "session")),
+    ...(email === undefined ? {} : { email }),
+    userAttributes: userAttributesOf(field(body, "userAttributes")),
+  };
 };
 
 export const RETURN_SESSION_FIELD = "returned";

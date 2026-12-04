@@ -10,7 +10,8 @@ import {
   PROMPT_WAIT_MS,
   openApp,
   pageNavigation,
-  restoreTeleportQuery,
+  restoreTeleportSession,
+  type TeleportUser,
 } from "../../../src/checkout/teleport/page";
 import { flowQuery, type AttachedSession } from "../../../src/checkout/teleport/teleporter";
 import { warmTeleportPage } from "../../../src/checkout/teleport/api";
@@ -2150,6 +2151,29 @@ describe("the link and the flow state", () => {
   });
 });
 
+const fakeUser = (initial: Record<string, unknown> = {}) => {
+  let user: Record<string, unknown> = { ...initial };
+  const written: Record<string, unknown>[] = [];
+  const handlers = new Set<() => void>();
+  const target: TeleportUser = {
+    getSnapshot: () => ({ user }) as ReturnType<TeleportUser["getSnapshot"]>,
+    setUserAttributes: (attributes) => {
+      written.push({ ...attributes });
+      user = { ...user, ...attributes };
+    },
+    on: ((event: string, handler: () => void) => {
+      if (event !== "template_variables") return () => undefined;
+      handlers.add(handler);
+      return () => handlers.delete(handler);
+    }) as TeleportUser["on"],
+  };
+  const hostSends = (next: Record<string, unknown>) => {
+    user = { ...next };
+    for (const handler of handlers) handler();
+  };
+  return { target, written, hostSends, listeners: () => handlers.size };
+};
+
 describe("the flow the app saved for a teleport", () => {
   const linkBoot = { id: "v1:tp", route: "checkout", query: {}, loadSession: true, shared: false };
 
@@ -2165,7 +2189,7 @@ describe("the flow the app saved for a teleport", () => {
       set: (patch: Record<string, string>) => writes.push(patch),
     };
 
-    await restoreTeleportQuery(linkBoot, "pk_test", store);
+    await restoreTeleportSession(linkBoot, "pk_test", store, fakeUser().target);
 
     expect(calls[0]).toMatchObject({
       path: "checkout/teleport/session/read",
@@ -2178,20 +2202,136 @@ describe("the flow the app saved for a teleport", () => {
   it("writes nothing when the saved flow adds nothing", async () => {
     api({ "checkout/teleport/session/read": {} });
     const set = vi.fn();
-    await restoreTeleportQuery(linkBoot, "pk_test", { get: () => null, set });
+    const user = fakeUser();
+    const stop = await restoreTeleportSession(
+      linkBoot,
+      "pk_test",
+      { get: () => null, set },
+      user.target,
+    );
     expect(set).not.toHaveBeenCalled();
+    expect(user.written).toEqual([]);
+    expect(user.listeners()).toBe(0);
+    stop();
   });
 
   it("keeps the page as it is when the saved flow cannot be read", async () => {
     api({ "checkout/teleport/session/read": new Response("{}", { status: 404 }) });
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const set = vi.fn();
-    await restoreTeleportQuery(linkBoot, "pk_test", { get: () => null, set });
+    const user = fakeUser();
+    await restoreTeleportSession(linkBoot, "pk_test", { get: () => null, set }, user.target);
     expect(set).not.toHaveBeenCalled();
+    expect(user.written).toEqual([]);
     expect(warn).toHaveBeenCalledWith(
       "Reading the flow the app saved for this teleport failed:",
       expect.any(Error),
     );
+  });
+
+  it("gives the user the email and attributes the teleport stored", async () => {
+    api({
+      "checkout/teleport/session/read": {
+        session: { query: {} },
+        email: "shopper@example.com",
+        userAttributes: { plan: "family", kids: 2, premium: false },
+      },
+    });
+    const user = fakeUser();
+    await restoreTeleportSession(
+      linkBoot,
+      "pk_test",
+      { get: () => null, set: vi.fn() },
+      user.target,
+    );
+    expect(user.written).toEqual([
+      { plan: "family", kids: 2, premium: false, email: "shopper@example.com" },
+    ]);
+  });
+
+  it("never overwrites what the user already has, and fills only the empty keys", async () => {
+    api({
+      "checkout/teleport/session/read": {
+        email: "stored@example.com",
+        userAttributes: { plan: "family", name: "Stored", nickname: "Kid" },
+      },
+    });
+    const user = fakeUser({ email: "typed@example.com", plan: "", name: "Page", nickname: null });
+    await restoreTeleportSession(
+      linkBoot,
+      "pk_test",
+      { get: () => null, set: vi.fn() },
+      user.target,
+    );
+    expect(user.written).toEqual([{ plan: "family", nickname: "Kid" }]);
+  });
+
+  it("takes the stored email over an email attribute", async () => {
+    api({
+      "checkout/teleport/session/read": {
+        email: "identity@example.com",
+        userAttributes: { email: "attribute@example.com" },
+      },
+    });
+    const user = fakeUser();
+    await restoreTeleportSession(
+      linkBoot,
+      "pk_test",
+      { get: () => null, set: vi.fn() },
+      user.target,
+    );
+    expect(user.written).toEqual([{ email: "identity@example.com" }]);
+  });
+
+  it("drops an empty email and attributes that aren't flat values", async () => {
+    api({
+      "checkout/teleport/session/read": {
+        email: "",
+        userAttributes: { plan: "family", nested: { a: 1 }, list: [1], none: null, level: "x" },
+      },
+    });
+    const user = fakeUser();
+    await restoreTeleportSession(
+      linkBoot,
+      "pk_test",
+      { get: () => null, set: vi.fn() },
+      user.target,
+    );
+    expect(user.written).toEqual([{ plan: "family", level: "x" }]);
+  });
+
+  it("ignores attributes that aren't a record", async () => {
+    api({ "checkout/teleport/session/read": { userAttributes: ["plan"] } });
+    const user = fakeUser();
+    const stop = await restoreTeleportSession(
+      linkBoot,
+      "pk_test",
+      { get: () => null, set: vi.fn() },
+      user.target,
+    );
+    expect(user.written).toEqual([]);
+    expect(user.listeners()).toBe(0);
+    stop();
+  });
+
+  it("fills the email again when the host's variables leave it empty, until stopped", async () => {
+    api({ "checkout/teleport/session/read": { email: "shopper@example.com" } });
+    const user = fakeUser();
+    const stop = await restoreTeleportSession(
+      linkBoot,
+      "pk_test",
+      { get: () => null, set: vi.fn() },
+      user.target,
+    );
+    user.hostSends({});
+    user.hostSends({ email: "host@example.com" });
+    expect(user.written).toEqual([
+      { email: "shopper@example.com" },
+      { email: "shopper@example.com" },
+    ]);
+    stop();
+    user.hostSends({});
+    expect(user.written).toHaveLength(2);
   });
 });
 
