@@ -388,6 +388,7 @@ const createSession = (options: SuperwallSessionOptions): SuperwallSession => {
         outgoing.purchase(
           product,
           dismissesOnPurchase(purchaseOptions.postPurchase ?? snapshot.config?.postPurchase),
+          purchaseOptions.replacement,
         ),
       );
       return result;
