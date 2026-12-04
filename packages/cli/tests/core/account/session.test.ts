@@ -44,11 +44,11 @@ function contextFor(
 const said = (calls: RendererCall[], method: string) =>
   calls.filter((call) => call.method === method).map((call) => call.value);
 
-test("whoami without an email or organization still shows the credential and host", () => {
+test("whoami without an email or organization still shows the credential and host", async () => {
   useHome({ accessToken: "at_1", host: "https://api.example.com" });
   const calls: RendererCall[] = [];
 
-  runWhoami(contextFor(recordingRenderer(calls)).ctx);
+  await runWhoami(contextFor(recordingRenderer(calls)).ctx);
 
   assert.deepEqual(said(calls, "list"), [
     {

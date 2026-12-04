@@ -7,6 +7,8 @@ import { useRenderer } from "@/ui";
 import type { Renderer } from "@/ui/types";
 import { UsageError, type AuthPolicy, type CommandContext, type CommandRuntime, type RawInput } from "./command";
 import { currentHost, type Writable } from "./host";
+import { parseStaffOrg, StaffAccessRefused, StaffSignInRequired } from "@/core/staff/scope";
+import { STAFF_EMAIL_DOMAIN } from "@/environment";
 
 const CANCEL_CLEANUP_MS = 3_000;
 
@@ -65,7 +67,7 @@ export async function runLifecycle<Auth extends AuthPolicy>(
   host.starting(ui, outputMode);
   host.track("command started", base);
   try {
-    const api = resolveApi(description.auth, host.api);
+    const api = await staffApi(description.name, input.staffOrg, resolveApi(description.auth, host.api));
     if (description.auth !== "none") base.logged_in = api !== undefined;
     const context: CommandContext = {
       ui,
@@ -106,6 +108,26 @@ export async function runLifecycle<Auth extends AuthPolicy>(
   }
 }
 
+/**
+ * `--org <id>` (src/program/parse.ts `takeStaffOrg`): with a staff sign-in on this Mac, every API
+ * call of the command goes to that organization as Superwall staff. Without one, `--org` is no flag.
+ * The staff code loads only then: it needs Node, and the MCP tools load in a Worker.
+ */
+async function staffApi(
+  command: string,
+  org: string | undefined,
+  api: SuperwallApi | undefined,
+): Promise<SuperwallApi | undefined> {
+  if (org === undefined) return api;
+  const { readStaffMarker } = await import("@/core/staff/credentials");
+  if (!readStaffMarker()) {
+    if (api?.userEmail?.toLowerCase().endsWith(`@${STAFF_EMAIL_DOMAIN}`)) throw new StaffSignInRequired();
+    throw new UsageError("Unknown flag: --org.");
+  }
+  if (!api?.asStaff) throw new UsageError(`${command} doesn't call the Superwall API, so it takes no --org.`);
+  return api.asStaff({ org: parseStaffOrg(org), reason: `staff CLI: superwall ${command}` });
+}
+
 function resolveApi(policy: AuthPolicy, factory: () => SuperwallApi): SuperwallApi | undefined {
   if (policy === "required") return factory();
   if (policy === "optional") {
@@ -143,6 +165,8 @@ export function normalizeError(error: unknown): { code: string; message: string;
     return { code: "not_logged_in", message: "You aren't logged in. Run `superwall login` first." };
   }
   if (error instanceof UsageError) return { code: "invalid_arguments", message: error.message };
+  if (error instanceof StaffSignInRequired) return { code: "staff_sign_in_required", message: error.message };
+  if (error instanceof StaffAccessRefused) return { code: "staff_access_refused", message: error.message };
   if (error instanceof ApiError || error instanceof AscRequestError) return { code: "api_error", message: error.message, status: error.status };
   return { code: "command_error", message: error instanceof Error ? error.message : String(error) };
 }

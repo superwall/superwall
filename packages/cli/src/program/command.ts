@@ -139,6 +139,8 @@ export interface RawInput {
   json?: boolean;
   interactive?: boolean;
   update?: boolean;
+  /** `--org <id>` on a command without its own `--org`: act as Superwall staff there. */
+  staffOrg?: string;
 }
 
 export type CommandRuntime = Partial<Host>;
