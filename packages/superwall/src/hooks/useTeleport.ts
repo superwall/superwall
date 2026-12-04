@@ -2,7 +2,7 @@ import * as React from "react";
 import type { SuperwallProduct } from "@superwall/runtime";
 import type { CheckoutFailure } from "../checkout/failure";
 import { lastWebFailure } from "../checkout/flow";
-import { isStripeProductIdentifier } from "../checkout/products";
+import { isCustomStoreProductIdentifier, isStripeProductIdentifier } from "../checkout/products";
 import { teleportFor } from "../checkout/teleport/flow";
 import { flowQuery, type TeleportData } from "../checkout/teleport/teleporter";
 
@@ -10,7 +10,7 @@ export type { TeleportData, TeleportDataValue } from "../checkout/teleport/telep
 import { QueryStoreContext } from "../navigation/query";
 import type { RouteName } from "../navigation/index";
 import { useSuperwallSession } from "../provider/context";
-import type { ProductReference, StripeProductReference } from "./index";
+import type { ProductReference } from "./index";
 import { useSuperwallSnapshot } from "./useSuperwallSnapshot";
 
 /** Nothing is teleporting: the paywall is in the app with the shopper, or is not a teleport page. */
@@ -36,8 +36,8 @@ export type TeleportWaiting = {
    * teleport screen hides then and a loader covers the check.
    */
   returned: boolean;
-  /** The Stripe product being bought in the browser; absent for a teleported push. */
-  productReference?: StripeProductReference;
+  /** The web product (Stripe or custom store) being bought in the browser; absent for a teleported push. */
+  productReference?: ProductReference;
   /** The store product `teleport.fallbacks` offers instead, once the store has priced it. Buy it with `purchase()`. */
   fallbackReference?: ProductReference;
   /**
@@ -58,7 +58,7 @@ export type TeleportArrived = {
   /** Always `"arrived"`. */
   status: "arrived";
   /** The product the shopper tapped in the app, to select here; absent for a teleported push. */
-  productReference?: StripeProductReference;
+  productReference?: ProductReference;
 };
 
 /** On the web: the shopper paid. The app is credited on its own. */
@@ -68,7 +68,7 @@ export type TeleportCompleted = {
   /** Whether another checkout of the same presentation was paid, not this page's. */
   paidElsewhere: boolean;
   /** The product the shopper tapped in the app; absent for a teleported push. */
-  productReference?: StripeProductReference;
+  productReference?: ProductReference;
 };
 
 /** Where a teleport stands, discriminated by `status`. */
@@ -149,11 +149,14 @@ export type UseTeleportOptions = {
 
 type Products = Readonly<Record<string, SuperwallProduct>>;
 
-const isStripeReference = (
+const isWebReference = (
   products: Products,
   reference: string | undefined,
-): reference is StripeProductReference =>
-  reference !== undefined && isStripeProductIdentifier(products[reference]?.productId);
+): reference is ProductReference => {
+  if (reference === undefined) return false;
+  const id = products[reference]?.productId;
+  return isStripeProductIdentifier(id) || isCustomStoreProductIdentifier(id);
+};
 
 const isProductReference = (
   products: Products,
@@ -168,7 +171,7 @@ const statusOf = (
   products: Products,
 ): TeleportStatus => {
   if (internal.status === "idle") return internal;
-  const product = isStripeReference(products, internal.productReference)
+  const product = isWebReference(products, internal.productReference)
     ? { productReference: internal.productReference }
     : {};
   if (internal.status === "arrived") return { status: "arrived", ...product };

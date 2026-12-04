@@ -92,6 +92,7 @@ export interface BuildOptions {
   assetBaseUrl?: string;
   platform?: string;
   catalogue?: Record<string, Record<string, unknown>>;
+  stores?: Record<string, readonly string[]>;
 }
 
 interface PreviewServerHandle {
