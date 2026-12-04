@@ -477,3 +477,78 @@ describe("ingestion", () => {
     expect(() => createSuperwallSession({ transport }).accept64("%%%")).not.toThrow();
   });
 });
+
+describe("per-platform settings", () => {
+  const config: SuperwallConfig = {
+    postPurchase: { ios: "dismiss", android: "stay" },
+    scrollEnabled: { ios: false, android: true },
+    featureGating: "gated",
+  };
+
+  it("resolves each per-platform value for the platform the host reports", () => {
+    const { session, transport } = createSession(config);
+    expect(session.getSnapshot().config).toEqual({ featureGating: "gated" });
+
+    transport.accept({
+      event_name: "template_variables",
+      variables: { device: { platform: "Android" } },
+    });
+    expect(session.getSnapshot().config).toEqual({
+      postPurchase: "stay",
+      scrollEnabled: true,
+      featureGating: "gated",
+    });
+
+    transport.accept({
+      event_name: "template_variables",
+      variables: { device: { platform: "iOS" } },
+    });
+    expect(session.getSnapshot().config).toMatchObject({
+      postPurchase: "dismiss",
+      scrollEnabled: false,
+    });
+  });
+
+  it("resolves the ios value on a Mac, as the provider does", () => {
+    const { session, transport } = createSession(config);
+    transport.accept({
+      event_name: "template_variables",
+      variables: { device: { platform: "macOS" } },
+    });
+    expect(session.getSnapshot().config).toMatchObject({
+      postPurchase: "dismiss",
+      scrollEnabled: false,
+    });
+  });
+
+  it("keeps a config without per-platform values as it is", () => {
+    const plain: SuperwallConfig = { postPurchase: "stay" };
+    const { session } = createSession(plain);
+    expect(session.getSnapshot().config).toBe(plain);
+  });
+
+  it("keeps one resolved object while neither the config nor the platform changes", () => {
+    const { session, transport } = createSession(config);
+    transport.accept({
+      event_name: "template_variables",
+      variables: { device: { platform: "Android" } },
+    });
+    const first = session.getSnapshot().config;
+    session.configure(config);
+    transport.accept({
+      event_name: "template_variables",
+      variables: { device: { platform: "Android", locale: "de_DE" } },
+    });
+    expect(session.getSnapshot().config).toBe(first);
+  });
+
+  it("re-resolves a newly configured config for the current platform", () => {
+    const { session, transport } = createSession(config);
+    transport.accept({
+      event_name: "template_variables",
+      variables: { device: { platform: "Android" } },
+    });
+    session.configure({ postPurchase: { android: "dismiss" } });
+    expect(session.getSnapshot().config?.postPurchase).toBe("dismiss");
+  });
+});

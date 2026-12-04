@@ -1,5 +1,5 @@
 import type { TIncomingMessageFreeTrialStart } from "@superwall/protocol";
-import type { SuperwallConfig, SuperwallTrialReminderNotification } from "../config";
+import type { SuperwallResolvedConfig, SuperwallTrialReminderNotification } from "../config";
 import { findProductByStoreId, type SuperwallProduct } from "../products";
 import { scheduleNotification, type Outgoing } from "./outgoing";
 
@@ -22,7 +22,7 @@ const trialEndOf = (message: TIncomingMessageFreeTrialStart): number | undefined
 };
 
 export const trialReminderFor = (
-  config: SuperwallConfig | undefined,
+  config: SuperwallResolvedConfig | undefined,
   message: TIncomingMessageFreeTrialStart,
   context: TrialReminderContext,
 ): Outgoing<"schedule_notification"> | undefined => {
