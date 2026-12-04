@@ -8,6 +8,10 @@ export const command = defineCommand({
   flags: {
     apiKey: { type: "string", value: "key", describe: "Log in with an API key instead of the browser, for CI" },
     poll: { type: "boolean", describe: "Finish a login started without a terminal, once it's approved in the browser" },
+    staff: {
+      type: "boolean",
+      describe: "Superwall staff: sign this Mac's CLI in through access.superwallstaff.com with your passkey, then use --org <id>",
+    },
     timeout: { type: "number", value: "seconds", describe: "With --poll, seconds to wait for approval before returning (default 60)" },
     orgName: { type: "string", value: "name", describe: "Create this organization if the account has none" },
     appName: { type: "string", value: "name", describe: "With --org-name, also create this app as the organization's first" },
@@ -19,6 +23,7 @@ export const command = defineCommand({
   examples: [
     ["login", "Approve the login in your browser"],
     ["login --api-key <key>", "Log in on a server or in CI"],
+    ["login --staff", "Superwall staff: one passkey for the day, then any organization with --org <id>"],
     ["login --json", "From an agent: print the link to approve and return"],
     ["login --poll --json", "From an agent: finish the login once it's approved"],
     ["login --poll --org-name Acme --app-name Acme --platform ios", "From an agent: finish a new account's login and create its first app"],
