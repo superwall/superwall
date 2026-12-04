@@ -1,4 +1,4 @@
-import { canonicalLanguage } from "./locale";
+import { canonicalLanguage, localeScript } from "./locale";
 
 type PeriodKey =
   | "lifetime"
@@ -773,8 +773,14 @@ export const languageCandidates = (locale: string | undefined): string[] => {
   if (!locale) return ["en"];
   const normalized = locale.replace(/-/g, "_");
   const [language = "", ...rest] = normalized.split("_");
-  const candidates =
-    language && language !== normalized ? [normalized, language.toLowerCase()] : [normalized];
+  const script = language ? localeScript(locale) : undefined;
+  const candidates = language && language !== normalized ? [normalized] : [];
+  if (script) {
+    candidates.push(
+      `${canonicalLanguage(language)}-${script.charAt(0).toUpperCase()}${script.slice(1)}`,
+    );
+  }
+  candidates.push(language ? language.toLowerCase() : normalized);
   const canonical = canonicalLanguage(language);
   if (canonical === language.toLowerCase()) return candidates;
   if (rest.length > 0) candidates.push([canonical, ...rest].join("_"));

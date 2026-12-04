@@ -18,6 +18,22 @@ describe("languageCandidates", () => {
     expect(languageCandidates("id_ID")).toEqual(["id_ID", "id"]);
   });
 
+  it("adds the explicit or inferred script before the bare language", () => {
+    expect(languageCandidates("zh_TW")).toEqual(["zh_TW", "zh-Hant", "zh"]);
+    expect(languageCandidates("zh-HK")).toEqual(["zh_HK", "zh-Hant", "zh"]);
+    expect(languageCandidates("zh_CN")).toEqual(["zh_CN", "zh-Hans", "zh"]);
+    expect(languageCandidates("zh")).toEqual(["zh-Hans", "zh"]);
+    expect(languageCandidates("zh-Hant_TW")).toEqual(["zh_Hant_TW", "zh-Hant", "zh"]);
+    expect(languageCandidates("ko-Kore-KR")).toEqual(["ko_Kore_KR", "ko-Kore", "ko"]);
+  });
+
+  it("translates periods in Traditional and Simplified Chinese by device region", () => {
+    expect(getLocalizedPeriod("week", languageCandidates("zh_TW"))).toBe("週");
+    expect(getLocalizedPeriod("weekly", languageCandidates("zh_HK"))).toBe("每週");
+    expect(getLocalizedPeriod("week", languageCandidates("zh-Hant_TW"))).toBe("週");
+    expect(getLocalizedPeriod("week", languageCandidates("zh_CN"))).toBe("周");
+  });
+
   it("translates periods in Indonesian and Hebrew for legacy-coded devices", () => {
     expect(getLocalizedPeriod("year", languageCandidates("in_ID"))).toBe("tahun");
     expect(getLocalizedPeriod("year", languageCandidates("iw_IL"))).toBe("שנה");

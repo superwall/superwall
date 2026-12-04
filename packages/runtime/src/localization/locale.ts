@@ -28,6 +28,13 @@ const parseLocale = (locale: string) => {
   return { language: canonicalLanguage(rawLanguage), script, region };
 };
 
+export const localeScript = (locale: string): string | undefined => {
+  const { language, script, region } = parseLocale(locale);
+  if (script) return script;
+  const likely = likelyScripts[language];
+  return likely && ((region && likely.byRegion[region]) || likely.script);
+};
+
 const localeCandidates = (locale: string): string[] => {
   const { language, script, region } = parseLocale(locale);
   if (!language) return [];
@@ -35,8 +42,7 @@ const localeCandidates = (locale: string): string[] => {
   if (script && region) candidates.push(`${language}-${script}-${region}`);
   if (script) candidates.push(`${language}-${script}`);
   if (region) candidates.push(`${language}-${region}`);
-  const likely = likelyScripts[language];
-  const inferred = script ? undefined : (region && likely?.byRegion[region]) || likely?.script;
+  const inferred = script ? undefined : localeScript(locale);
   if (inferred && region) candidates.push(`${language}-${inferred}-${region}`);
   if (inferred) candidates.push(`${language}-${inferred}`);
   candidates.push(language);
