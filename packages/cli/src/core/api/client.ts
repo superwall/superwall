@@ -1,6 +1,7 @@
 import { NotLoggedInError } from "@/core/account/errors";
 import { readSession, resolveApiHost, type Session } from "@/core/account/storage";
 import { resolveAuthToken } from "@/core/account/token";
+import { staffCliOrigin, type StaffScope } from "@/core/staff/scope";
 import { USER_AGENT } from "@/environment";
 
 interface ApiErrorDetail {
@@ -162,9 +163,13 @@ interface RequestOptions {
 
 export type SuperwallApi = {
   readonly org: { id?: string };
+  /** Set by `--org` on a staff-signed-in Mac: every request goes to that org's staff CLI origin. */
+  readonly staff?: StaffScope;
   readonly userEmail: string | undefined;
   readonly host: string;
   forOrg(id: string): SuperwallApi;
+  /** The same API as Superwall staff in `scope.org` (src/core/staff/request.ts). */
+  asStaff?(scope: StaffScope): SuperwallApi;
   get<T>(path: string, options?: RequestOptions): Promise<T>;
   post<T>(path: string, body: unknown, options?: RequestOptions): Promise<T>;
   put<T>(path: string, body: unknown, options?: RequestOptions): Promise<T>;
@@ -207,127 +212,154 @@ export const createSuperwallApi = (
 ): SuperwallApi => {
   let session = initial;
 
-  const host = (): string => resolveApiHost(session);
+  const build = (org: { id?: string }, staff: StaffScope | undefined): SuperwallApi => {
+    const host = (): string => (staff ? staffCliOrigin(staff.org) : resolveApiHost(session));
 
-  const send = async (url: string, init: RequestInit, ms = timeoutMs): Promise<Response> => {
-    try {
-      return await fetch(url, { ...init, signal: AbortSignal.timeout(ms) });
-    } catch (error) {
-      if (!isTimeout(error)) throw new ApiUnreachableError(host(), error);
-      throw new ApiUnreachableError(host(), error, { ms, write: init.method !== "GET" });
-    }
-  };
+    // As staff, the org's staff CLI origin with its Access token, grant and DPoP proof: no API key.
+    const fetchFrom = (path: string, init: RequestInit & { headers: Record<string, string> }): Promise<Response> =>
+      staff
+        ? // Loaded only for a staff request: it needs Node, and the MCP tools load in a Worker.
+          import("@/core/staff/request").then(({ staffFetch }) =>
+            staffFetch(staff, path, {
+              method: init.method ?? "GET",
+              headers: init.headers,
+              ...(typeof init.body === "string" ? { body: init.body } : {}),
+              ...(init.signal ? { signal: init.signal } : {}),
+            }),
+          )
+        : fetch(`${host()}${path}`, init);
 
-  const read = async <T>(body: () => Promise<T>, deadline: Deadline): Promise<T> => {
-    try {
-      return await body();
-    } catch (error) {
-      if (isTimeout(error)) throw new ApiUnreachableError(host(), error, deadline);
-      throw error;
-    }
-  };
-
-  const authorized = async (): Promise<string> => {
-    const resolved = await resolveAuthToken(session);
-    session = resolved.session;
-    return resolved.token;
-  };
-
-  const request = async <T>(
-    method: string,
-    path: string,
-    body?: unknown,
-    options: RequestOptions = {},
-  ): Promise<T> => {
-    const token = await authorized();
-    const once = () => {
-      return send(`${host()}${path}`, {
-        method,
-        headers: {
-          ...(names(options.headers, "user-agent") ? {} : { "user-agent": userAgent }),
-          ...(names(options.headers, "accept") ? {} : { accept: "application/json" }),
-          ...options.headers,
-          authorization: `Bearer ${token}`,
-          ...(body !== undefined ? { "content-type": "application/json" } : {}),
-        },
-        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-      });
-    };
-    // Only a dropped connection is retried here, and only when sending twice is safe: an HTTP answer,
-    // 4xx included, is the API's verdict, and a request that never connected won't connect by waiting.
-    const attempt = async (): Promise<Response> => {
-      for (let tried = 1; ; tried++) {
-        try {
-          return await once();
-        } catch (error) {
-          const again = options.idempotent === true && error instanceof ApiUnreachableError && error.dropped;
-          if (!again || tried >= DROPPED_ATTEMPTS) throw error;
-          await new Promise((done) => setTimeout(done, DROPPED_BACKOFF_MS * 2 ** (tried - 1)));
-        }
+    const send = async (
+      path: string,
+      init: RequestInit & { headers: Record<string, string> },
+      ms = timeoutMs,
+    ): Promise<Response> => {
+      try {
+        return await fetchFrom(path, { ...init, signal: AbortSignal.timeout(ms) });
+      } catch (error) {
+        if (staff && !isTimeout(error) && !(error instanceof TypeError)) throw error;
+        if (!isTimeout(error)) throw new ApiUnreachableError(host(), error);
+        throw new ApiUnreachableError(host(), error, { ms, write: init.method !== "GET" });
       }
     };
-    let res = await attempt();
-    for (
-      let retry = 0;
-      method === "GET" && RETRYABLE.has(res.status) && retry < GET_RETRIES;
-      retry++
-    ) {
-      await new Promise((done) => setTimeout(done, retryDelay(res, retry)));
-      res = await attempt();
-    }
-    if (!res.ok) throw await parseApiError(`${method} ${path}`, res);
-    if (res.status === 204) return undefined as T;
-    return read(() => res.json() as Promise<T>, { ms: timeoutMs, write: method !== "GET" });
-  };
 
-  const api: SuperwallApi = {
-    org: {},
-    get userEmail() {
-      return session.userEmail;
-    },
-    get host() {
-      return host();
-    },
-    forOrg: (id) => ({ ...api, org: { id }, forOrg: api.forOrg }),
-    get: (path, options) => request("GET", path, undefined, options),
-    post: (path, body, options) => request("POST", path, body, options),
-    put: (path, body, options) => request("PUT", path, body, options),
-    patch: (path, body, options) => request("PATCH", path, body, options),
-    del: (path, { body, ...options } = {}) => request("DELETE", path, body, options),
-    async postText(path, body) {
+    const read = async <T>(body: () => Promise<T>, deadline: Deadline): Promise<T> => {
+      try {
+        return await body();
+      } catch (error) {
+        if (isTimeout(error)) throw new ApiUnreachableError(host(), error, deadline);
+        throw error;
+      }
+    };
+
+    const authorized = async (): Promise<string> => {
+      // A staff request carries the org's grant instead (staffFetch); the API key isn't sent.
+      if (staff) return "";
+      const resolved = await resolveAuthToken(session);
+      session = resolved.session;
+      return resolved.token;
+    };
+
+    const request = async <T>(
+      method: string,
+      path: string,
+      body?: unknown,
+      options: RequestOptions = {},
+    ): Promise<T> => {
       const token = await authorized();
-      const init = {
-        method: "POST",
-        headers: {
-          authorization: `Bearer ${token}`,
-          "user-agent": userAgent,
-          accept: "text/plain",
-          "content-type": "text/plain; charset=utf-8",
-        },
-        body,
+      const once = () => {
+        return send(path, {
+          method,
+          headers: {
+            ...(names(options.headers, "user-agent") ? {} : { "user-agent": userAgent }),
+            ...(names(options.headers, "accept") ? {} : { accept: "application/json" }),
+            ...options.headers,
+            ...(staff ? {} : { authorization: `Bearer ${token}` }),
+            ...(body !== undefined ? { "content-type": "application/json" } : {}),
+          },
+          ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+        });
       };
-      const res = await send(`${host()}${path}`, init, textTimeoutMs);
-      if (!res.ok) throw await parseApiError(`POST ${path}`, res);
-      return read(() => res.text(), { ms: textTimeoutMs, write: true });
-    },
-    async list<T>(path: string) {
-      const out: T[] = [];
-      let after: string | undefined;
-      for (let page = 0; page < PAGE_LIMIT; page++) {
-        const sep = path.includes("?") ? "&" : "?";
-        const url = `${path}${sep}limit=100${after ? `&starting_after=${after}` : ""}`;
-        const batch = await api.get<{ data: T[]; has_more?: boolean }>(url);
-        out.push(...batch.data);
-        if (!batch.has_more || batch.data.length === 0) break;
-        const last = batch.data.at(-1);
-        if (typeof last !== "object" || last === null || !("id" in last) || last.id == null) break;
-        after = String(last.id);
+      // Only a dropped connection is retried here, and only when sending twice is safe: an HTTP answer,
+      // 4xx included, is the API's verdict, and a request that never connected won't connect by waiting.
+      const attempt = async (): Promise<Response> => {
+        for (let tried = 1; ; tried++) {
+          try {
+            return await once();
+          } catch (error) {
+            const again = options.idempotent === true && error instanceof ApiUnreachableError && error.dropped;
+            if (!again || tried >= DROPPED_ATTEMPTS) throw error;
+            await new Promise((done) => setTimeout(done, DROPPED_BACKOFF_MS * 2 ** (tried - 1)));
+          }
+        }
+      };
+      let res = await attempt();
+      for (
+        let retry = 0;
+        method === "GET" && RETRYABLE.has(res.status) && retry < GET_RETRIES;
+        retry++
+      ) {
+        await new Promise((done) => setTimeout(done, retryDelay(res, retry)));
+        res = await attempt();
       }
-      return out;
-    },
+      if (!res.ok) throw await parseApiError(`${method} ${path}`, res);
+      if (res.status === 204) return undefined as T;
+      return read(() => res.json() as Promise<T>, { ms: timeoutMs, write: method !== "GET" });
+    };
+
+    const api: SuperwallApi = {
+      org,
+      ...(staff ? { staff } : {}),
+      get userEmail() {
+        return session.userEmail;
+      },
+      get host() {
+        return host();
+      },
+      forOrg: (id) => build({ id }, staff),
+      asStaff: (scope) => build({ id: scope.org }, scope),
+      get: (path, options) => request("GET", path, undefined, options),
+      post: (path, body, options) => request("POST", path, body, options),
+      put: (path, body, options) => request("PUT", path, body, options),
+      patch: (path, body, options) => request("PATCH", path, body, options),
+      del: (path, { body, ...options } = {}) => request("DELETE", path, body, options),
+      async postText(path, body) {
+        const token = await authorized();
+        const init = {
+          method: "POST",
+          headers: {
+            ...(staff ? {} : { authorization: `Bearer ${token}` }),
+            "user-agent": userAgent,
+            accept: "text/plain",
+            "content-type": "text/plain; charset=utf-8",
+          },
+          body,
+        };
+        const res = await send(path, init, textTimeoutMs);
+        if (!res.ok) throw await parseApiError(`POST ${path}`, res);
+        return read(() => res.text(), { ms: textTimeoutMs, write: true });
+      },
+      async list<T>(path: string) {
+        const out: T[] = [];
+        let after: string | undefined;
+        for (let page = 0; page < PAGE_LIMIT; page++) {
+          const sep = path.includes("?") ? "&" : "?";
+          const url = `${path}${sep}limit=100${after ? `&starting_after=${after}` : ""}`;
+          const batch = await api.get<{ data: T[]; has_more?: boolean }>(url);
+          out.push(...batch.data);
+          if (!batch.has_more || batch.data.length === 0) break;
+          const last = batch.data.at(-1);
+          if (typeof last !== "object" || last === null || !("id" in last) || last.id == null) break;
+          after = String(last.id);
+        }
+        return out;
+      },
+    };
+
+    return api;
   };
 
-  return api;
+  return build({}, undefined);
 };
 
 export const superwallApi = (): SuperwallApi => {

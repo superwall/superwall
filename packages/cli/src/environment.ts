@@ -31,6 +31,12 @@ export const CLI_CLIENT_ID = (): string =>
   resolveEnv("SUPERWALL_CLI_CLIENT_ID") ?? "client_01KWEWM154D2T28NZAS02B8MWT";
 export const OAUTH_SCOPE = "openid profile email offline_access";
 
+/** Superwall staff: the access authority (behind Cloudflare Access) and the staff CLI origins' parent. */
+export const STAFF_AUTHORITY = (): string => resolveEnv("SUPERWALL_STAFF_AUTHORITY") ?? "https://access.superwallstaff.com";
+export const STAFF_ORIGIN_PARENT = (): string => resolveEnv("SUPERWALL_STAFF_ORIGIN_PARENT") ?? "app.superwallstaff.com";
+/** A customer login with an email here is offered the staff sign-in. The hint only: Access and the authority decide. */
+export const STAFF_EMAIL_DOMAIN = "superwall.com";
+
 export const TELEMETRY_HOST = (): string =>
   resolveEnv("SUPERWALL_TELEMETRY_HOST") ?? "https://us.i.posthog.com";
 export const TELEMETRY_KEY = (): string =>

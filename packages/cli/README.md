@@ -697,6 +697,31 @@ token and ad account context attached. A path without a version gets `/v1`;
 one that starts with `/v1` or `/api/` is sent as written. Asset upload
 (`POST /v1/assets/upload`) takes form data and isn't supported.
 
+## Superwall staff
+
+Staff work in a customer's organization without being added to it. Log in as
+usual with your superwall.com account; the CLI offers to sign this Mac in for
+staff work too (or run `superwall login --staff`). That opens
+access.superwallstaff.com behind Cloudflare Access: approve with one passkey.
+The sign-in lasts your daily staff session (12 hours, or 3 hours without use).
+
+Then name the organization with `--org` on any command:
+
+```bash
+superwall login --staff                                   # once a day: one passkey
+superwall paywalls list --org 2426 --app 9071
+superwall paywalls get pw_123 --org 2426 --json > paywall.json
+superwall paywalls update pw_123 --org 2426 --file paywall.json
+```
+
+Each command with `--org` goes to that organization's staff origin
+(`c-<org>.app.superwallstaff.com`) with a read & write grant for it, which the
+CLI gets from the access authority on its own (at most 60 minutes, renewed as
+needed). Every grant is logged and posted to staff's Slack, and every change
+shows in the customer's audit log as Superwall staff. It needs `cloudflared`
+(`brew install cloudflared`) and the `orgs:write` staff entitlement. The key the
+grants are bound to stays in your macOS keychain. `superwall logout` forgets it.
+
 ## For agents and scripts
 
 Pass `--json` to any command: stable output shape, structured errors, never

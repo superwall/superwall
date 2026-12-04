@@ -8,8 +8,10 @@ import { scanProject } from "@/core/codebase/scan";
 import { readOnboardedOrg, readOnboardingIdempotencyKey, writeOnboardedOrg } from "@/core/state/config";
 import { track } from "@/core/support/telemetry";
 import { API_HOST, AUTH_HOST, CLI_CLIENT_ID, OAUTH_SCOPE } from "@/environment";
-import { openBrowser } from "./browser";
+import { openBrowser, openBrowser as defaultOpenBrowser } from "./browser";
+import { looksLikeStaff, runStaffSignIn, STAFF_NEXT_STEP } from "@/core/staff/session";
 import {
+  readSession,
   readPendingLogin,
   removePendingLogin,
   writePendingLogin,
@@ -463,6 +465,7 @@ interface LoginInput {
     appName?: string;
     platform?: string;
     bundleId?: string;
+    staff?: boolean;
   };
   openBrowser?: (url: string) => Promise<boolean>;
 }
@@ -601,6 +604,20 @@ export async function runLogin(
   const { ui } = ctx;
   ui.intro("Superwall login");
 
+  if (flags.staff) {
+    if (flags.apiKey) throw new UsageError("--staff signs in with your passkey, not an API key.");
+    const existing = readSession();
+    if (!existing?.accessToken) {
+      const session = await performLogin({ issuer: flags.host, clientId: flags.clientId, openBrowser });
+      ui.success(`Logged in as \`${session.userEmail ?? "you"}\``);
+    }
+    const marker = await runStaffSignIn(ctx, openBrowser ?? defaultOpenBrowser);
+    track("login finished", { status: "success", method: "staff" });
+    if (ctx.json) return ctx.output.data({ staff: { email: marker.email, expiresAt: marker.expiresAt } });
+    ui.outro(STAFF_NEXT_STEP);
+    return;
+  }
+
   const apiKeyArg = flags.apiKey;
   if (apiKeyArg) {
     const spin = ui.spinner();
@@ -650,6 +667,24 @@ export async function runLogin(
     spin.stop(`Logged in as \`${session.userEmail ?? "you"}\``);
     track("login finished", { status: "success", method: "oauth" });
     if (!ctx.json) await ensureSkillsCurrent(false, "login").catch(() => {});
+    // A superwall.com account is offered the staff sign-in; Access and the authority decide.
+    if (looksLikeStaff(session.userEmail) && process.platform === "darwin") {
+      const staff = await ui.confirm({
+        message: "Also sign this Mac's CLI in for staff work (any organization, with your passkey)?",
+        initial: true,
+      });
+      if (staff) {
+        // The customer login stands either way: a failed staff sign-in is only a warning.
+        const signedIn = await runStaffSignIn(ctx, openBrowser ?? defaultOpenBrowser).then(
+          () => true,
+          (error: unknown) => {
+            ui.warn(`${error instanceof Error ? error.message : String(error)}\nTry again with \`superwall login --staff\`.`);
+            return false;
+          },
+        );
+        if (signedIn) return ui.outro(STAFF_NEXT_STEP);
+      }
+    }
     ui.outro(
       hooks.provisioned()?.publicApiKey
         ? "Your app is ready - run `superwall integrate` to set up the SDK."
