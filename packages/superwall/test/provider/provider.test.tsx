@@ -291,4 +291,49 @@ describe("document attributes", () => {
 
     expect(document.documentElement.getAttribute("data-sw-scroll")).toBe("false");
   });
+
+  it("applies a shared scrollEnabled before the platform is known when another setting is per platform", async () => {
+    document.documentElement.setAttribute("data-sw-scroll", "true");
+    document.documentElement.setAttribute("data-sw-presentation", "modal");
+    render(<div />, {
+      wrapper: createWrapper({
+        config: {
+          ...testConfig,
+          scrollEnabled: false,
+          presentation: { ios: { style: "drawer" }, android: { style: "modal" } },
+        },
+        host: { device: { platform: "" } },
+      }),
+    });
+    await flush();
+
+    expect(document.documentElement.getAttribute("data-sw-scroll")).toBe("false");
+    expect(document.documentElement.getAttribute("data-sw-presentation")).toBe("modal");
+  });
+
+  it("clears the previous background when the platform has none", async () => {
+    document.documentElement.style.backgroundColor = "#000000";
+    render(<div />, {
+      wrapper: createWrapper({
+        config: { ...testConfig, background: { ios: "#000000" } },
+        host: { device: { platform: "Android", deviceModel: "Pixel 10" } },
+      }),
+    });
+    await flush();
+
+    await waitFor(() => expect(document.documentElement.style.backgroundColor).toBe(""));
+  });
+
+  it("keeps the built background until the host reports a platform", async () => {
+    document.documentElement.style.backgroundColor = "#000000";
+    render(<div />, {
+      wrapper: createWrapper({
+        config: { ...testConfig, background: { ios: "#000000" } },
+        host: { device: { platform: "" } },
+      }),
+    });
+    await flush();
+
+    expect(document.documentElement.style.backgroundColor).toBe("rgb(0, 0, 0)");
+  });
 });

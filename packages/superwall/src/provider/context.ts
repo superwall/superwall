@@ -5,8 +5,8 @@ import {
   configFor,
   createSuperwallSession,
   detectSuperwallHost,
-  hasPlatformSettings,
   INSET_EDGES,
+  isPlatformSetting,
   insetsOf,
   pendingHostMessages,
   type ITransport,
@@ -159,14 +159,21 @@ const PlatformDocument = ({
   const platform = platformOf(device);
   const resolved = React.useMemo(() => configFor(config, platform), [config, platform]);
   const background = React.useMemo(() => backgroundOf(resolved?.background), [resolved]);
+  const keepBuiltBackground =
+    platform === undefined && isPlatformSetting("background", config?.background);
 
   return React.createElement(
     React.Fragment,
     null,
-    React.createElement(ColorScheme, { background }),
+    React.createElement(ColorScheme, { background, keepBuiltBackground }),
     React.createElement(DocumentAttributes, { config, platform }),
     React.createElement(Insets, { insets: resolved?.insets }),
   );
+};
+
+const ATTRIBUTE_SETTINGS: Readonly<Record<string, "scrollEnabled" | "presentation">> = {
+  "data-sw-scroll": "scrollEnabled",
+  "data-sw-presentation": "presentation",
 };
 
 const DocumentAttributes = ({
@@ -177,8 +184,15 @@ const DocumentAttributes = ({
   platform: DevicePlatform | undefined;
 }): null => {
   React.useEffect(() => {
-    if (platform === undefined && hasPlatformSettings(config)) return;
     for (const [name, attribute] of Object.entries(documentAttributes(config, platform))) {
+      const setting = ATTRIBUTE_SETTINGS[name];
+      if (
+        platform === undefined &&
+        setting !== undefined &&
+        isPlatformSetting(setting, config?.[setting])
+      ) {
+        continue;
+      }
       document.documentElement.setAttribute(name, attribute);
     }
   }, [config, platform]);
@@ -261,7 +275,13 @@ const StudioApplePay = (): null => {
   return null;
 };
 
-const ColorScheme = ({ background }: { background?: ResolvedBackground }): null => {
+const ColorScheme = ({
+  background,
+  keepBuiltBackground,
+}: {
+  background?: ResolvedBackground;
+  keepBuiltBackground: boolean;
+}): null => {
   const scheme = useColorScheme();
 
   React.useEffect(() => {
@@ -272,8 +292,10 @@ const ColorScheme = ({ background }: { background?: ResolvedBackground }): null 
     if (background) {
       root.style.backgroundColor =
         scheme === "dark" ? (background.dark ?? background.light) : background.light;
+    } else if (!keepBuiltBackground) {
+      root.style.removeProperty("background-color");
     }
-  }, [scheme, background]);
+  }, [scheme, background, keepBuiltBackground]);
 
   return null;
 };
