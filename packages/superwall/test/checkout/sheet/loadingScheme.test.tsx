@@ -53,3 +53,45 @@ it("keeps the dark background when the scheme turns dark while the loader is up"
   expect(html.style.getPropertyPriority("background-color")).toBe("");
   expect(document.body.style.backgroundColor).toBe("");
 });
+
+it("pins the loader to the scrolled viewport while active and releases after fade-out or unmount", async () => {
+  vi.spyOn(document.documentElement, "scrollHeight", "get").mockReturnValue(2400);
+  vi.spyOn(document.documentElement, "scrollWidth", "get").mockReturnValue(400);
+  Object.defineProperty(window, "innerWidth", { configurable: true, value: 400 });
+  Object.defineProperty(window, "innerHeight", { configurable: true, value: 800 });
+  Object.defineProperty(window, "scrollY", { configurable: true, value: 650 });
+
+  const { container, unmount } = render(<LoadingOverlay />);
+  const loader = container.querySelector(".sw-loader") as HTMLElement;
+  expect(loader.style.top).toBe("");
+
+  act(() => startLoading());
+  expect(loader.style.top).toBe("490px");
+  expect(loader.style.height).toBe("1120px");
+  expect(loader.style.getPropertyValue("--sw-pin-top")).toBe("160px");
+  expect(loader.style.getPropertyValue("--sw-pin-bottom")).toBe("160px");
+
+  act(() => stopLoading());
+  act(() => {
+    vi.advanceTimersByTime(100);
+  });
+  expect(loader.style.top).toBe("490px");
+
+  act(() => startLoading());
+  act(() => {
+    vi.advanceTimersByTime(300);
+  });
+  expect(loader.style.top).toBe("490px");
+
+  act(() => stopLoading());
+  act(() => {
+    vi.advanceTimersByTime(300);
+  });
+  expect(loader.style.top).toBe("");
+  expect(loader.style.getPropertyValue("--sw-pin-top")).toBe("");
+
+  act(() => startLoading());
+  act(() => stopLoading());
+  unmount();
+  vi.restoreAllMocks();
+});

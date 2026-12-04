@@ -30,12 +30,14 @@ type Rgb = readonly [number, number, number];
 type Matrix = readonly [Rgb, Rgb, Rgb];
 type Convert = (channels: Rgb) => Rgb;
 type Layer = { element: HTMLElement; alpha: number; level: number; frame?: number };
-type Held = { node: HTMLElement; value: string; priority: string; painted?: string };
+type HeldProp = { value: string; priority: string; painted?: string };
+type Held = { node: HTMLElement; background: HeldProp; transition: HeldProp };
 type Root = { base: Rgb; held: Held[]; watch: MutationObserver };
 
 const EASE: Curve = [0.25, 0.1, 0.25, 1];
 const WHITE: Rgb = [255, 255, 255];
 const BACKGROUND = "background-color";
+const TRANSITION = "transition";
 const COLOR = /^(?:color\(([a-z\d-]+) |([a-z]+)\()(.+)\)$/;
 
 // Each takes linear-light channels of its space to linear-light sRGB.
@@ -184,19 +186,37 @@ const over = (under: Rgb, node: Element): Rgb => {
   return [mix(0), mix(1), mix(2)];
 };
 
+const restoreProp = (node: HTMLElement, name: string, prop: HeldProp) => {
+  const value = node.style.getPropertyValue(name);
+  const priority = node.style.getPropertyPriority(name);
+  if (value !== prop.painted || priority !== "important") {
+    prop.value = value;
+    prop.priority = priority;
+  }
+  node.style.setProperty(name, prop.value, prop.priority);
+};
+
+const paintProp = (node: HTMLElement, name: string, prop: HeldProp, value: string) => {
+  node.style.setProperty(name, value, "important");
+  prop.painted = node.style.getPropertyValue(name);
+};
+
 /**
- * Puts the page's own root backgrounds back. One the page wrote while the dim held the element
- * replaces the one saved for it.
+ * Puts the page's own root backgrounds back while `transition: none !important` is still active so
+ * computed colours resolve at once instead of mid-transition. Pass `releaseTransitions` when the
+ * dim is clearing for good.
  */
-const release = ({ held }: Root) => {
+const release = ({ held }: Root, releaseTransitions: boolean) => {
   for (const entry of held) {
-    const value = entry.node.style.getPropertyValue(BACKGROUND);
-    const priority = entry.node.style.getPropertyPriority(BACKGROUND);
-    if (value !== entry.painted || priority !== "important") {
-      entry.value = value;
-      entry.priority = priority;
+    restoreProp(entry.node, TRANSITION, entry.transition);
+    paintProp(entry.node, TRANSITION, entry.transition, "none");
+    restoreProp(entry.node, BACKGROUND, entry.background);
+  }
+  if (releaseTransitions) {
+    for (const entry of held) {
+      void getComputedStyle(entry.node).backgroundColor;
+      restoreProp(entry.node, TRANSITION, entry.transition);
     }
-    entry.node.style.setProperty(BACKGROUND, entry.value, entry.priority);
   }
 };
 
@@ -210,7 +230,7 @@ const paint = (changed = false) => {
   }
   if (light === 1) {
     if (root === undefined) return;
-    release(root);
+    release(root, true);
     root.watch.disconnect();
     root = undefined;
     return;
@@ -219,20 +239,89 @@ const paint = (changed = false) => {
   const fresh = root === undefined;
   root ??= {
     base: WHITE,
-    held: nodes.map((node) => ({ node, value: "", priority: "" })),
+    held: nodes.map((node) => ({
+      node,
+      background: { value: "", priority: "" },
+      transition: { value: "", priority: "" },
+    })),
     watch: new MutationObserver(() => paint(true)),
   };
   if (fresh) for (const node of nodes) root.watch.observe(node, { attributes: true });
   if (fresh || changed || root.watch.takeRecords().length > 0) {
-    release(root);
+    release(root, false);
     root.base = nodes.reduce(over, WHITE);
   }
   const color = `rgb(${root.base.map((channel) => Math.round(channel * light)).join(" ")})`;
-  for (const entry of root.held) {
-    entry.node.style.setProperty(BACKGROUND, color, "important");
-    entry.painted = entry.node.style.getPropertyValue(BACKGROUND);
-  }
+  for (const entry of root.held) paintProp(entry.node, BACKGROUND, entry.background, color);
   root.watch.takeRecords();
+};
+
+const containingBlock = (node: HTMLElement): HTMLElement | null => {
+  const parent = node.offsetParent;
+  if (!(parent instanceof HTMLElement)) return null;
+  if (parent === document.body || parent === document.documentElement) {
+    const position = getComputedStyle(parent).position;
+    return position === "" || position === "static" ? null : parent;
+  }
+  return parent;
+};
+
+const PIN_BLEED = 160;
+
+/**
+ * Keeps a `position: absolute` overlay aligned to the visible viewport when the document scrolls,
+ * without turning it `position: fixed`. The overlay bleeds under Safari's translucent status bar
+ * and toolbar (clamped to the document bounds so `scrollHeight` never grows), while `--sw-pin-top`
+ * and `--sw-pin-bottom` mark the visible viewport inside it for centered HUDs and hints.
+ */
+export const pinToViewport = (node: HTMLElement): (() => void) => {
+  const sync = () => {
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+    const bleed = Math.max(PIN_BLEED, window.screen.height - height);
+    const parent = containingBlock(node);
+    let viewTop: number;
+    let viewLeft: number;
+    let maxTop: number;
+    if (parent === null) {
+      maxTop = Math.max(0, document.documentElement.scrollHeight - height);
+      const maxLeft = Math.max(0, document.documentElement.scrollWidth - width);
+      viewTop = Math.min(maxTop, Math.max(0, window.scrollY));
+      viewLeft = Math.min(maxLeft, Math.max(0, window.scrollX));
+    } else {
+      const rect = parent.getBoundingClientRect();
+      maxTop = Math.max(0, parent.scrollHeight - height);
+      viewTop = -(rect.top + parent.clientTop);
+      viewLeft = -(rect.left + parent.clientLeft);
+    }
+    const bleedTop = Math.min(bleed, Math.max(0, viewTop));
+    const bleedBottom = Math.min(bleed, Math.max(0, maxTop - viewTop));
+    node.style.top = `${viewTop - bleedTop}px`;
+    node.style.left = `${viewLeft}px`;
+    node.style.right = "auto";
+    node.style.bottom = "auto";
+    node.style.width = `${width}px`;
+    node.style.height = `${height + bleedTop + bleedBottom}px`;
+    node.style.setProperty("--sw-pin-top", `${bleedTop}px`);
+    node.style.setProperty("--sw-pin-bottom", `${bleedBottom}px`);
+  };
+  sync();
+  window.addEventListener("scroll", sync, { passive: true });
+  window.addEventListener("resize", sync);
+  window.visualViewport?.addEventListener("resize", sync);
+  return () => {
+    window.removeEventListener("scroll", sync);
+    window.removeEventListener("resize", sync);
+    window.visualViewport?.removeEventListener("resize", sync);
+    node.style.top = "";
+    node.style.left = "";
+    node.style.right = "";
+    node.style.bottom = "";
+    node.style.width = "";
+    node.style.height = "";
+    node.style.removeProperty("--sw-pin-top");
+    node.style.removeProperty("--sw-pin-bottom");
+  };
 };
 
 /** Makes `element`, which must cover the page without being `position: fixed`, a {@link PageDim} of `alpha`. */

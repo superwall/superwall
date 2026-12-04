@@ -323,7 +323,10 @@ export const TELEPORT_SCREEN_CSS = `
 }
 .sw-teleport-dim-hint {
   position: absolute;
-  inset: 0;
+  top: var(--sw-pin-top, 0px);
+  right: 0;
+  bottom: var(--sw-pin-bottom, 0px);
+  left: 0;
   color: #fff;
 }
 .sw-teleport-dim .sw-teleport-dim-arrow {

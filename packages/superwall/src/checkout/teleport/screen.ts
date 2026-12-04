@@ -1,5 +1,5 @@
 import { stillness } from "../../navigation/animation";
-import { createPageDim } from "../pageDim";
+import { createPageDim, pinToViewport } from "../pageDim";
 import { FOOTER_BRAND, STATUS_MARKS, SUPERWALL_LOGO_PATHS, TELEPORT_SCREEN_CSS } from "./styles";
 
 const STYLE_ID = "sw-teleport-style";
@@ -422,6 +422,7 @@ export const createReturnDim = (): ReturnDim => {
   root.setAttribute("aria-hidden", "true");
   root.dataset.state = "open";
   document.body.append(root);
+  const unpin = pinToViewport(root);
   const dim = createPageDim(root, 0.85);
   const prompt = createPageDim(element("div", ""), PROMPT_DIM);
   dim.fade(1, stillness() ? 0 : 200, [0.23, 1, 0.32, 1]);
@@ -453,6 +454,7 @@ export const createReturnDim = (): ReturnDim => {
       dim.fade(0, stillness() ? 0 : EXIT_MS, [0.4, 0, 0.2, 1]);
       prompt.fade(0, PROMPT_MS, LINEAR);
       setTimeout(() => {
+        unpin();
         dim.remove();
         prompt.remove();
         root.remove();

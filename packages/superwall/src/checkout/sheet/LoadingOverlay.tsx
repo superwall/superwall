@@ -1,6 +1,6 @@
 import * as React from "react";
 import { isLoading, subscribeLoading } from "../loading";
-import { createPageDim, type PageDim } from "../pageDim";
+import { createPageDim, pinToViewport, type PageDim } from "../pageDim";
 
 const SPINNER = `<svg class="sw-loader-spinner" width="37" height="37" viewBox="0 0 37 37" aria-hidden="true"><rect class="sw-loader-spoke" x="15.975" y="0.99" width="5.05" height="12.02" rx="2.525" fill="white" transform="rotate(0 18.5 18.5)" style="animation-delay:-0.800s"/><rect class="sw-loader-spoke" x="15.975" y="0.99" width="5.05" height="12.02" rx="2.525" fill="white" transform="rotate(45 18.5 18.5)" style="animation-delay:-0.700s"/><rect class="sw-loader-spoke" x="15.975" y="0.99" width="5.05" height="12.02" rx="2.525" fill="white" transform="rotate(90 18.5 18.5)" style="animation-delay:-0.600s"/><rect class="sw-loader-spoke" x="15.975" y="0.99" width="5.05" height="12.02" rx="2.525" fill="white" transform="rotate(135 18.5 18.5)" style="animation-delay:-0.400s"/><rect class="sw-loader-spoke" x="15.975" y="0.99" width="5.05" height="12.02" rx="2.525" fill="white" transform="rotate(180 18.5 18.5)" style="animation-delay:-0.400s"/><rect class="sw-loader-spoke" x="15.975" y="0.99" width="5.05" height="12.02" rx="2.525" fill="white" transform="rotate(225 18.5 18.5)" style="animation-delay:-0.300s"/><rect class="sw-loader-spoke" x="15.975" y="0.99" width="5.05" height="12.02" rx="2.525" fill="white" transform="rotate(270 18.5 18.5)" style="animation-delay:-0.200s"/><rect class="sw-loader-spoke" x="15.975" y="0.99" width="5.05" height="12.02" rx="2.525" fill="white" transform="rotate(315 18.5 18.5)" style="animation-delay:-0.100s"/></svg>`;
 
@@ -9,6 +9,9 @@ const STYLE = `
   position: absolute;
   inset: 0;
   z-index: 999999;
+  box-sizing: border-box;
+  padding-top: var(--sw-pin-top, 0px);
+  padding-bottom: var(--sw-pin-bottom, 0px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -83,6 +86,9 @@ const STYLE = `
 export const LoadingOverlay = () => {
   const loading = React.useSyncExternalStore(subscribeLoading, isLoading, () => false);
   const [dim, setDim] = React.useState<PageDim>();
+  const loaderRef = React.useRef<HTMLDivElement>(null!);
+  const unpinRef = React.useRef<(() => void) | undefined>(undefined);
+  const unpinTimerRef = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const attachDim = React.useCallback((node: HTMLDivElement) => {
     const made = createPageDim(node, 0.2575);
     setDim(made);
@@ -93,8 +99,33 @@ export const LoadingOverlay = () => {
     dim?.fade(loading ? 1 : 0, loading ? 350 : 300, [0.42, 0, 0.58, 1]);
   }, [dim, loading]);
 
+  React.useEffect(() => {
+    if (unpinTimerRef.current !== undefined) {
+      clearTimeout(unpinTimerRef.current);
+      unpinTimerRef.current = undefined;
+    }
+    if (loading) {
+      unpinRef.current ??= pinToViewport(loaderRef.current);
+    } else if (unpinRef.current !== undefined) {
+      unpinTimerRef.current = setTimeout(() => {
+        unpinTimerRef.current = undefined;
+        unpinRef.current?.();
+        unpinRef.current = undefined;
+      }, 300);
+    }
+  }, [loading]);
+
+  React.useEffect(
+    () => () => {
+      if (unpinTimerRef.current !== undefined) clearTimeout(unpinTimerRef.current);
+      unpinRef.current?.();
+    },
+    [],
+  );
+
   return (
     <div
+      ref={loaderRef}
       className="sw-loader"
       data-state={loading ? "active" : "inactive"}
       role="progressbar"
