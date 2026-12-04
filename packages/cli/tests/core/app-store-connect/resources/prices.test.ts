@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { afterEach, test } from "node:test";
+import { afterEach, mock, test } from "node:test";
 import { command as prices } from "@/commands/app-store-connect/store/prices";
 import { ascRoutes, link, one, page } from "../../../helpers/asc-proxy";
 import { EQUALIZATIONS, iapView, subscriptionView, USA_POINTS } from "../../../helpers/asc-store";
@@ -7,6 +7,7 @@ import { runCommand } from "../../../helpers/command";
 
 afterEach(() => {
   process.exitCode = 0;
+  mock.timers.reset();
 });
 
 const SUBSCRIPTION_PRICES =
@@ -49,7 +50,7 @@ test("set prices a subscription in its base territory and equalizes every territ
       },
     },
   ]);
-  assert.deepEqual(result.said("success"), ["Priced at 4.99 in USA, equalized across 2 territories"]);
+  assert.deepEqual(result.said("success"), ["Priced at 4.99 in USA, equalized across 2 territories, effective 2026-12-01"]);
 });
 
 test("set on a subscription sold nowhere asks for availability first", async () => {
@@ -147,4 +148,57 @@ test("set priced in a territory the subscription isn't sold in prices only the t
     ],
   );
   assert.deepEqual(result.said("success"), ["Priced at 3.99 in GBR, equalized across 2 territories"]);
+});
+
+function approvedSubscription(state: string): Record<string, unknown> {
+  return {
+    ...subscriptionView("601"),
+    "GET /v1/subscriptions/601?fields[subscriptions]=state": { data: one("subscriptions", "601", { state }) },
+    [USA_POINTS("601")]: page([one("subscriptionPricePoints", "P-USA", { customerPrice: "34.99" })]),
+    [EQUALIZATIONS("P-USA")]: page([]),
+    "PATCH /v1/subscriptions/601": { data: one("subscriptions", "601") },
+  };
+}
+
+const sentStartDates = (writes: () => { body?: unknown }[]) =>
+  (writes()[0]?.body as { included: { attributes: { startDate: unknown } }[] }).included.map((price) => price.attributes.startDate);
+
+test("set on an approved subscription without --start-date schedules the change for tomorrow", async () => {
+  mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-02T23:30:00Z") });
+  const { api, writes } = ascRoutes(approvedSubscription("READY_FOR_SALE"));
+  const result = await runCommand(prices, { api, words: ["set"], flags: { subscription: "601", price: "34.99" } });
+  assert.deepEqual(sentStartDates(writes), ["2026-12-03"]);
+  assert.deepEqual(result.said("success"), ["Priced at 34.99 in USA, equalized across 1 territory, effective 2026-12-03"]);
+});
+
+test("set on an approved subscription refuses a --start-date before tomorrow without writing", async () => {
+  mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-02T08:00:00Z") });
+  const { api, writes } = ascRoutes(approvedSubscription("APPROVED"));
+  const result = await runCommand(prices, { api, words: ["set"], flags: { subscription: "601", price: "34.99", startDate: "2026-12-02" } });
+  assert.deepEqual(writes(), []);
+  assert.deepEqual(result.said("error"), ["Subscription 601 is APPROVED, so a price change must start on or after 2026-12-03: --start-date 2026-12-03"]);
+  const later = await runCommand(prices, { api, words: ["set"], flags: { subscription: "601", price: "34.99", startDate: "2026-12-10" } });
+  assert.deepEqual(sentStartDates(writes), ["2026-12-10"]);
+  assert.deepEqual(later.said("success"), ["Priced at 34.99 in USA, equalized across 1 territory, effective 2026-12-10"]);
+});
+
+test("set on a subscription whose state Apple doesn't return is treated as approved", async () => {
+  mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-02T08:00:00Z") });
+  const { api, writes } = ascRoutes({ ...approvedSubscription("APPROVED"), "GET /v1/subscriptions/601?fields[subscriptions]=state": { data: one("subscriptions", "601") } });
+  await runCommand(prices, { api, words: ["set"], flags: { subscription: "601", price: "34.99" } });
+  assert.deepEqual(sentStartDates(writes), ["2026-12-03"]);
+});
+
+test("set on a subscription that was never approved still replaces its initial price", async () => {
+  const { api, writes } = ascRoutes(approvedSubscription("MISSING_METADATA"));
+  const result = await runCommand(prices, { api, words: ["set"], flags: { subscription: "601", price: "34.99" } });
+  assert.deepEqual(sentStartDates(writes), [null]);
+  assert.deepEqual(result.said("success"), ["Priced at 34.99 in USA, equalized across 1 territory"]);
+});
+
+test("set on a subscription Apple can't find says so before writing", async () => {
+  const { api, writes } = ascRoutes({ ...approvedSubscription("APPROVED"), "GET /v1/subscriptions/601?fields[subscriptions]=state": { data: null } });
+  const result = await runCommand(prices, { api, words: ["set"], flags: { subscription: "601", price: "34.99" } });
+  assert.deepEqual(writes(), []);
+  assert.deepEqual(result.said("error"), ["No subscription 601."]);
 });

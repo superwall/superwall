@@ -7,6 +7,11 @@ import type { SuperwallNotificationsConfig } from "./notifications";
 import type { SuperwallPresentationConfig } from "./presentation";
 import type { SuperwallPostPurchase } from "./postPurchase";
 import type { SuperwallProductSlotInput } from "./products";
+import type {
+  SuperwallPerPlatform,
+  SuperwallPlatformSettingKey,
+  SuperwallPlatformValues,
+} from "./platformSettings";
 import type { SuperwallTeleportConfig } from "./teleport";
 
 export type SuperwallIntroductoryOfferEligibility = "automatic" | "eligible" | "ineligible";
@@ -14,7 +19,9 @@ export type SuperwallIntroductoryOfferEligibility = "automatic" | "eligible" | "
 /**
  * A paywall's contract: product slots, presentation, gating, notifications,
  * and localization. The session reads it at render time and the build reads
- * it at push time.
+ * it at push time. Every setting but `products`, `checkout`, `localization`
+ * and `teleport` takes one value for every platform or one per platform,
+ * like a product slot: `scrollEnabled: { ios: false, android: true }`.
  */
 export type SuperwallConfig<
   TLocale extends string = string,
@@ -33,14 +40,14 @@ export type SuperwallConfig<
    * How the native SDK presents the paywall: style and drawer/popup
    * geometry. Default: `{ style: "fullscreen" }`.
    */
-  presentation?: SuperwallPresentationConfig;
+  presentation?: SuperwallPerPlatform<SuperwallPresentationConfig>;
 
   /**
    * Background color painted behind the paywall while it loads and as the web
    * document background. String shorthand = light mode; `{ light, dark }` adds
    * a dark-mode color. Default: the platform default.
    */
-  background?: SuperwallBackgroundConfig;
+  background?: SuperwallPerPlatform<SuperwallBackgroundConfig>;
 
   /**
    * What every page is padded with: `"safe-area"` (the device's safe area,
@@ -48,22 +55,26 @@ export type SuperwallConfig<
    * or one value per edge. Chrome that sits over the bars on purpose reads
    * `--sw-safe-area-inset-*` instead. Default: `"safe-area"`.
    */
-  insets?: SuperwallInsetsConfig;
+  insets?: SuperwallPerPlatform<SuperwallInsetsConfig>;
 
   /**
    * Whether the feature behind the placement is gated on a purchase.
    * Default: `"nonGated"`.
    */
-  featureGating?: "gated" | "nonGated";
+  featureGating?: SuperwallPerPlatform<"gated" | "nonGated">;
 
   /** Forward game controller input to the paywall. Default: `false`. */
-  gameControllerEnabled?: boolean;
+  gameControllerEnabled?: SuperwallPerPlatform<boolean>;
 
-  /** Whether the webview scrolls. Default: `true`. */
-  scrollEnabled?: boolean;
+  /**
+   * Whether the webview scrolls. On Android `false` also blocks scroll areas
+   * inside the page, so `{ ios: false, android: true }` is the usual choice
+   * for a paywall that ships to both. Default: `true`.
+   */
+  scrollEnabled?: SuperwallPerPlatform<boolean>;
 
   /** Cache the paywall on device for instant presentation. Default: `true`. */
-  onDeviceCacheEnabled?: boolean;
+  onDeviceCacheEnabled?: SuperwallPerPlatform<boolean>;
 
   /**
    * How the SDK decides introductory-offer (trial) eligibility for this
@@ -71,7 +82,7 @@ export type SuperwallConfig<
    * `"ineligible"` force the answer — useful to preview or ship the one
    * variant regardless of the shopper's history. Default: `"automatic"`.
    */
-  introductoryOfferEligibility?: SuperwallIntroductoryOfferEligibility;
+  introductoryOfferEligibility?: SuperwallPerPlatform<SuperwallIntroductoryOfferEligibility>;
 
   /**
    * What happens once a purchase completes: `"dismiss"` (default), `"stay"`
@@ -79,13 +90,15 @@ export type SuperwallConfig<
    * `{ redirect: url }`. See `SuperwallPostPurchase`. A `purchase()` call can
    * override it per button.
    */
-  postPurchase?: SuperwallPostPurchase;
+  postPurchase?:
+    | SuperwallPostPurchase
+    | SuperwallPlatformValues<"dismiss" | "stay", SuperwallPostPurchase>;
 
   /**
    * Local notifications the paywall schedules (e.g. trial reminders).
    * Default: none.
    */
-  notifications?: SuperwallNotificationsConfig;
+  notifications?: SuperwallPerPlatform<SuperwallNotificationsConfig>;
 
   /**
    * Message catalogs and the fallback locale for `t()`. Default:
@@ -107,8 +120,28 @@ export type SuperwallConfig<
    * everything else is refused by the browser until it is named here.
    * Default: none. See `SuperwallAllowedHostsConfig`.
    */
-  allowedHosts?: SuperwallAllowedHostsConfig;
+  allowedHosts?: SuperwallPerPlatform<SuperwallAllowedHostsConfig>;
 };
+
+export type SuperwallPlatformSettingValues = {
+  presentation: SuperwallPresentationConfig;
+  background: SuperwallBackgroundConfig;
+  insets: SuperwallInsetsConfig;
+  featureGating: "gated" | "nonGated";
+  gameControllerEnabled: boolean;
+  scrollEnabled: boolean;
+  onDeviceCacheEnabled: boolean;
+  introductoryOfferEligibility: SuperwallIntroductoryOfferEligibility;
+  postPurchase: SuperwallPostPurchase;
+  notifications: SuperwallNotificationsConfig;
+  allowedHosts: SuperwallAllowedHostsConfig;
+};
+
+export type SuperwallResolvedConfig<
+  TLocale extends string = string,
+  TStripeReference extends string = string,
+> = Omit<SuperwallConfig<TLocale, TStripeReference>, SuperwallPlatformSettingKey> &
+  Partial<SuperwallPlatformSettingValues>;
 
 export {
   allowedHostsOf,
@@ -148,9 +181,25 @@ export type {
   SuperwallTrialReminderNotification,
   SuperwallTrialReminderStaticConfig,
 } from "./notifications";
-export { normalizePlatform, SUPERWALL_PLATFORMS, type SuperwallPlatform } from "./platforms";
+export {
+  normalizePlatform,
+  platformOfDevice,
+  SUPERWALL_PLATFORMS,
+  type SuperwallPlatform,
+} from "./platforms";
 export { dismissesOnPurchase, type SuperwallPostPurchase } from "./postPurchase";
 export type { SuperwallPresentationConfig, SuperwallPresentationStyle } from "./presentation";
+export {
+  configFor,
+  hasPlatformSettings,
+  isPlatformSetting,
+  isPlatformValues,
+  PLATFORM_SETTING_KEYS,
+  valueFor,
+  type SuperwallPerPlatform,
+  type SuperwallPlatformSettingKey,
+  type SuperwallPlatformValues,
+} from "./platformSettings";
 export {
   teleportOf,
   type ResolvedTeleport,

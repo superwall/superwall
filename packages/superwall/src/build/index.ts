@@ -3,6 +3,7 @@ import * as path from "node:path";
 import {
   backgroundOf,
   checkoutModeOf,
+  configFor,
   normalizePlatform,
   resolveLocale,
   teleportOf,
@@ -32,6 +33,7 @@ import {
   resolveConfigProducts,
   resolveProductIds,
   type ProductCatalogue,
+  type ProductStores,
 } from "./products";
 import { paywallSettingsOf, type PaywallSettings } from "./settings";
 import { loadSurfaceConfig } from "../config/load";
@@ -72,6 +74,7 @@ export type BuildOptions = {
   assetBaseUrl?: string;
   platform?: string;
   catalogue?: ProductCatalogue;
+  stores?: ProductStores;
 };
 
 export const titleCase = (id: string): string =>
@@ -109,7 +112,7 @@ export const buildSnapshot = async (
   const { definition, config } = await loadSurfaceConfig(surface);
   const products = resolveProductIds(config, surface, platform);
   const billingPlans = resolveBillingPlans(config, surface, platform);
-  const settings = paywallSettingsOf(config);
+  const settings = paywallSettingsOf(config, platform);
   const locales = localesOf(project, surface, definition);
 
   const entry: Omit<EntrySourceOptions, "target"> = {
@@ -119,12 +122,19 @@ export const buildSnapshot = async (
     config,
     products: platform === undefined ? undefined : products,
     inlineProducts:
-      platform === undefined ? undefined : inlineProductsOf(products, options.catalogue),
+      platform === undefined
+        ? undefined
+        : inlineProductsOf(products, options.catalogue, options.stores),
   };
   fs.writeFileSync(path.join(entryDir, "entry.jsx"), entrySource(entry));
   fs.writeFileSync(
     path.join(entryDir, "index.html"),
-    renderDocument({ title: `${surface.id} — superwall`, config, entry: "./entry.jsx" }),
+    renderDocument({
+      title: `${surface.id} — superwall`,
+      config,
+      entry: "./entry.jsx",
+      platform,
+    }),
   );
 
   let collected: CollectedAssets = { assets: [], routes: {}, externalSources: [] };
@@ -212,7 +222,7 @@ export const buildSnapshot = async (
     products,
     billingPlans,
     checkout: checkoutModeOf(config.checkout),
-    background: backgroundOf(config.background),
+    background: backgroundOf(configFor(config, platform)?.background),
     settings,
     snapshotId: sha256(html),
     html,

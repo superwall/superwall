@@ -13,6 +13,7 @@ import type {
 import type {
   SuperwallCheckoutMode,
   SuperwallConfig,
+  SuperwallResolvedConfig,
   SuperwallPostPurchase,
   SuperwallPrepaidCards,
 } from "../config";
@@ -106,7 +107,7 @@ export type SuperwallIntroductoryOfferState = {
 
 export type SuperwallRuntimeSnapshot<out TProduct extends SuperwallProduct = SuperwallProduct> = {
   status: SuperwallRuntimeStatus;
-  config?: SuperwallConfig;
+  config?: SuperwallResolvedConfig;
   paywall?: SuperwallPaywallIdentity;
   products: readonly TProduct[];
   productsByReference: Readonly<Record<string, TProduct>>;

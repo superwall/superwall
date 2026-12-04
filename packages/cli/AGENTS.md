@@ -264,6 +264,10 @@ skill.
   On `asc post|patch` each flat `-d` becomes an attribute or relationship of
   `data`, except the JSON:API top-level members `included` and `meta`, which
   stay beside `data` (Apple's inline creates); a whole `data:={…}` is sent as given.
+  A relationship value is an id or a `{type?, id}` object; anything else throws
+  before the schema check, so `--force` never sends `[object Object]`. The
+  check then requires string linkage ids, in `data` and in each `included`
+  entry, and an `included` entry of the same type for every `${local}` id.
 - **`asc get` takes its Accept from Apple's spec.** A few App Store Connect
   reads (`perfPowerMetrics`, `performanceOverviews`, `diagnosticSignatures/{id}/logs`)
   answer only a vendor `+json` type and refuse `application/json` with 406, so
@@ -731,7 +735,13 @@ Rationale that used to sit in comments. Keep it here, next to the rules.
   point in the base territory (paging, since Apple has no price filter), read
   its equalizations and write one price per available territory in a single
   `PATCH /v1/subscriptions/{id}` with inline `included` entries; in-app
-  purchases post a schedule and Apple equalizes. A dry run still sends the
+  purchases post a schedule and Apple equalizes. `prices set` reads the
+  subscription's `state` first: Apple reads a price with no `startDate` as the
+  initial price and refuses it once the subscription was approved, and refuses
+  a date before tomorrow. Never-approved states keep `startDate: null`; any
+  other state (an unknown one included) defaults to UTC tomorrow, which is never
+  before Apple's Pacific tomorrow, and refuses an earlier date before the PATCH.
+  `subscriptions create` always writes the initial price. A dry run still sends the
   reads whose path it knows (they make the plan exact) and plans every write
   and every read that depends on one, with `${name}` placeholders for ids Apple
   would return; Apple's own inline ids use the same `${…}` form. A failed step

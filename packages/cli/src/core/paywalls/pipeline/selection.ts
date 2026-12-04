@@ -51,13 +51,25 @@ export function parseIds(values: readonly string[]): string[] {
     .filter((entry) => entry.length > 0);
 }
 
+export function skippedDiagnostics(project: FrameworkProject): string[] {
+  const owned = new Set(project.surfaces.flatMap((surface) => surface.diagnostics ?? []));
+  return project.diagnostics.filter((diagnostic) => !owned.has(diagnostic));
+}
+
+function skippedReport(skipped: readonly string[]): string {
+  if (skipped.length === 0) return "";
+  const count = skipped.length === 1 ? "1 directory was" : `${skipped.length} directories were`;
+  return `\n\n${count} skipped:\n${skipped.join("\n")}`;
+}
+
 export function selectSurfaces(project: FrameworkProject, ids: readonly string[]): FrameworkSurface[] {
   const wanted = parseIds(ids);
   const known = project.surfaces.map((surface) => surface.id).join(", ");
+  const skipped = skippedDiagnostics(project);
 
   if (wanted.length === 0) {
     if (project.surfaces.length === 0) {
-      throw new Error(`No paywalls or funnels found — ${LAYOUT_HINT}.`);
+      throw new Error(`No paywalls or funnels found — ${LAYOUT_HINT}.${skippedReport(skipped)}`);
     }
     return [...project.surfaces];
   }
@@ -68,7 +80,8 @@ export function selectSurfaces(project: FrameworkProject, ids: readonly string[]
     if (matches.length === 0) {
       throw new Error(
         `No paywall or funnel named "${id}"` +
-          (known ? ` — this project has: ${known}.` : ` — ${LAYOUT_HINT}.`),
+          (known ? ` — this project has: ${known}.` : ` — ${LAYOUT_HINT}.`) +
+          skippedReport(skipped),
       );
     }
     if (matches.length > 1) {
@@ -81,8 +94,8 @@ export function selectSurfaces(project: FrameworkProject, ids: readonly string[]
   return selected;
 }
 
-export function requireClean(surfaces: readonly FrameworkSurface[]): void {
-  const problems = surfaces.flatMap((surface) => surface.diagnostics ?? []);
+export function requireClean(surfaces: readonly FrameworkSurface[], skipped: readonly string[] = []): void {
+  const problems = [...skipped, ...surfaces.flatMap((surface) => surface.diagnostics ?? [])];
   if (problems.length === 0) return;
   throw new Error(
     [...problems, "", "Publishing is immutable — fix these first, then push again."].join("\n"),

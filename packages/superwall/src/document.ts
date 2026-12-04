@@ -1,8 +1,11 @@
 import {
   backgroundOf,
+  configFor,
   type ResolvedBackground,
   type SuperwallConfig,
   type SuperwallDeviceVariables,
+  type SuperwallPlatform,
+  type SuperwallResolvedConfig,
 } from "@superwall/runtime";
 import { cutoutOf, idiomOf, modelOf, platformOf } from "./device";
 import type { SuperwallHost } from "./host";
@@ -11,18 +14,22 @@ export const SUPERWALL_GENERATION = 5;
 
 export type DocumentPresentation = "fullscreen" | "modal" | "drawer" | "popup";
 
-const presentationOf = (config: SuperwallConfig | undefined): DocumentPresentation => {
+const presentationOf = (config: SuperwallResolvedConfig | undefined): DocumentPresentation => {
   const style = config?.presentation?.style;
   return style === "modal" || style === "drawer" || style === "popup" ? style : "fullscreen";
 };
 
 export const documentAttributes = (
-  config: SuperwallConfig | undefined,
-): Record<string, string> => ({
-  "data-sw-generation": String(SUPERWALL_GENERATION),
-  "data-sw-scroll": String(config?.scrollEnabled ?? true),
-  "data-sw-presentation": presentationOf(config),
-});
+  authored: SuperwallConfig | undefined,
+  platform?: SuperwallPlatform,
+): Record<string, string> => {
+  const config = configFor(authored, platform);
+  return {
+    "data-sw-generation": String(SUPERWALL_GENERATION),
+    "data-sw-scroll": String(config?.scrollEnabled ?? true),
+    "data-sw-presentation": presentationOf(config),
+  };
+};
 
 export const HOST_ATTRIBUTE_NAMES = [
   "data-sw-platform",
@@ -87,14 +94,15 @@ export type DocumentOptions = {
   title: string;
   config: SuperwallConfig;
   entry: string;
+  platform?: SuperwallPlatform;
 };
 
-export const renderDocument = ({ title, config, entry }: DocumentOptions): string => {
-  const attributes = Object.entries(documentAttributes(config))
+export const renderDocument = ({ title, config, entry, platform }: DocumentOptions): string => {
+  const attributes = Object.entries(documentAttributes(config, platform))
     .map(([name, value]) => ` ${name}="${value}"`)
     .join("");
 
-  const background = backgroundOf(config.background);
+  const background = backgroundOf(configFor(config, platform)?.background);
   const style = background ? ` style="background-color:${background.light}"` : "";
 
   return `<!doctype html>

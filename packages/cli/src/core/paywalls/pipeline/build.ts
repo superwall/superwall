@@ -15,7 +15,7 @@ import { VERSION } from "@/environment";
 import type { CommandOutput } from "@/program/output";
 import { ui } from "@/ui";
 import { kb, took } from "./output";
-import { parseIds, requireProject, resolveProjectDir, selectSurfaces } from "./selection";
+import { parseIds, requireProject, resolveProjectDir, selectSurfaces, skippedDiagnostics } from "./selection";
 
 const PLATFORMS = new Set(["ios", "android", "web"]);
 
@@ -91,6 +91,7 @@ export async function runBuildPipeline(context: BuildContext, options: BuildInpu
   const out = path.resolve(options.out ?? path.join(project.superwallDir, ".superwall", "build"));
 
   context.output.render({ kind: "intro", text: `Superwall ${pc.dim(`v${VERSION}`)}` });
+  for (const problem of skippedDiagnostics(project)) ui.warn(problem);
   for (const surface of surfaces) {
     for (const problem of surface.diagnostics ?? []) ui.warn(problem);
   }
