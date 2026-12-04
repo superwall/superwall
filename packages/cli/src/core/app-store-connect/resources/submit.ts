@@ -12,6 +12,7 @@ interface SubmitInput {
   group: string[];
   iap: string[];
   team: string | undefined;
+  key: string | undefined;
 }
 
 export interface SubmissionItem {
@@ -61,7 +62,7 @@ export async function runAscSubmit(ctx: CommandContext<"required">, input: Submi
   ];
   if (!input.ascApp) throw new UsageError("Pass --asc-app <id|bundle id>: the App Store app to submit for.");
   if (wanted.length === 0) throw new UsageError("Say what to submit: --subscription, --group or --iap <id>, each as often as needed.");
-  const session = await createAscSession(ctx, input.team);
+  const session = await createAscSession(ctx, { team: input.team, key: input.key });
   const app = await resolveAscAppId(session, input.ascApp);
   const items = [];
   for (const { kind, id } of wanted) {

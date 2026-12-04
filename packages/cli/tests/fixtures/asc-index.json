@@ -1,4 +1,5 @@
 {
+  "format": 3,
   "specVersion": "4.4",
   "openapi": "3.0.1",
   "generatedFrom": "https://developer.apple.com/sample-code/app-store-connect/app-store-connect-openapi-specification.zip",
@@ -6986,7 +6987,7 @@
       },
       "patch": {
         "opId": "appClipDefaultExperiences_releaseWithAppStoreVersion_updateToOneRelationship",
-        "dataType": "appStoreVersions"
+        "dataType": "appStoreVersions", "linkage": "one"
       }
     },
     "/v1/appClipDefaultExperiences/{id}/releaseWithAppStoreVersion": {
@@ -7111,10 +7112,10 @@
         "query": ["limit"]
       },
       "post": {
-        "opId": "appCustomProductPageLocalizations_searchKeywords_createToManyRelationship"
+        "opId": "appCustomProductPageLocalizations_searchKeywords_createToManyRelationship", "dataType": "appKeywords", "linkage": "many"
       },
       "delete": {
-        "opId": "appCustomProductPageLocalizations_searchKeywords_deleteToManyRelationship"
+        "opId": "appCustomProductPageLocalizations_searchKeywords_deleteToManyRelationship", "dataType": "appKeywords", "linkage": "many"
       }
     },
     "/v1/appCustomProductPageLocalizations/{id}/searchKeywords": {
@@ -7190,7 +7191,7 @@
     },
     "/v1/appEncryptionDeclarations/{id}/relationships/builds": {
       "post": {
-        "opId": "appEncryptionDeclarations_builds_createToManyRelationship",
+        "opId": "appEncryptionDeclarations_builds_createToManyRelationship", "dataType": "builds", "linkage": "many",
         "deprecated": true
       }
     },
@@ -7330,7 +7331,7 @@
     },
     "/v1/appPreviewSets/{id}/relationships/appPreviews": {
       "get": { "opId": "appPreviewSets_appPreviews_getToManyRelationship", "query": ["limit"] },
-      "patch": { "opId": "appPreviewSets_appPreviews_replaceToManyRelationship" }
+      "patch": { "opId": "appPreviewSets_appPreviews_replaceToManyRelationship", "dataType": "appPreviews", "linkage": "many" }
     },
     "/v1/appPreviewSets/{id}/appPreviews": {
       "get": {
@@ -7407,7 +7408,7 @@
         "opId": "appScreenshotSets_appScreenshots_getToManyRelationship",
         "query": ["limit"]
       },
-      "patch": { "opId": "appScreenshotSets_appScreenshots_replaceToManyRelationship" }
+      "patch": { "opId": "appScreenshotSets_appScreenshots_replaceToManyRelationship", "dataType": "appScreenshots", "linkage": "many" }
     },
     "/v1/appScreenshotSets/{id}/appScreenshots": {
       "get": {
@@ -7595,8 +7596,8 @@
         "opId": "appStoreVersionLocalizations_searchKeywords_getToManyRelationship",
         "query": ["limit"]
       },
-      "post": { "opId": "appStoreVersionLocalizations_searchKeywords_createToManyRelationship" },
-      "delete": { "opId": "appStoreVersionLocalizations_searchKeywords_deleteToManyRelationship" }
+      "post": { "opId": "appStoreVersionLocalizations_searchKeywords_createToManyRelationship", "dataType": "appKeywords", "linkage": "many" },
+      "delete": { "opId": "appStoreVersionLocalizations_searchKeywords_deleteToManyRelationship", "dataType": "appKeywords", "linkage": "many" }
     },
     "/v1/appStoreVersionLocalizations/{id}/searchKeywords": {
       "get": {
@@ -7622,7 +7623,7 @@
       "get": { "opId": "appStoreVersions_appClipDefaultExperience_getToOneRelationship" },
       "patch": {
         "opId": "appStoreVersions_appClipDefaultExperience_updateToOneRelationship",
-        "dataType": "appClipDefaultExperiences"
+        "dataType": "appClipDefaultExperiences", "linkage": "one"
       }
     },
     "/v1/appStoreVersions/{id}/appClipDefaultExperience": {
@@ -7746,7 +7747,7 @@
     },
     "/v1/appStoreVersions/{id}/relationships/build": {
       "get": { "opId": "appStoreVersions_build_getToOneRelationship" },
-      "patch": { "opId": "appStoreVersions_build_updateToOneRelationship", "dataType": "builds" }
+      "patch": { "opId": "appStoreVersions_build_updateToOneRelationship", "dataType": "builds", "linkage": "one" }
     },
     "/v1/appStoreVersions/{id}/build": {
       "get": { "opId": "appStoreVersions_build_getToOneRelated", "query": ["fields[builds]"] }
@@ -8172,7 +8173,7 @@
       }
     },
     "/v1/apps/{id}/relationships/betaTesters": {
-      "delete": { "opId": "apps_betaTesters_deleteToManyRelationship" }
+      "delete": { "opId": "apps_betaTesters_deleteToManyRelationship", "dataType": "betaTesters", "linkage": "many" }
     },
     "/v1/apps/{id}/relationships/buildUploads": {
       "get": { "opId": "apps_buildUploads_getToManyRelationship", "query": ["limit"] }
@@ -8387,6 +8388,7 @@
     "/v1/apps/{id}/perfPowerMetrics": {
       "get": {
         "opId": "apps_perfPowerMetrics_getToManyRelated",
+        "accept": "application/vnd.apple.xcode-metrics+json",
         "query": ["filter[platform]", "filter[metricType]", "filter[deviceType]"]
       }
     },
@@ -8401,7 +8403,7 @@
     },
     "/v1/apps/{id}/relationships/promotedPurchases": {
       "get": { "opId": "apps_promotedPurchases_getToManyRelationship", "query": ["limit"] },
-      "patch": { "opId": "apps_promotedPurchases_replaceToManyRelationship" }
+      "patch": { "opId": "apps_promotedPurchases_replaceToManyRelationship", "dataType": "promotedPurchases", "linkage": "many" }
     },
     "/v1/apps/{id}/promotedPurchases": {
       "get": {
@@ -8584,8 +8586,8 @@
     },
     "/v1/betaGroups/{id}/relationships/betaTesters": {
       "get": { "opId": "betaGroups_betaTesters_getToManyRelationship", "query": ["limit"] },
-      "post": { "opId": "betaGroups_betaTesters_createToManyRelationship" },
-      "delete": { "opId": "betaGroups_betaTesters_deleteToManyRelationship" }
+      "post": { "opId": "betaGroups_betaTesters_createToManyRelationship", "dataType": "betaTesters", "linkage": "many" },
+      "delete": { "opId": "betaGroups_betaTesters_deleteToManyRelationship", "dataType": "betaTesters", "linkage": "many" }
     },
     "/v1/betaGroups/{id}/betaTesters": {
       "get": {
@@ -8595,8 +8597,8 @@
     },
     "/v1/betaGroups/{id}/relationships/builds": {
       "get": { "opId": "betaGroups_builds_getToManyRelationship", "query": ["limit"] },
-      "post": { "opId": "betaGroups_builds_createToManyRelationship" },
-      "delete": { "opId": "betaGroups_builds_deleteToManyRelationship" }
+      "post": { "opId": "betaGroups_builds_createToManyRelationship", "dataType": "builds", "linkage": "many" },
+      "delete": { "opId": "betaGroups_builds_deleteToManyRelationship", "dataType": "builds", "linkage": "many" }
     },
     "/v1/betaGroups/{id}/builds": {
       "get": { "opId": "betaGroups_builds_getToManyRelated", "query": ["fields[builds]", "limit"] }
@@ -8609,15 +8611,15 @@
     },
     "/v1/betaTesters/{id}/relationships/apps": {
       "get": { "opId": "betaTesters_apps_getToManyRelationship", "query": ["limit"] },
-      "delete": { "opId": "betaTesters_apps_deleteToManyRelationship" }
+      "delete": { "opId": "betaTesters_apps_deleteToManyRelationship", "dataType": "apps", "linkage": "many" }
     },
     "/v1/betaTesters/{id}/apps": {
       "get": { "opId": "betaTesters_apps_getToManyRelated", "query": ["fields[apps]", "limit"] }
     },
     "/v1/betaTesters/{id}/relationships/betaGroups": {
       "get": { "opId": "betaTesters_betaGroups_getToManyRelationship", "query": ["limit"] },
-      "post": { "opId": "betaTesters_betaGroups_createToManyRelationship" },
-      "delete": { "opId": "betaTesters_betaGroups_deleteToManyRelationship" }
+      "post": { "opId": "betaTesters_betaGroups_createToManyRelationship", "dataType": "betaGroups", "linkage": "many" },
+      "delete": { "opId": "betaTesters_betaGroups_deleteToManyRelationship", "dataType": "betaGroups", "linkage": "many" }
     },
     "/v1/betaTesters/{id}/betaGroups": {
       "get": {
@@ -8627,8 +8629,8 @@
     },
     "/v1/betaTesters/{id}/relationships/builds": {
       "get": { "opId": "betaTesters_builds_getToManyRelationship", "query": ["limit"] },
-      "post": { "opId": "betaTesters_builds_createToManyRelationship" },
-      "delete": { "opId": "betaTesters_builds_deleteToManyRelationship" }
+      "post": { "opId": "betaTesters_builds_createToManyRelationship", "dataType": "builds", "linkage": "many" },
+      "delete": { "opId": "betaTesters_builds_deleteToManyRelationship", "dataType": "builds", "linkage": "many" }
     },
     "/v1/betaTesters/{id}/builds": {
       "get": { "opId": "betaTesters_builds_getToManyRelated", "query": ["fields[builds]", "limit"] }
@@ -8727,7 +8729,7 @@
       "get": { "opId": "builds_appEncryptionDeclaration_getToOneRelationship" },
       "patch": {
         "opId": "builds_appEncryptionDeclaration_updateToOneRelationship",
-        "dataType": "appEncryptionDeclarations"
+        "dataType": "appEncryptionDeclarations", "linkage": "one"
       }
     },
     "/v1/builds/{id}/appEncryptionDeclaration": {
@@ -8781,8 +8783,8 @@
       }
     },
     "/v1/builds/{id}/relationships/betaGroups": {
-      "post": { "opId": "builds_betaGroups_createToManyRelationship" },
-      "delete": { "opId": "builds_betaGroups_deleteToManyRelationship" }
+      "post": { "opId": "builds_betaGroups_createToManyRelationship", "dataType": "betaGroups", "linkage": "many" },
+      "delete": { "opId": "builds_betaGroups_deleteToManyRelationship", "dataType": "betaGroups", "linkage": "many" }
     },
     "/v1/builds/{id}/relationships/buildBetaDetail": {
       "get": { "opId": "builds_buildBetaDetail_getToOneRelationship" }
@@ -8810,8 +8812,8 @@
     },
     "/v1/builds/{id}/relationships/individualTesters": {
       "get": { "opId": "builds_individualTesters_getToManyRelationship", "query": ["limit"] },
-      "post": { "opId": "builds_individualTesters_createToManyRelationship" },
-      "delete": { "opId": "builds_individualTesters_deleteToManyRelationship" }
+      "post": { "opId": "builds_individualTesters_createToManyRelationship", "dataType": "betaTesters", "linkage": "many" },
+      "delete": { "opId": "builds_individualTesters_deleteToManyRelationship", "dataType": "betaTesters", "linkage": "many" }
     },
     "/v1/builds/{id}/individualTesters": {
       "get": {
@@ -8822,6 +8824,7 @@
     "/v1/builds/{id}/perfPowerMetrics": {
       "get": {
         "opId": "builds_perfPowerMetrics_getToManyRelated",
+        "accept": "application/vnd.apple.xcode-metrics+json",
         "query": ["filter[platform]", "filter[metricType]", "filter[deviceType]"]
       }
     },
@@ -9168,7 +9171,11 @@
       }
     },
     "/v1/diagnosticSignatures/{id}/logs": {
-      "get": { "opId": "diagnosticSignatures_logs_getToManyRelated", "query": ["limit"] }
+      "get": {
+        "opId": "diagnosticSignatures_logs_getToManyRelated",
+        "accept": "application/vnd.apple.diagnostic-logs+json",
+        "query": ["limit"]
+      }
     },
     "/v1/endUserLicenseAgreements/{id}/relationships/territories": {
       "get": {
@@ -9256,7 +9263,7 @@
     "/v2/gameCenterAchievements/{id}/relationships/activity": {
       "patch": {
         "opId": "gameCenterAchievementsV2_activity_updateToOneRelationship",
-        "dataType": "gameCenterActivities"
+        "dataType": "gameCenterActivities", "linkage": "one"
       }
     },
     "/v2/gameCenterAchievements/{id}/relationships/versions": {
@@ -9282,7 +9289,7 @@
       "patch": {
         "opId": "gameCenterAchievements_activity_updateToOneRelationship",
         "deprecated": true,
-        "dataType": "gameCenterActivities"
+        "dataType": "gameCenterActivities", "linkage": "one"
       }
     },
     "/v1/gameCenterAchievements/{id}/relationships/groupAchievement": {
@@ -9293,7 +9300,7 @@
       "patch": {
         "opId": "gameCenterAchievements_groupAchievement_updateToOneRelationship",
         "deprecated": true,
-        "dataType": "gameCenterAchievements"
+        "dataType": "gameCenterAchievements", "linkage": "one"
       }
     },
     "/v1/gameCenterAchievements/{id}/groupAchievement": {
@@ -9357,31 +9364,31 @@
     },
     "/v1/gameCenterActivities/{id}/relationships/achievements": {
       "post": {
-        "opId": "gameCenterActivities_achievements_createToManyRelationship",
+        "opId": "gameCenterActivities_achievements_createToManyRelationship", "dataType": "gameCenterAchievements", "linkage": "many",
         "deprecated": true
       },
       "delete": {
-        "opId": "gameCenterActivities_achievements_deleteToManyRelationship",
+        "opId": "gameCenterActivities_achievements_deleteToManyRelationship", "dataType": "gameCenterAchievements", "linkage": "many",
         "deprecated": true
       }
     },
     "/v1/gameCenterActivities/{id}/relationships/achievementsV2": {
-      "post": { "opId": "gameCenterActivities_achievementsV2_createToManyRelationship" },
-      "delete": { "opId": "gameCenterActivities_achievementsV2_deleteToManyRelationship" }
+      "post": { "opId": "gameCenterActivities_achievementsV2_createToManyRelationship", "dataType": "gameCenterAchievements", "linkage": "many" },
+      "delete": { "opId": "gameCenterActivities_achievementsV2_deleteToManyRelationship", "dataType": "gameCenterAchievements", "linkage": "many" }
     },
     "/v1/gameCenterActivities/{id}/relationships/leaderboards": {
       "post": {
-        "opId": "gameCenterActivities_leaderboards_createToManyRelationship",
+        "opId": "gameCenterActivities_leaderboards_createToManyRelationship", "dataType": "gameCenterLeaderboards", "linkage": "many",
         "deprecated": true
       },
       "delete": {
-        "opId": "gameCenterActivities_leaderboards_deleteToManyRelationship",
+        "opId": "gameCenterActivities_leaderboards_deleteToManyRelationship", "dataType": "gameCenterLeaderboards", "linkage": "many",
         "deprecated": true
       }
     },
     "/v1/gameCenterActivities/{id}/relationships/leaderboardsV2": {
-      "post": { "opId": "gameCenterActivities_leaderboardsV2_createToManyRelationship" },
-      "delete": { "opId": "gameCenterActivities_leaderboardsV2_deleteToManyRelationship" }
+      "post": { "opId": "gameCenterActivities_leaderboardsV2_createToManyRelationship", "dataType": "gameCenterLeaderboards", "linkage": "many" },
+      "delete": { "opId": "gameCenterActivities_leaderboardsV2_deleteToManyRelationship", "dataType": "gameCenterLeaderboards", "linkage": "many" }
     },
     "/v1/gameCenterActivities/{id}/relationships/versions": {
       "get": { "opId": "gameCenterActivities_versions_getToManyRelationship", "query": ["limit"] }
@@ -9469,8 +9476,8 @@
         "opId": "gameCenterAppVersions_compatibilityVersions_getToManyRelationship",
         "query": ["limit"]
       },
-      "post": { "opId": "gameCenterAppVersions_compatibilityVersions_createToManyRelationship" },
-      "delete": { "opId": "gameCenterAppVersions_compatibilityVersions_deleteToManyRelationship" }
+      "post": { "opId": "gameCenterAppVersions_compatibilityVersions_createToManyRelationship", "dataType": "gameCenterAppVersions", "linkage": "many" },
+      "delete": { "opId": "gameCenterAppVersions_compatibilityVersions_deleteToManyRelationship", "dataType": "gameCenterAppVersions", "linkage": "many" }
     },
     "/v1/gameCenterAppVersions/{id}/compatibilityVersions": {
       "get": {
@@ -9525,13 +9532,13 @@
       "patch": {
         "opId": "gameCenterChallenges_leaderboard_updateToOneRelationship",
         "deprecated": true,
-        "dataType": "gameCenterLeaderboards"
+        "dataType": "gameCenterLeaderboards", "linkage": "one"
       }
     },
     "/v1/gameCenterChallenges/{id}/relationships/leaderboardV2": {
       "patch": {
         "opId": "gameCenterChallenges_leaderboardV2_updateToOneRelationship",
-        "dataType": "gameCenterLeaderboards"
+        "dataType": "gameCenterLeaderboards", "linkage": "one"
       }
     },
     "/v1/gameCenterChallenges/{id}/relationships/versions": {
@@ -9615,7 +9622,7 @@
     },
     "/v1/gameCenterDetails/{id}/relationships/challengesMinimumPlatformVersions": {
       "patch": {
-        "opId": "gameCenterDetails_challengesMinimumPlatformVersions_replaceToManyRelationship"
+        "opId": "gameCenterDetails_challengesMinimumPlatformVersions_replaceToManyRelationship", "dataType": "appStoreVersions", "linkage": "many"
       }
     },
     "/v1/gameCenterDetails/{id}/relationships/gameCenterAchievements": {
@@ -9625,7 +9632,7 @@
         "query": ["limit"]
       },
       "patch": {
-        "opId": "gameCenterDetails_gameCenterAchievements_replaceToManyRelationship",
+        "opId": "gameCenterDetails_gameCenterAchievements_replaceToManyRelationship", "dataType": "gameCenterAchievements", "linkage": "many",
         "deprecated": true
       }
     },
@@ -9655,7 +9662,7 @@
         "opId": "gameCenterDetails_gameCenterAchievementsV2_getToManyRelationship",
         "query": ["limit"]
       },
-      "patch": { "opId": "gameCenterDetails_gameCenterAchievementsV2_replaceToManyRelationship" }
+      "patch": { "opId": "gameCenterDetails_gameCenterAchievementsV2_replaceToManyRelationship", "dataType": "gameCenterAchievements", "linkage": "many" }
     },
     "/v1/gameCenterDetails/{id}/gameCenterAchievementsV2": {
       "get": {
@@ -9778,7 +9785,7 @@
         "query": ["limit"]
       },
       "patch": {
-        "opId": "gameCenterDetails_gameCenterLeaderboardSets_replaceToManyRelationship",
+        "opId": "gameCenterDetails_gameCenterLeaderboardSets_replaceToManyRelationship", "dataType": "gameCenterLeaderboardSets", "linkage": "many",
         "deprecated": true
       }
     },
@@ -9808,7 +9815,7 @@
         "opId": "gameCenterDetails_gameCenterLeaderboardSetsV2_getToManyRelationship",
         "query": ["limit"]
       },
-      "patch": { "opId": "gameCenterDetails_gameCenterLeaderboardSetsV2_replaceToManyRelationship" }
+      "patch": { "opId": "gameCenterDetails_gameCenterLeaderboardSetsV2_replaceToManyRelationship", "dataType": "gameCenterLeaderboardSets", "linkage": "many" }
     },
     "/v1/gameCenterDetails/{id}/gameCenterLeaderboardSetsV2": {
       "get": {
@@ -9835,7 +9842,7 @@
         "query": ["limit"]
       },
       "patch": {
-        "opId": "gameCenterDetails_gameCenterLeaderboards_replaceToManyRelationship",
+        "opId": "gameCenterDetails_gameCenterLeaderboards_replaceToManyRelationship", "dataType": "gameCenterLeaderboards", "linkage": "many",
         "deprecated": true
       }
     },
@@ -9868,7 +9875,7 @@
         "opId": "gameCenterDetails_gameCenterLeaderboardsV2_getToManyRelationship",
         "query": ["limit"]
       },
-      "patch": { "opId": "gameCenterDetails_gameCenterLeaderboardsV2_replaceToManyRelationship" }
+      "patch": { "opId": "gameCenterDetails_gameCenterLeaderboardsV2_replaceToManyRelationship", "dataType": "gameCenterLeaderboards", "linkage": "many" }
     },
     "/v1/gameCenterDetails/{id}/gameCenterLeaderboardsV2": {
       "get": {
@@ -9942,15 +9949,15 @@
         "query": ["limit"]
       },
       "post": {
-        "opId": "gameCenterEnabledVersions_compatibleVersions_createToManyRelationship",
+        "opId": "gameCenterEnabledVersions_compatibleVersions_createToManyRelationship", "dataType": "gameCenterEnabledVersions", "linkage": "many",
         "deprecated": true
       },
       "patch": {
-        "opId": "gameCenterEnabledVersions_compatibleVersions_replaceToManyRelationship",
+        "opId": "gameCenterEnabledVersions_compatibleVersions_replaceToManyRelationship", "dataType": "gameCenterEnabledVersions", "linkage": "many",
         "deprecated": true
       },
       "delete": {
-        "opId": "gameCenterEnabledVersions_compatibleVersions_deleteToManyRelationship",
+        "opId": "gameCenterEnabledVersions_compatibleVersions_deleteToManyRelationship", "dataType": "gameCenterEnabledVersions", "linkage": "many",
         "deprecated": true
       }
     },
@@ -9979,7 +9986,7 @@
         "query": ["limit"]
       },
       "patch": {
-        "opId": "gameCenterGroups_gameCenterAchievements_replaceToManyRelationship",
+        "opId": "gameCenterGroups_gameCenterAchievements_replaceToManyRelationship", "dataType": "gameCenterAchievements", "linkage": "many",
         "deprecated": true
       }
     },
@@ -10009,7 +10016,7 @@
         "opId": "gameCenterGroups_gameCenterAchievementsV2_getToManyRelationship",
         "query": ["limit"]
       },
-      "patch": { "opId": "gameCenterGroups_gameCenterAchievementsV2_replaceToManyRelationship" }
+      "patch": { "opId": "gameCenterGroups_gameCenterAchievementsV2_replaceToManyRelationship", "dataType": "gameCenterAchievements", "linkage": "many" }
     },
     "/v1/gameCenterGroups/{id}/gameCenterAchievementsV2": {
       "get": {
@@ -10132,7 +10139,7 @@
         "query": ["limit"]
       },
       "patch": {
-        "opId": "gameCenterGroups_gameCenterLeaderboardSets_replaceToManyRelationship",
+        "opId": "gameCenterGroups_gameCenterLeaderboardSets_replaceToManyRelationship", "dataType": "gameCenterLeaderboardSets", "linkage": "many",
         "deprecated": true
       }
     },
@@ -10162,7 +10169,7 @@
         "opId": "gameCenterGroups_gameCenterLeaderboardSetsV2_getToManyRelationship",
         "query": ["limit"]
       },
-      "patch": { "opId": "gameCenterGroups_gameCenterLeaderboardSetsV2_replaceToManyRelationship" }
+      "patch": { "opId": "gameCenterGroups_gameCenterLeaderboardSetsV2_replaceToManyRelationship", "dataType": "gameCenterLeaderboardSets", "linkage": "many" }
     },
     "/v1/gameCenterGroups/{id}/gameCenterLeaderboardSetsV2": {
       "get": {
@@ -10189,7 +10196,7 @@
         "query": ["limit"]
       },
       "patch": {
-        "opId": "gameCenterGroups_gameCenterLeaderboards_replaceToManyRelationship",
+        "opId": "gameCenterGroups_gameCenterLeaderboards_replaceToManyRelationship", "dataType": "gameCenterLeaderboards", "linkage": "many",
         "deprecated": true
       }
     },
@@ -10222,7 +10229,7 @@
         "opId": "gameCenterGroups_gameCenterLeaderboardsV2_getToManyRelationship",
         "query": ["limit"]
       },
-      "patch": { "opId": "gameCenterGroups_gameCenterLeaderboardsV2_replaceToManyRelationship" }
+      "patch": { "opId": "gameCenterGroups_gameCenterLeaderboardsV2_replaceToManyRelationship", "dataType": "gameCenterLeaderboards", "linkage": "many" }
     },
     "/v1/gameCenterGroups/{id}/gameCenterLeaderboardsV2": {
       "get": {
@@ -10379,13 +10386,13 @@
         "query": ["limit"]
       },
       "post": {
-        "opId": "gameCenterLeaderboardSetsV2_gameCenterLeaderboards_createToManyRelationship"
+        "opId": "gameCenterLeaderboardSetsV2_gameCenterLeaderboards_createToManyRelationship", "dataType": "gameCenterLeaderboards", "linkage": "many"
       },
       "patch": {
-        "opId": "gameCenterLeaderboardSetsV2_gameCenterLeaderboards_replaceToManyRelationship"
+        "opId": "gameCenterLeaderboardSetsV2_gameCenterLeaderboards_replaceToManyRelationship", "dataType": "gameCenterLeaderboards", "linkage": "many"
       },
       "delete": {
-        "opId": "gameCenterLeaderboardSetsV2_gameCenterLeaderboards_deleteToManyRelationship"
+        "opId": "gameCenterLeaderboardSetsV2_gameCenterLeaderboards_deleteToManyRelationship", "dataType": "gameCenterLeaderboards", "linkage": "many"
       }
     },
     "/v2/gameCenterLeaderboardSets/{id}/gameCenterLeaderboards": {
@@ -10435,15 +10442,15 @@
         "query": ["limit"]
       },
       "post": {
-        "opId": "gameCenterLeaderboardSets_gameCenterLeaderboards_createToManyRelationship",
+        "opId": "gameCenterLeaderboardSets_gameCenterLeaderboards_createToManyRelationship", "dataType": "gameCenterLeaderboards", "linkage": "many",
         "deprecated": true
       },
       "patch": {
-        "opId": "gameCenterLeaderboardSets_gameCenterLeaderboards_replaceToManyRelationship",
+        "opId": "gameCenterLeaderboardSets_gameCenterLeaderboards_replaceToManyRelationship", "dataType": "gameCenterLeaderboards", "linkage": "many",
         "deprecated": true
       },
       "delete": {
-        "opId": "gameCenterLeaderboardSets_gameCenterLeaderboards_deleteToManyRelationship",
+        "opId": "gameCenterLeaderboardSets_gameCenterLeaderboards_deleteToManyRelationship", "dataType": "gameCenterLeaderboards", "linkage": "many",
         "deprecated": true
       }
     },
@@ -10479,7 +10486,7 @@
       "patch": {
         "opId": "gameCenterLeaderboardSets_groupLeaderboardSet_updateToOneRelationship",
         "deprecated": true,
-        "dataType": "gameCenterLeaderboardSets"
+        "dataType": "gameCenterLeaderboardSets", "linkage": "one"
       }
     },
     "/v1/gameCenterLeaderboardSets/{id}/groupLeaderboardSet": {
@@ -10564,14 +10571,14 @@
       "patch": {
         "opId": "gameCenterLeaderboards_activity_updateToOneRelationship",
         "deprecated": true,
-        "dataType": "gameCenterActivities"
+        "dataType": "gameCenterActivities", "linkage": "one"
       }
     },
     "/v1/gameCenterLeaderboards/{id}/relationships/challenge": {
       "patch": {
         "opId": "gameCenterLeaderboards_challenge_updateToOneRelationship",
         "deprecated": true,
-        "dataType": "gameCenterChallenges"
+        "dataType": "gameCenterChallenges", "linkage": "one"
       }
     },
     "/v1/gameCenterLeaderboards/{id}/relationships/groupLeaderboard": {
@@ -10582,7 +10589,7 @@
       "patch": {
         "opId": "gameCenterLeaderboards_groupLeaderboard_updateToOneRelationship",
         "deprecated": true,
-        "dataType": "gameCenterLeaderboards"
+        "dataType": "gameCenterLeaderboards", "linkage": "one"
       }
     },
     "/v1/gameCenterLeaderboards/{id}/groupLeaderboard": {
@@ -10650,13 +10657,13 @@
     "/v2/gameCenterLeaderboards/{id}/relationships/activity": {
       "patch": {
         "opId": "gameCenterLeaderboardsV2_activity_updateToOneRelationship",
-        "dataType": "gameCenterActivities"
+        "dataType": "gameCenterActivities", "linkage": "one"
       }
     },
     "/v2/gameCenterLeaderboards/{id}/relationships/challenge": {
       "patch": {
         "opId": "gameCenterLeaderboardsV2_challenge_updateToOneRelationship",
-        "dataType": "gameCenterChallenges"
+        "dataType": "gameCenterChallenges", "linkage": "one"
       }
     },
     "/v2/gameCenterLeaderboards/{id}/relationships/versions": {
@@ -11233,7 +11240,7 @@
         "query": ["limit"]
       },
       "patch": {
-        "opId": "subscriptionPlanAvailabilities_availableTerritories_replaceToManyRelationship"
+        "opId": "subscriptionPlanAvailabilities_availableTerritories_replaceToManyRelationship", "dataType": "territories", "linkage": "many"
       }
     },
     "/v1/subscriptionPlanAvailabilities/{id}/availableTerritories": {
@@ -11307,7 +11314,7 @@
         "opId": "subscriptions_introductoryOffers_getToManyRelationship",
         "query": ["limit"]
       },
-      "delete": { "opId": "subscriptions_introductoryOffers_deleteToManyRelationship" }
+      "delete": { "opId": "subscriptions_introductoryOffers_deleteToManyRelationship", "dataType": "subscriptionIntroductoryOffers", "linkage": "many" }
     },
     "/v1/subscriptions/{id}/introductoryOffers": {
       "get": {
@@ -11379,7 +11386,7 @@
     },
     "/v1/subscriptions/{id}/relationships/prices": {
       "get": { "opId": "subscriptions_prices_getToManyRelationship", "query": ["limit"] },
-      "delete": { "opId": "subscriptions_prices_deleteToManyRelationship" }
+      "delete": { "opId": "subscriptions_prices_deleteToManyRelationship", "dataType": "subscriptionPrices", "linkage": "many" }
     },
     "/v1/subscriptions/{id}/prices": {
       "get": {
@@ -11483,9 +11490,9 @@
     },
     "/v1/users/{id}/relationships/visibleApps": {
       "get": { "opId": "users_visibleApps_getToManyRelationship", "query": ["limit"] },
-      "post": { "opId": "users_visibleApps_createToManyRelationship" },
-      "patch": { "opId": "users_visibleApps_replaceToManyRelationship" },
-      "delete": { "opId": "users_visibleApps_deleteToManyRelationship" }
+      "post": { "opId": "users_visibleApps_createToManyRelationship", "dataType": "apps", "linkage": "many" },
+      "patch": { "opId": "users_visibleApps_replaceToManyRelationship", "dataType": "apps", "linkage": "many" },
+      "delete": { "opId": "users_visibleApps_deleteToManyRelationship", "dataType": "apps", "linkage": "many" }
     },
     "/v1/users/{id}/visibleApps": {
       "get": { "opId": "users_visibleApps_getToManyRelated", "query": ["fields[apps]", "limit"] }

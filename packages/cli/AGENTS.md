@@ -121,7 +121,13 @@ skill.
   Projects are not a resource: `--project`
   only narrows `--app`. `asc keys`: `create` signs in to Apple, or saves a held
   key with `--key-file`; `update --team` replaces an org key; `import` reuses an
-  org key (`--from` names one); `delete` removes. Help never prints a bare
+  org key (`--from` names one); `delete` removes. An org may keep several keys
+  per Apple team; the proxy signs with the team's default (`is_default` in
+  `asc keys list`) unless `--key <key id>` sends `X-Superwall-Asc-Key-Id`, checked
+  against the org's keys before anything is sent. Without `--team` the asc
+  commands refuse only when the keys cover different teams. `keys delete --key-id`
+  and `keys update --replace` pick one key (`?key_id=`); without them the API acts
+  on the default. Nothing sets the default: it follows Apple access. Help never prints a bare
   `/path`: terminals like Ghostty link anything that starts with `/`.
 - **How the CLI finds things**: the API has no single-application endpoint, so
   an app outside the current organization is found through a paywall that names
@@ -210,7 +216,18 @@ skill.
   dropped, so the user's setup never changes what is committed. It also runs
   in the C locale (`LC_ALL=C`, no `LANGUAGE`): the clone fallback and the
   push-rejected check read git's English stderr, so a localized git would
-  otherwise fail a first push into an empty repo. `--source`
+  otherwise fail a first push into an empty repo. Source sync needs git 2.9
+  or newer (`http.extraHeader` and `core.hooksPath`): `assertGit` and
+  `artifacts push` refuse an older git with `GitTooOldError`, naming the
+  version and the path `PATH` resolved, before any token is minted, and a
+  `git --version` they cannot parse is let through for git to report. The
+  token reaches git as `http.extraHeader` in the single-quoted
+  `GIT_CONFIG_PARAMETERS`, never in argv (anyone can read it with `ps`)
+  and never in `GIT_CONFIG_COUNT`/`KEY_n`/`VALUE_n`, which git before 2.31
+  ignores and which would send the header twice on newer git; inherited
+  values of all of them are dropped. A clone or push git refuses for auth
+  says the token was refused or never reached git and names that git.
+  `--source`
   also pushes every reached app whose paywalls built the same, through any
   of its bound paywalls, as a `publish project source` commit that no version
   links (`pushProjectSource`): the source repo is per app, so a shared change
@@ -244,6 +261,18 @@ skill.
   `k:=v` typed JSON, `k[sub]` nesting; on get `-d` becomes query params, and on
   delete too unless the reference gives the endpoint a body: then the fields it
   lists as query params stay in the query and the rest go in the JSON body.
+  On `asc post|patch` each flat `-d` becomes an attribute or relationship of
+  `data`, except the JSON:API top-level members `included` and `meta`, which
+  stay beside `data` (Apple's inline creates); a whole `data:={…}` is sent as given.
+- **`asc get` takes its Accept from Apple's spec.** A few App Store Connect
+  reads (`perfPowerMetrics`, `performanceOverviews`, `diagnosticSignatures/{id}/logs`)
+  answer only a vendor `+json` type and refuse `application/json` with 406, so
+  the cached index keeps that type as `accept` and `asc get` sends it; an agent
+  never has to know it, so there is no `--accept` flag. CSV/gzip-only reads get
+  none: the client parses JSON only. Bump `ASC_INDEX_FORMAT` in `spec.ts` whenever
+  the index gains a field: an older cached index is then fetched again instead
+  of serving without it for a week. A schema that can't be downloaded doesn't
+  block a GET: it warns and asks for JSON.
 - **A removed command is just unknown.** There are no aliases and no
   deprecation shims: `superwall <old>` says "Unknown command". Every removal
   gets a row in the docs' upgrade table (`superwall/docs`,

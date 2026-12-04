@@ -74,6 +74,10 @@ import { usePreviewPlace, type PreviewPlace } from "../lib/teleport";
 import { timeAgo } from "../lib/time";
 import { type VariableOverrides } from "../lib/variables";
 
+const APPLE_PAY_PATH = "device.isApplePayAvailable";
+const APPLE_PAY_HINT =
+  "Simulates Apple Pay for useApplePay(). Unset, the browser’s own check decides.";
+
 const STEPPER =
   "flex w-8 items-center justify-center outline-none transition-colors duration-hover hover:bg-accent focus-visible:bg-accent hover:[&>svg]:filter-none focus-visible:[&>svg]:filter-none";
 
@@ -540,15 +544,15 @@ export const SurfaceEditor = ({
 
     return {
       user: rows("user", { ...defaults.user, ...source.samples?.user, ...samples.user }),
-      device: rows(
-        "device",
-        previewDevice({
+      device: rows("device", {
+        ...previewDevice({
           ...defaults.device,
           ...source.samples?.device,
           ...samples.device,
           ...frameDevice,
         }),
-      ),
+        isApplePayAvailable: false,
+      }).map((row) => (row.path === APPLE_PAY_PATH ? { ...row, hint: APPLE_PAY_HINT } : row)),
       params: rows("params", { ...defaults.params, ...source.samples?.params }),
       products: Object.entries(surface.products ?? {}).flatMap(([reference, identifier]) =>
         rows(`products.${reference}`, samples.products?.[identifier]),

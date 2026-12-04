@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { hostStateFor, studioDefaults } from "../../src/lib/host";
+import { deviceById, deviceVariablesFor } from "../../src/lib/devices";
+import { hostStateFor, previewDevice, studioDefaults } from "../../src/lib/host";
 import type { StudioSurface } from "../../src/lib/surfaces";
 
 const surface: StudioSurface = {
@@ -13,6 +14,8 @@ const surface: StudioSurface = {
 const state = (over: Parameters<typeof hostStateFor>[0]) => hostStateFor(over);
 
 const defaults = studioDefaults();
+
+const preset = (id: string) => deviceVariablesFor(deviceById(id), false);
 
 const inputs = (over: Partial<Parameters<typeof hostStateFor>[0]> = {}) => ({
   surface,
@@ -75,6 +78,71 @@ describe("hostStateFor", () => {
     });
   });
 
+  describe("a picked preset", () => {
+    const simulator = {
+      platform: "iOS",
+      deviceModel: "arm64",
+      simulatorModel: "iPhone18,1",
+      interfaceType: "iphone",
+      isMac: false,
+      safeAreaInsets: { top: 62, right: 0, bottom: 34, left: 0 },
+      appVersion: "4.2.0",
+    };
+
+    it("reports its own model over a simulator sample, so iPhone SE reads as home-button", () => {
+      for (const where of ["defaults", "sourceSamples", "samples"] as const) {
+        const sampled = { ...defaults, device: { ...defaults.device, ...simulator } };
+        const device = state(
+          inputs({
+            ...(where === "samples" ? { samples: { device: simulator } } : { [where]: sampled }),
+            frame: preset("iphone-se"),
+          }),
+        ).device;
+
+        expect(device).toMatchObject({ deviceModel: "iPhone14,6", appVersion: "4.2.0" });
+        expect(device).not.toHaveProperty("simulatorModel");
+        expect(device).not.toHaveProperty("safeAreaInsets");
+        expect(device).not.toHaveProperty("isMac");
+      }
+    });
+
+    it("follows each preset as the device changes", () => {
+      const pick = (id: string) =>
+        state(inputs({ samples: { device: simulator }, frame: preset(id) })).device;
+
+      expect(pick("pixel-10")).toMatchObject({ platform: "Android", deviceModel: "Pixel 10" });
+      expect(pick("pixel-10")).not.toHaveProperty("simulatorModel");
+      expect(pick("ipad-mini")).toMatchObject({ deviceModel: "iPad14,1", interfaceType: "ipad" });
+      expect(pick("iphone-se")).not.toHaveProperty("interfaceType");
+    });
+
+    it("keeps a preset's own safe area and drops a sampled one", () => {
+      const duo = deviceById("iphone-duo-open");
+      const frame = preset("iphone-duo-open");
+
+      expect(duo.safeArea?.portrait).toBeDefined();
+      expect(state(inputs({ samples: { device: simulator }, frame })).device).toMatchObject({
+        safeAreaInsets: duo.safeArea?.portrait,
+      });
+    });
+
+    it("leaves the sampled device whole in responsive mode", () => {
+      expect(state(inputs({ samples: { device: simulator } })).device).toMatchObject(simulator);
+    });
+
+    it("still loses to a simulator model typed into the Variables panel", () => {
+      expect(
+        state(
+          inputs({
+            samples: { device: simulator },
+            frame: preset("iphone-se"),
+            edited: { device: { simulatorModel: "iPhone17,1" } },
+          }),
+        ).device,
+      ).toMatchObject({ deviceModel: "iPhone14,6", simulatorModel: "iPhone17,1" });
+    });
+  });
+
   it("never hands the paywall a public API key, so a Stripe purchase asks the studio", () => {
     expect(defaults.device).toHaveProperty("publicApiKey");
     expect(state(inputs()).device).not.toHaveProperty("publicApiKey");
@@ -84,5 +152,51 @@ describe("hostStateFor", () => {
     expect(
       state(inputs({ edited: { device: { publicApiKey: "pk_typed_in" } } })).device,
     ).not.toHaveProperty("publicApiKey");
+  });
+
+  it("never reports a real device's local resources, so useLocalResource shows its fallback", () => {
+    const ids = { localResourceIds: "10k-users,icon,logo" };
+
+    expect(state(inputs({ samples: { device: ids } })).device).not.toHaveProperty(
+      "localResourceIds",
+    );
+    expect(
+      state(inputs({ sourceSamples: { ...defaults, device: ids } })).device,
+    ).not.toHaveProperty("localResourceIds");
+    expect(state(inputs({ edited: { device: ids } })).device).not.toHaveProperty(
+      "localResourceIds",
+    );
+    expect(previewDevice({ platform: "iOS", ...ids })).toEqual({ platform: "iOS" });
+  });
+});
+
+describe("device.isApplePayAvailable", () => {
+  const sampled = { device: { isApplePayAvailable: true } };
+
+  it("drops the sampled and default value, so the browser's own check decides", () => {
+    expect(
+      state(inputs({ samples: sampled, sourceSamples: { ...defaults, ...sampled } })).device,
+    ).not.toHaveProperty("isApplePayAvailable");
+    expect(
+      state(
+        inputs({
+          defaults: { ...defaults, device: { ...defaults.device, isApplePayAvailable: true } },
+        }),
+      ).device,
+    ).not.toHaveProperty("isApplePayAvailable");
+  });
+
+  it.each([true, false])("forwards an edited %s over a sampled true", (value) => {
+    expect(
+      state(inputs({ samples: sampled, edited: { device: { isApplePayAvailable: value } } }))
+        .device,
+    ).toMatchObject({ isApplePayAvailable: value });
+  });
+
+  it("ignores an edited value that is not a boolean", () => {
+    expect(
+      state(inputs({ samples: sampled, edited: { device: { isApplePayAvailable: "yes" } } }))
+        .device,
+    ).not.toHaveProperty("isApplePayAvailable");
   });
 });

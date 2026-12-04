@@ -26,6 +26,10 @@ test("replacing an organization's key asks Superwall to check the team", async (
   });
   const planned = await keys(update, { json: true, flags: { team: "TEAM1", ...HELD, dryRun: true } });
   assert.equal((planned.json() as { teamId: string }).teamId, "TEAM1");
+  const one = await keys(update, { flags: { team: "TEAM1", replace: "OLD/1", ...HELD } }, { routes });
+  assert.deepEqual(one.wrote("PATCH", "/app-store-connect/").map((request) => request.path), ["/v2/organizations/9/app-store-connect/TEAM1?key_id=OLD%2F1"]);
+  const plannedOne = await keys(update, { json: true, flags: { team: "TEAM1", replace: "OLD1", ...HELD, dryRun: true } });
+  assert.equal((plannedOne.json() as { replacing: string }).replacing, "OLD1");
   const noTeam = await keys(update, { flags: HELD });
   assert.match(noTeam.said("error")[0] ?? "", /^Usage: superwall asc keys update --team <team id>/);
 });

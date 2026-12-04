@@ -13,10 +13,12 @@ export const STORE = {
   },
 };
 
+type Sent = { headers?: Record<string, string> } | undefined;
+
 export function fakeAscApi(responses: Record<string, unknown> = {}, teams: unknown[] = [{ team_id: "T1" }]) {
-  const requests: Array<{ method: string; path: string; body?: unknown }> = [];
-  const handle = (method: string, path: string, body?: unknown): unknown => {
-    requests.push({ method, path, ...(body === undefined ? {} : { body }) });
+  const requests: Array<{ method: string; path: string; body?: unknown; headers?: Record<string, string> }> = [];
+  const handle = (method: string, path: string, body?: unknown, options?: Sent): unknown => {
+    requests.push({ method, path, ...(body === undefined ? {} : { body }), ...(options?.headers ? { headers: options.headers } : {}) });
     if (path === ASC) return { data: teams };
     const proxied = path.replace(/^\/v2\/organizations\/7\/app-store-connect\/proxy\/[^/]+/, "");
     return responses[`${method} ${proxied}`] ?? { data: [] };
@@ -25,10 +27,10 @@ export function fakeAscApi(responses: Record<string, unknown> = {}, teams: unkno
     org: {},
     forOrg: (id: string) => ({ ...(api as SuperwallApi), org: { id } }),
     list: async () => [{ id: 2, organization_id: "7", applications: [{ id: 20, platform: "ios" }] }] as never[],
-    get: async (path) => handle("GET", path) as never,
-    post: async (path, body) => handle("POST", path, body) as never,
-    patch: async (path, body) => handle("PATCH", path, body) as never,
-    del: async (path) => handle("DELETE", path) as never,
+    get: async (path, options) => handle("GET", path, undefined, options) as never,
+    post: async (path, body, options) => handle("POST", path, body, options) as never,
+    patch: async (path, body, options) => handle("PATCH", path, body, options) as never,
+    del: async (path, options) => handle("DELETE", path, options?.body, options) as never,
   };
   return { api, requests };
 }
@@ -56,7 +58,7 @@ export function ascRoutes(routes: Record<string, AscReply | ((body: unknown) => 
     get: async (path) => handle("GET", path) as never,
     post: async (path, body) => handle("POST", path, body) as never,
     patch: async (path, body) => handle("PATCH", path, body) as never,
-    del: async (path) => handle("DELETE", path) as never,
+    del: async (path, options) => handle("DELETE", path, options?.body) as never,
   };
   const writes = () => sent.filter((request) => request.method !== "GET");
   return { api, sent, writes };

@@ -8,7 +8,8 @@ import { command as del } from "@/commands/app-store-connect/api/delete";
 import { command as patch } from "@/commands/app-store-connect/api/patch";
 import { command as post } from "@/commands/app-store-connect/api/post";
 import { ApiError, type SuperwallApi } from "@/core/api/client";
-import { readCachedIndex, writeCachedIndex } from "@/core/app-store-connect/api/spec";
+import { forgetCachedIndex, readCachedIndex, writeCachedIndex } from "@/core/app-store-connect/api/spec";
+import { cache } from "@/core/state/store";
 import { buildZip, serveZip } from "../../../helpers/asc-spec";
 import { ascRoutes, fakeAscApi } from "../../../helpers/asc-proxy";
 import { helpLine, runCommand, runLine } from "../../../helpers/command";
@@ -95,6 +96,64 @@ test("no App Store Connect key, or several, stops before Apple is called", async
   const ambiguous = await runCommand(get, { api: several.api, args: { path: "/v1/apps" } });
   assert.equal(errorOf(ambiguous), "Multiple App Store Connect teams (T1, 9, ). Pass --team <id>.");
   assert.ok(!several.requests.some((request) => request.path.includes("/proxy/")));
+});
+
+test("several keys for one team sign through that team with its default key, without a warning", async () => {
+  const twin = fakeAscApi({}, [
+    { team_id: "654WA6T89J", key_id: "BLRAT3B99H", is_default: true },
+    { team_id: "654WA6T89J", key_id: "95T4G3H96C", is_default: false },
+  ]);
+  const result = await runCommand(get, { api: twin.api, args: { path: "/v1/apps" }, json: true });
+  assert.deepEqual(result.said("error"), []);
+  assert.deepEqual(result.said("warn"), []);
+  const sent = twin.requests.at(-1);
+  assert.equal(sent?.path, "/v2/organizations/7/app-store-connect/proxy/654WA6T89J/v1/apps");
+  assert.equal(sent?.headers, undefined);
+});
+
+test("distinct teams are listed once each, however many keys each has", async () => {
+  const mixed = fakeAscApi({}, [{ team_id: "T1" }, { team_id: "T1" }, { team_id: "T2" }]);
+  const refused = await runCommand(get, { api: mixed.api, args: { path: "/v1/apps" } });
+  assert.equal(errorOf(refused), "Multiple App Store Connect teams (T1, T2). Pass --team <id>.");
+  assert.ok(!mixed.requests.some((request) => request.path.includes("/proxy/")));
+});
+
+const KEYS = [
+  { team_id: "654WA6T89J", key_id: "95T4G3H96C", is_default: true },
+  { team_id: "654WA6T89J", key_id: "BLRAT3B99H" },
+  { team_id: "T2", key_id: "K2", is_default: true },
+];
+
+test("--key signs with that key: its team is found from it, and the proxy gets the key header", async () => {
+  const { api, requests } = fakeAscApi({}, KEYS);
+  const result = await runCommand(get, { api, args: { path: "/v1/apps" }, flags: { key: "BLRAT3B99H" }, json: true });
+  assert.deepEqual(result.said("error"), []);
+  assert.deepEqual(requests.at(-1), {
+    method: "GET",
+    path: "/v2/organizations/7/app-store-connect/proxy/654WA6T89J/v1/apps",
+    headers: { "X-Superwall-Asc-Key-Id": "BLRAT3B99H" },
+  });
+
+  await runCommand(post, { api, args: { path: "/v1/things" }, flags: { d: ["name=Widget"], key: "K2", team: "T2", force: true }, json: true });
+  assert.equal(requests.at(-1)?.path, "/v2/organizations/7/app-store-connect/proxy/T2/v1/things");
+  assert.deepEqual(requests.at(-1)?.headers, { "X-Superwall-Asc-Key-Id": "K2" });
+});
+
+test("--key naming a key that isn't on the team refuses before anything is sent", async () => {
+  const { api, requests } = fakeAscApi({}, KEYS);
+  const wrongTeam = await runCommand(get, { api, args: { path: "/v1/apps" }, flags: { key: "K2", team: "654WA6T89J" } });
+  assert.equal(
+    errorOf(wrongTeam),
+    "Key K2 isn't one of team 654WA6T89J's App Store Connect keys: 95T4G3H96C (team 654WA6T89J, default), BLRAT3B99H (team 654WA6T89J). Nothing was sent. Run `superwall asc keys list`.",
+  );
+  process.exitCode = undefined;
+  const unknown = await runCommand(get, { api, args: { path: "/v1/apps" }, flags: { key: "NOPE" } });
+  assert.match(errorOf(unknown) ?? "", /^Key NOPE isn't one of the organization's App Store Connect keys: 95T4G3H96C .*, K2 \(team T2, default\)\. Nothing was sent\./);
+  process.exitCode = undefined;
+  const noKeys = fakeAscApi({}, [{ team_id: "T9" }]);
+  const empty = await runCommand(get, { api: noKeys.api, args: { path: "/v1/apps" }, flags: { key: "NOPE", team: "T8" } });
+  assert.equal(errorOf(empty), "Key NOPE isn't one of team T8's App Store Connect keys. Nothing was sent. Run `superwall asc keys list`.");
+  assert.ok(![...requests, ...noKeys.requests].some((request) => request.path.includes("/proxy/")));
 });
 
 const OVERVIEW = "GET /internal/v2/applications/20/integrations/overview";
@@ -294,4 +353,52 @@ test("asc delete --dry-run names the request with no body and sends nothing", as
 
 test("asc post, patch and delete list --dry-run in their help", async () => {
   for (const verb of ["post", "patch", "delete"]) assert.match(await helpLine(`asc ${verb} --help`), /--dry-run/);
+});
+
+const METRICS = "application/vnd.apple.xcode-metrics+json";
+const LOGS = "application/vnd.apple.diagnostic-logs+json";
+
+const VENDOR_SPEC = {
+  openapi: "3.0.1",
+  info: { version: "4.6.1" },
+  paths: {
+    "/v1/apps/{id}/perfPowerMetrics": { get: { responses: { "200": { content: { [METRICS]: {} } } } } },
+    "/v1/diagnosticSignatures/{id}/logs": { get: { responses: { "200": { content: { [LOGS]: {} } } } } },
+    "/v1/builds/{id}/diagnosticSignatures": { get: { responses: { "200": { content: { "application/json": {} } } } } },
+  },
+};
+
+const cacheOlderIndex = () => {
+  cache().write("asc-index.json", JSON.stringify({ format: 2, specVersion: "4.5", openapi: "3.0.1", fetchedAt: Date.now(), paths: {} }));
+  forgetCachedIndex();
+};
+
+const sentAccept = (requests: { path: string; headers?: Record<string, string> }[]) =>
+  requests.filter((request) => request.path.includes("/proxy/")).map((request) => request.headers?.accept);
+
+test("asc get asks Apple for the vendor type its schema names, and plain JSON for every other path", async () => {
+  serveZip(buildZip([{ name: "openapi.json", data: Buffer.from(JSON.stringify(VENDOR_SPEC)), deflate: true }]));
+  cacheOlderIndex();
+  const { api, requests } = fakeAscApi();
+  for (const path of [
+    "/v1/apps/1/perfPowerMetrics?filter[metricType]=HANG&filter[platform]=IOS",
+    "/v1/diagnosticSignatures/D1/logs?limit=3",
+    "/v1/builds/B1/diagnosticSignatures",
+    "/v1/nowhere",
+  ]) {
+    await runCommand(get, { api, args: { path }, json: true });
+    assert.equal(process.exitCode, undefined);
+  }
+  assert.equal(readCachedIndex().specVersion, "4.6.1");
+  assert.deepEqual(sentAccept(requests), [METRICS, LOGS, undefined, undefined]);
+});
+
+test("asc get still sends when Apple's schema can't be downloaded, and says the Accept falls back to JSON", async () => {
+  cacheOlderIndex();
+  serveZip(Buffer.from("nope"), 503);
+  const { api, requests } = fakeAscApi({ "GET /v1/apps/1/perfPowerMetrics": { data: [] } });
+  const result = await runCommand(get, { api, args: { path: "/v1/apps/1/perfPowerMetrics" }, json: true });
+  assert.deepEqual(result.json, { data: [] });
+  assert.deepEqual(sentAccept(requests), [undefined]);
+  assert.match(result.said("warn")[0] ?? "", /Couldn't load Apple's App Store Connect schema .*application\/json.*406/);
 });
