@@ -15,7 +15,7 @@ import { pickAdoptOption } from "@/core/paywalls/pickers/adopt";
 import { pickApplicationOption } from "@/core/paywalls/pickers/application";
 import { group, timed } from "@/core/paywalls/pipeline/push";
 import { transition } from "@/core/paywalls/pipeline/output";
-import { resolveProjectDir, selectSurfaces } from "@/core/paywalls/pipeline/selection";
+import { resolveProjectDir, selectSurfaces, skippedDiagnostics } from "@/core/paywalls/pipeline/selection";
 import { resolveFramework } from "@/core/paywalls/project/framework";
 import { readLock, type LockFile } from "@/core/paywalls/project/lock";
 import { requireApi } from "@/core/paywalls/project/session";
@@ -54,6 +54,7 @@ export async function runPromote(ctx: CommandContext<"none">, { args, flags }: P
   }
 
   ui.intro(`Superwall ${pc.dim(`v${VERSION}`)}`);
+  for (const problem of skippedDiagnostics(project)) ui.warn(problem);
 
   const apps = await resolveApps({
     api,
