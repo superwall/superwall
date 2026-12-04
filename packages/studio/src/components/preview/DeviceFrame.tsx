@@ -34,11 +34,13 @@ const OpenSheet = ({
   theme,
   bottomInset,
   cornerRadius,
+  paymentFails,
 }: {
   store: PurchaseSheetStore;
   theme: "light" | "dark";
   bottomInset: number;
   cornerRadius: number | undefined;
+  paymentFails: boolean;
 }) => {
   const sheet = React.useSyncExternalStore(store.subscribe, store.getSnapshot);
   if (sheet === undefined) return null;
@@ -47,6 +49,7 @@ const OpenSheet = ({
       key={sheet.id}
       sheet={sheet}
       onSettle={store.settle}
+      failing={paymentFails}
       theme={theme}
       bottomInset={bottomInset}
       {...(cornerRadius === undefined ? {} : { cornerRadius })}
@@ -74,6 +77,7 @@ export const DeviceFrame = ({
   theme = "light",
   browser,
   sheets,
+  paymentFails = false,
 }: {
   width: number;
   height: number;
@@ -88,6 +92,7 @@ export const DeviceFrame = ({
   theme?: "light" | "dark";
   browser?: BrowserLayout;
   sheets?: PurchaseSheetStore;
+  paymentFails?: boolean;
 }) => {
   const generation = React.useRef(0);
   const [frames, setFrames] = React.useState<Frame[]>([{ src, generation: 0, ready: true }]);
@@ -217,6 +222,7 @@ export const DeviceFrame = ({
       {sheets && (
         <OpenSheet
           store={sheets}
+          paymentFails={paymentFails}
           theme={theme}
           cornerRadius={chrome?.radius}
           bottomInset={

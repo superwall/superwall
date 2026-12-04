@@ -12,7 +12,7 @@ const renderEditor = (element: React.ReactElement<React.ComponentProps<typeof Su
   );
 import { devServerActions } from "../../src/lib/actions";
 import { snapshotPreviewUrl } from "../../src/lib/preview";
-import { EMBEDDED_TIMING } from "../../src/components/sheets/EmbeddedSheet";
+import { DECLINE_MESSAGE, EMBEDDED_TIMING } from "../../src/components/sheets/EmbeddedSheet";
 import type { StudioSource, StudioSurface } from "../../src/lib/surfaces";
 
 /**
@@ -773,6 +773,57 @@ describe("SurfaceEditor's smaller states", () => {
     await act(async () => {});
     expect(screen.queryByTestId("purchase-sheet")).toBeNull();
     expect(replies()).toContain("transaction_abandon");
+  });
+
+  it("fails the purchase from the sheet while Payment fails is on", async () => {
+    const stripe: StudioSurface = { ...live, products: { annual: "stripe|test:price_1Pro" } };
+    renderEditor(
+      <SurfaceEditor
+        source={{ ...source, surfaces: [stripe], previewUrl: () => "/preview" }}
+        surface={stripe}
+        samples={{}}
+      />,
+    );
+    await act(async () => {});
+    const frame = preview();
+    const host = hostOf(frame);
+    const failSwitch = screen.getByRole("switch", { name: "Payment fails" });
+    expect(failSwitch.getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(failSwitch);
+    expect(failSwitch.getAttribute("aria-checked")).toBe("true");
+
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: JSON.stringify({
+            version: 1,
+            direction: "from_paywall",
+            payload: {
+              events: [
+                {
+                  event_name: "purchase",
+                  product: "annual",
+                  product_identifier: "stripe|test:price_1Pro",
+                },
+              ],
+            },
+          }),
+          source: frame.contentWindow,
+        }),
+      );
+    });
+    vi.useFakeTimers();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Pay" })));
+    await act(async () => vi.advanceTimersByTime(EMBEDDED_TIMING.processing));
+    vi.useRealTimers();
+    expect(screen.getByText(DECLINE_MESSAGE)).toBeDefined();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Close" })));
+    const replies = host
+      .sent()
+      .flat()
+      .map((event) => event.event_name);
+    expect(replies).toContain("transaction_fail");
+    expect(replies).not.toContain("transaction_complete");
   });
 
   it("reloads a teleported preview in the app when the device changes", async () => {

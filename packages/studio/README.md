@@ -85,10 +85,21 @@ package's defaults), the selected device frame's `platform`/`deviceModel`/
 `deviceLocale`, one product per slot with the catalogue's variables (or the
 visual editor's example prices for a slot the catalogue cannot price), and
 whatever the Variables panel edits on top. Every edit re-sends only what
-changed; nothing reloads. Purchases, restores, permissions and callbacks come
-back as prompts in the toasts and are answered with the messages the iOS SDK
-sends. Nothing about this is specific to the studio: the paywall cannot tell
-it from a device.
+changed; nothing reloads. A purchase opens a simulated pay sheet inside the
+device frame, the one a shopper on that device would see: Apple Pay for a
+Stripe product in Safari (teleported or on the web) when the surface's
+`checkout` is `applePay` and the Variables panel leaves Apple Pay on, Stripe's
+embedded card sheet for any other Stripe product, the App Store sheet for a
+store product on iOS, the Google Play sheet on Android, and a plain checkout
+for a `custom|` product. Paying sends `transaction_complete` (and
+`freeTrial_start` with a trial), closing the sheet `transaction_abandon`; with
+**Payment fails** on under the canvas, paying shows the sheet's own failure and
+the purchase settles `transaction_fail`. A reload, a device change or a new
+surface closes an open sheet as abandoned. Each compare pane has its own sheet.
+Every sheet is a drawing answered over the host protocol: nothing reaches
+Stripe or a store. Restores, permissions and callbacks still come back as
+prompts in the toasts. Nothing about this is specific to the studio: the
+paywall cannot tell it from a device.
 
 ## Hosting
 

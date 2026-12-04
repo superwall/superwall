@@ -564,7 +564,7 @@ state, delegate })` answers the handshake, streams variables as a patch, and
   until pass H).
 - `packages/studio` — `@superwall/studio`: the preview UI around that host —
   device frames, theme/locale/orientation switches, the variables panel, the
-  outcome prompts, the surface list. A component library, not an app: its only
+  pay sheets and outcome prompts, the surface list. A component library, not an app: its only
   wiring to a paywall is `HostedIframe`, which calls `createWindowHost` on the
   iframe's `contentWindow` and sends `hostPatch(sent, next)` diffs as state
   changes.
@@ -604,6 +604,28 @@ state, delegate })` answers the handshake, streams variables as a patch, and
     `src/lib/surfaces.ts` is the studio's own domain (`StudioSurface`,
     `StudioSource`) that either host fills in; everything else in `lib/` is
     studio-internal.
+  - **Purchases open pay sheets, never toasts.** `createStudioDelegate().purchase`
+    asks the pane's sheet store (`src/lib/purchaseSheet.ts`, one per pane,
+    shaped like `TeleportTracker`), and `DeviceFrame` draws its open sheet
+    above the page and below the device chrome. `sheetFor` is the one pure
+    picker: a `custom|` id is the custom store sheet; a Stripe id is Apple Pay
+    only on iOS in Safari (web, or a teleport's browser place) with the
+    surface's `checkout` (`StudioSurface.checkout`, read from the payload's
+    settings by `lib/project.ts`) at `applePay` and `isApplePayAvailable` not
+    switched off, else the embedded sheet; any other id is the App Store on iOS
+    and Google Play on Android. The sheets in `src/components/sheets/` stand
+    for what a shopper sees: Apple Pay and the App Store are rebuilt 1:1 from
+    iOS simulator captures, the embedded sheet draws Stripe's Payment Element
+    in its default light theme, Google Play follows Play's billing sheet
+    (not captured), and the custom store sheet is a studio-styled stand-in
+    since every vendor's checkout differs. Pay completes, closing abandons, and
+    the **Payment fails** switch (per editor, both panes) makes pay fail; once
+    a sheet has failed, closing it settles `failed`, as a Stripe decline keeps
+    the sheet open for another card. A store reset (reload, device, surface)
+    settles an open sheet `abandoned`. For these sheets to open at all, the
+    framework's `usePurchase` sends Stripe and custom store purchases to the
+    host's `purchase` when `hostOf()` is `"studio"`, instead of running a real
+    checkout inside the preview.
   - `src/lib/` keeps its name on purpose: its modules are each named for what
     they own, and the package's public entries (`@superwall/studio/contract`,
     `/products`) point into `dist/lib/lib/*`, which the dashboard's tsconfig and
