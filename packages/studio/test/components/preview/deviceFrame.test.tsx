@@ -401,6 +401,11 @@ describe("DeviceFrame purchase sheets", () => {
     productId: "test:price_1:no-trial",
     variables: { price: "$9.99", period: "month" },
   };
+  const custom = {
+    reference: "lifetime",
+    productId: "custom|lifetime",
+    variables: { price: "$99.99" },
+  };
 
   it("draws the pane's open sheet above the page and browser bars, under the device chrome", () => {
     const sheets = createPurchaseSheetStore();
@@ -429,42 +434,63 @@ describe("DeviceFrame purchase sheets", () => {
     expect(at(sheet)).toBeLessThan(at(screen.getByTestId("device-chrome")));
   });
 
-  it("keeps the sheet clear of the home indicator, or of an Android navigation bar", () => {
+  it("sits the Stripe sheet over the home indicator, and above an Android navigation bar", () => {
     const sheets = createPurchaseSheetStore();
     const view = render(<DeviceFrame {...props} chrome={device.chrome} sheets={sheets} />);
     act(() => {
       void sheets.open(monthly);
     });
-    expect(screen.getByRole("dialog").style.paddingBottom).toBe("54px");
+    const embedded = () => screen.getByRole("dialog", { name: "Checkout" });
+    expect(embedded().parentElement?.style.paddingBottom).toBe("6px");
+    expect(embedded().style.borderRadius).toBe(`${(device.chrome?.radius ?? 0) - 6}px`);
     view.unmount();
+    act(() => sheets.reset());
 
     const pixel = deviceById("pixel-10");
+    const navigationBar = pixel.chrome?.navigationBarHeight ?? 0;
+    const android = createPurchaseSheetStore(() => ({
+      platform: "Android",
+      web: false,
+      place: { where: "app", teleported: false },
+    }));
     render(
       <DeviceFrame
         {...props}
         width={pixel.width}
         height={pixel.height}
         chrome={pixel.chrome}
-        sheets={sheets}
+        sheets={android}
       />,
     );
-    expect(screen.getByRole("dialog").style.paddingBottom).toBe(
-      `${(pixel.chrome?.navigationBarHeight ?? 0) + 20}px`,
+    act(() => {
+      void android.open(monthly);
+    });
+    expect(embedded().parentElement?.style.paddingBottom).toBe(`${navigationBar + 6}px`);
+
+    act(() => {
+      void android.open(annual);
+    });
+    expect(screen.getByRole("dialog", { name: "Google Play" }).style.paddingBottom).toBe(
+      `${navigationBar + 16}px`,
     );
   });
 
   it("answers the purchase from the sheet's confirm, cancel or backdrop", async () => {
+    vi.useFakeTimers();
     const sheets = createPurchaseSheetStore();
     render(<DeviceFrame {...props} theme="dark" sheets={sheets} />);
     const outcomes: string[] = [];
     const buy = () =>
       act(async () => {
-        void sheets.open(monthly).then((outcome) => outcomes.push(outcome));
+        void sheets.open(custom).then((outcome) => outcomes.push(outcome));
       });
 
     await buy();
-    expect(screen.getByRole("dialog").style.background).toBe("rgb(28, 28, 30)");
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Confirm" })));
+    expect(screen.getByRole("dialog", { name: "Custom store checkout" })).toBeDefined();
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Complete purchase" })),
+    );
+    await act(async () => vi.runAllTimers());
     expect(screen.queryByTestId("purchase-sheet")).toBeNull();
 
     await buy();
@@ -474,6 +500,7 @@ describe("DeviceFrame purchase sheets", () => {
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Cancel purchase" })));
 
     expect(outcomes).toEqual(["completed", "abandoned", "abandoned"]);
+    vi.useRealTimers();
   });
 
   it("draws no sheet without a store", () => {

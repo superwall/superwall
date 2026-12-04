@@ -12,6 +12,7 @@ const renderEditor = (element: React.ReactElement<React.ComponentProps<typeof Su
   );
 import { devServerActions } from "../../src/lib/actions";
 import { snapshotPreviewUrl } from "../../src/lib/preview";
+import { EMBEDDED_TIMING } from "../../src/components/sheets/EmbeddedSheet";
 import type { StudioSource, StudioSurface } from "../../src/lib/surfaces";
 
 /**
@@ -756,7 +757,12 @@ describe("SurfaceEditor's smaller states", () => {
     await send([buy]);
     expect(screen.getByTestId("purchase-sheet").dataset.sheet).toBe("embedded");
     expect(screen.queryByRole("button", { name: "Complete" })).toBeNull();
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Confirm" })));
+    vi.useFakeTimers();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Pay" })));
+    await act(async () =>
+      vi.advanceTimersByTime(EMBEDDED_TIMING.processing + EMBEDDED_TIMING.paid),
+    );
+    vi.useRealTimers();
     expect(screen.queryByTestId("purchase-sheet")).toBeNull();
     expect(replies()).toContain("transaction_complete");
 

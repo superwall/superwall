@@ -33,10 +33,12 @@ const OpenSheet = ({
   store,
   theme,
   bottomInset,
+  cornerRadius,
 }: {
   store: PurchaseSheetStore;
   theme: "light" | "dark";
   bottomInset: number;
+  cornerRadius: number | undefined;
 }) => {
   const sheet = React.useSyncExternalStore(store.subscribe, store.getSnapshot);
   if (sheet === undefined) return null;
@@ -47,6 +49,7 @@ const OpenSheet = ({
       onSettle={store.settle}
       theme={theme}
       bottomInset={bottomInset}
+      {...(cornerRadius === undefined ? {} : { cornerRadius })}
     />
   );
 };
@@ -215,6 +218,7 @@ export const DeviceFrame = ({
         <OpenSheet
           store={sheets}
           theme={theme}
+          cornerRadius={chrome?.radius}
           bottomInset={
             navigationBar > 0 ? navigationBar : chrome?.homeIndicator ? HOME_INDICATOR_INSET : 0
           }
