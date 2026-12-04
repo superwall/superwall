@@ -31,6 +31,7 @@ export const PurchaseSheet = ({
       className="absolute inset-0 flex flex-col justify-end"
       data-testid="purchase-sheet"
       data-sheet={sheet.kind}
+      onPointerDown={(event) => event.stopPropagation()}
     >
       <button
         type="button"

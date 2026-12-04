@@ -31,6 +31,12 @@ Apple Pay sheet opens; everywhere else Stripe's in-page sheet does. `prefetch`
 warms the session before the tap, so the wallet opens with nothing to wait
 for. `purchase(selected)` is the same call a native paywall makes.
 
+**The studio plays the sheet.** `superwall dev` shows this paywall in Safari,
+so tapping Continue opens a simulated Apple Pay sheet: Pay with Passcode
+completes the purchase, the close button abandons it, and the Payment fails
+switch under the device makes it fail. Switching Apple Pay off in Variables
+opens Stripe's embedded sheet instead. No Stripe call is made.
+
 **The button says whether Apple Pay opens.** `useApplePay(selected)` is
 `{ available }`, Apple's answer on whether Apple Pay is set up with a card on
 this device, the same on every host, the iOS SDK included: the check to make

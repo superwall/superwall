@@ -28,6 +28,18 @@ describe("PurchaseSheet", () => {
     expect(screen.getByText("Acme")).toBeTruthy();
   });
 
+  it("keeps a press inside the sheet from reaching the canvas, which would capture the pointer", () => {
+    const canvasPress = vi.fn();
+    render(
+      <div onPointerDown={canvasPress}>
+        <PurchaseSheet sheet={sheetOf("applePay")} onSettle={vi.fn()} />
+      </div>,
+    );
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Pay with Passcode" }));
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Cancel purchase" }));
+    expect(canvasPress).not.toHaveBeenCalled();
+  });
+
   it("passes the failure switch to the sheet", () => {
     vi.useFakeTimers();
     const onSettle = vi.fn();
