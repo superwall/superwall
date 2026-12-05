@@ -1,6 +1,6 @@
 import type { DocField } from "@/core/api/reference";
 import type { CatalogTool, FlagSpec, JsonSchema } from "@/program/command";
-import { findSpec, positionalParams, SCOPE_PARAMS, scopeFields, scopeParams, type Operation, type Resource } from "./catalog";
+import { findSpec, formatArgDescription, positionalParams, SCOPE_PARAMS, scopeFields, scopeParams, type Operation, type Resource } from "./catalog";
 
 const APP: JsonSchema = { type: "string", description: "The app: its id, name, or a dashboard link" };
 const SKIPPED = new Set(["yes", "dry_run", "d"]);
@@ -53,7 +53,7 @@ async function toolOf(owner: Resource, resource: Resource, op: Operation, flags:
   const properties: Record<string, JsonSchema> = {};
   const required: string[] = [];
   for (const param of positionals) {
-    properties[param] = { type: "string", description: param === "id" ? `The ${resource.name.replace(/s$/, "")} id` : param };
+    properties[param] = { type: "string", description: formatArgDescription(owner, resource, param) };
     required.push(param);
   }
   const spec = op.method && op.path ? await findSpec(op) : undefined;
