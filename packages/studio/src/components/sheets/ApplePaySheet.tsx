@@ -39,55 +39,106 @@ export const applePayLines = (quote: SheetQuote): Line[] => {
   return lines;
 };
 
-const CARD_GRADIENT = "linear-gradient(135deg, #1b3590 0%, #0f1c55 100%)";
+type CardFinish = { from: string; to: string; glow: string };
 
-const Card = ({ width, height, last }: { width: number; height: number; last: boolean }) => (
+const CARD_FINISH = {
+  navy: { from: "#1d3797", to: "#0e1a52", glow: "rgba(27, 53, 144, 0.32)" },
+  blue: { from: "#2192d4", to: "#125e98", glow: "rgba(18, 94, 152, 0.24)" },
+  red: { from: "#c23826", to: "#841a11", glow: "rgba(132, 26, 17, 0.24)" },
+} as const satisfies Record<string, CardFinish>;
+
+const CARD_GRAIN = `url("data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><filter id="g"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="3" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.55 0"/></filter><rect width="120" height="120" filter="url(#g)"/></svg>',
+)}")`;
+
+const cardSurface = (finish: CardFinish): string =>
+  [
+    "radial-gradient(120% 90% at 8% 0%, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 55%)",
+    "linear-gradient(115deg, rgba(255, 255, 255, 0) 38%, rgba(255, 255, 255, 0.09) 50%, rgba(255, 255, 255, 0) 62%)",
+    "radial-gradient(90% 70% at 100% 100%, rgba(0, 0, 0, 0.22), rgba(0, 0, 0, 0) 70%)",
+    `linear-gradient(135deg, ${finish.from} 0%, ${finish.to} 100%)`,
+  ].join(", ");
+
+const Card = ({
+  width,
+  height,
+  finish,
+  radius,
+  digits,
+  shadow = true,
+}: {
+  width: number;
+  height: number;
+  finish: CardFinish;
+  radius: number;
+  digits: number;
+  shadow?: boolean;
+}) => (
   <div
-    className="relative"
+    className="relative overflow-hidden"
     style={{
       width,
       height,
-      borderRadius: 7,
-      background: CARD_GRADIENT,
-      boxShadow: "0 8px 24px rgba(27, 53, 144, 0.28)",
+      borderRadius: radius,
+      background: cardSurface(finish),
+      boxShadow: [
+        "inset 0 0 0 0.5px rgba(255, 255, 255, 0.14)",
+        "inset 0 1px 0 rgba(255, 255, 255, 0.12)",
+        ...(shadow ? [`0 10px 26px ${finish.glow}`, "0 2px 5px rgba(0, 0, 0, 0.12)"] : []),
+      ].join(", "),
     }}
   >
-    {last && (
-      <span
-        className="absolute font-semibold text-white"
-        style={{ left: 11, bottom: 7, fontSize: 14, letterSpacing: 0.3 }}
-      >
-        •••• 1234
-      </span>
-    )}
+    <div
+      aria-hidden="true"
+      className="absolute inset-0"
+      style={{ backgroundImage: CARD_GRAIN, opacity: 0.07, mixBlendMode: "overlay" }}
+    />
+    <span
+      className="absolute font-semibold text-white"
+      style={{
+        left: Math.round(width * 0.068),
+        bottom: Math.round(height * 0.07),
+        fontSize: digits,
+        letterSpacing: digits * 0.02,
+        textShadow: "0 0.5px 1px rgba(0, 0, 0, 0.25)",
+      }}
+    >
+      •••• 1234
+    </span>
+  </div>
+);
+
+const SIDE_CARD = { width: 107, height: 67, reach: 47, tilt: 14 } as const;
+
+const SideCard = ({ side, finish }: { side: "left" | "right"; finish: CardFinish }) => (
+  <div
+    className="absolute"
+    style={{
+      top: "50%",
+      [side]: `calc(50% - ${80.5 + SIDE_CARD.reach}px)`,
+      marginTop: -SIDE_CARD.height / 2,
+      transform: `perspective(260px) rotateY(${side === "left" ? SIDE_CARD.tilt : -SIDE_CARD.tilt}deg)`,
+      transformOrigin: side === "left" ? "left center" : "right center",
+    }}
+  >
+    <Card
+      width={SIDE_CARD.width}
+      height={SIDE_CARD.height}
+      finish={finish}
+      radius={4}
+      digits={9.5}
+      shadow={false}
+    />
   </div>
 );
 
 const CardStack = () => (
   <div className="relative flex items-center justify-center" style={{ height: 101 }}>
-    <div
-      className="absolute"
-      style={{
-        left: "50%",
-        marginLeft: -127,
-        width: 50,
-        height: 67,
-        borderRadius: 4,
-        background: "linear-gradient(135deg, #1d86c7, #145f99)",
-      }}
-    />
-    <div
-      className="absolute"
-      style={{
-        left: "50%",
-        marginLeft: 77,
-        width: 50,
-        height: 67,
-        borderRadius: 4,
-        background: "linear-gradient(135deg, #b52f1f, #861a12)",
-      }}
-    />
-    <Card width={161} height={101} last />
+    <SideCard side="left" finish={CARD_FINISH.blue} />
+    <SideCard side="right" finish={CARD_FINISH.red} />
+    <div className="relative">
+      <Card width={161} height={101} finish={CARD_FINISH.navy} radius={7} digits={14} />
+    </div>
   </div>
 );
 
@@ -144,6 +195,7 @@ export const ApplePaySheet = ({
   failing = false,
   onBackdrop,
   onSettle,
+  screenRadius,
 }: {
   sheet: PurchaseSheet;
   theme?: "light" | "dark";
@@ -151,6 +203,7 @@ export const ApplePaySheet = ({
   failing?: boolean;
   onBackdrop?: (outcome: PurchaseOutcome | null) => void;
   onSettle: (outcome: PurchaseOutcome) => void;
+  screenRadius?: number | undefined;
 }) => {
   const palette = IOS_PALETTE[theme];
   const quote = React.useMemo(() => quoteFor(sheet.product), [sheet.product]);
@@ -178,7 +231,7 @@ export const ApplePaySheet = ({
   const compact = step === "processing" || step === "finishing" || step === "done";
 
   return (
-    <IosPanel label="Apple Pay" palette={palette}>
+    <IosPanel label="Apple Pay" palette={palette} screenRadius={screenRadius}>
       <div data-step={step} data-testid="apple-pay-sheet" className="relative flex flex-col">
         <Header
           palette={palette}
@@ -189,11 +242,11 @@ export const ApplePaySheet = ({
         />
         {compact ? (
           <div className="flex justify-center" style={{ paddingTop: 15, paddingBottom: 26 }}>
-            <Card width={219} height={138} last />
+            <Card width={219} height={138} finish={CARD_FINISH.navy} radius={9} digits={17} />
           </div>
         ) : (
           <>
-            <div style={{ marginTop: 22 }}>
+            <div style={{ marginTop: 29 }}>
               <CardStack />
             </div>
             <div className="flex justify-center" style={{ marginTop: 26 }}>
@@ -229,7 +282,7 @@ export const ApplePaySheet = ({
                 {quote.today && <span style={{ fontSize: 17 }}>Pay {quote.today}</span>}
               </div>
             </div>
-            <div style={{ margin: "18px 31px 0", fontSize: 16, color: palette.secondary }}>
+            <div style={{ margin: "14px 31px 0", fontSize: 16, color: palette.secondary }}>
               {lines.map((line) => (
                 <div
                   key={line.label}
@@ -244,8 +297,8 @@ export const ApplePaySheet = ({
                 <div
                   className="flex justify-between font-semibold"
                   style={{
-                    marginTop: 6,
-                    paddingTop: 10,
+                    marginTop: 4,
+                    paddingTop: 8,
                     height: 40,
                     borderTop: `0.5px solid ${palette.separator}`,
                     fontSize: 17,
@@ -266,7 +319,7 @@ export const ApplePaySheet = ({
                 </Strip>
               </div>
             ) : (
-              <div className="flex justify-center" style={{ marginTop: 22, marginBottom: 18 }}>
+              <div className="flex justify-center" style={{ marginTop: 43, marginBottom: 18 }}>
                 <button
                   type="button"
                   onClick={pay}

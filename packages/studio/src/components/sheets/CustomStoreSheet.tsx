@@ -2,6 +2,7 @@ import type { PurchaseOutcome } from "@superwall/host";
 import * as React from "react";
 import type { PurchaseSheet } from "../../lib/purchaseSheet";
 import { BoxIcon } from "../icons";
+import { IOS_SHEET_INSET, IOS_SHEET_TOP_RADIUS, iosSheetBottomRadius } from "./ios";
 import { quoteFor, recurring, trialDays } from "./quote";
 import { useTimeline } from "./timeline";
 
@@ -21,12 +22,14 @@ export const CustomStoreSheet = ({
   sheet,
   failing = false,
   bottomInset = 0,
+  screenRadius,
   onBackdrop,
   onSettle,
 }: {
   sheet: PurchaseSheet;
   failing?: boolean;
   bottomInset?: number;
+  screenRadius?: number | undefined;
   onBackdrop?: (outcome: PurchaseOutcome | null) => void;
   onSettle: (outcome: PurchaseOutcome) => void;
 }) => {
@@ -36,6 +39,8 @@ export const CustomStoreSheet = ({
   const timeline = useTimeline();
   React.useEffect(() => onBackdrop?.(BACKDROP[step]), [onBackdrop, step]);
   const failed = step === "failed";
+  const floating = sheet.platform !== "Android";
+  const bottomRadius = iosSheetBottomRadius(screenRadius);
 
   const complete = () => {
     setStep("processing");
@@ -54,8 +59,17 @@ export const CustomStoreSheet = ({
       aria-label="Custom store checkout"
       data-testid="custom-store-sheet"
       data-step={step}
-      className="sw-pay-sheet relative flex flex-col gap-4 rounded-t-[28px] border-t border-border bg-popover px-5 pt-5 font-sans text-foreground"
-      style={{ paddingBottom: bottomInset + 20 }}
+      className="sw-pay-sheet relative flex flex-col gap-4 border border-border bg-popover px-5 pt-5 font-sans text-foreground"
+      style={
+        floating
+          ? {
+              margin: IOS_SHEET_INSET,
+              borderRadius: `${IOS_SHEET_TOP_RADIUS}px ${IOS_SHEET_TOP_RADIUS}px ${bottomRadius}px ${bottomRadius}px`,
+              padding: `24px 24px ${Math.max(24, bottomRadius / 2)}px`,
+              boxShadow: "0 12px 40px rgba(0, 0, 0, 0.24)",
+            }
+          : { borderRadius: "28px 28px 0 0", borderBottom: "none", paddingBottom: bottomInset + 20 }
+      }
     >
       <div className="flex items-center gap-2 text-xs text-fg-secondary">
         <BoxIcon className="size-3.5" />

@@ -49,6 +49,7 @@ export const PurchaseSheet = ({
           failing={failing}
           onBackdrop={setBackdrop}
           onSettle={onSettle}
+          screenRadius={cornerRadius}
           {...(appName === undefined ? {} : { merchant: appName })}
         />
       ) : sheet.kind === "appStore" ? (
@@ -58,6 +59,7 @@ export const PurchaseSheet = ({
           failing={failing}
           onBackdrop={setBackdrop}
           onSettle={onSettle}
+          screenRadius={cornerRadius}
           {...named}
         />
       ) : sheet.kind === "playStore" ? (
@@ -84,6 +86,7 @@ export const PurchaseSheet = ({
           sheet={sheet}
           failing={failing}
           bottomInset={bottomInset}
+          screenRadius={cornerRadius}
           onBackdrop={setBackdrop}
           onSettle={onSettle}
         />

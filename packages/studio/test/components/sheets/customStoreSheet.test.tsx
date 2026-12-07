@@ -97,4 +97,25 @@ describe("CustomStoreSheet", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(onSettle).toHaveBeenCalledExactlyOnceWith("abandoned");
   });
+
+  it("floats on iOS, concentric with the screen's corners", () => {
+    render(<CustomStoreSheet sheet={sheetOf(ANNUAL)} screenRadius={54} onSettle={vi.fn()} />);
+    const sheet = screen.getByTestId("custom-store-sheet");
+    expect(sheet.style.borderRadius).toBe("36px 36px 46px 46px");
+    expect(sheet.style.margin).toBe("8px");
+  });
+
+  it("is a bottom sheet above the navigation bar on Android", () => {
+    render(
+      <CustomStoreSheet
+        sheet={{ ...sheetOf(ANNUAL), platform: "Android" }}
+        bottomInset={24}
+        screenRadius={26}
+        onSettle={vi.fn()}
+      />,
+    );
+    const sheet = screen.getByTestId("custom-store-sheet");
+    expect(sheet.style.borderRadius).toBe("28px 28px 0 0");
+    expect(sheet.style.paddingBottom).toBe("44px");
+  });
 });

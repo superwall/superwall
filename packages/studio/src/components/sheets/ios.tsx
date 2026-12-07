@@ -14,6 +14,7 @@ export type IosPalette = {
   close: string;
   closeBorder: string;
   alert: string;
+  alertRim: string;
 };
 
 export const IOS_PALETTE: Record<"light" | "dark", IosPalette> = {
@@ -29,7 +30,8 @@ export const IOS_PALETTE: Record<"light" | "dark", IosPalette> = {
     red: "#ff383c",
     close: "#ffffff",
     closeBorder: "rgba(0, 0, 0, 0.08)",
-    alert: "rgba(242, 242, 247, 0.96)",
+    alert: "rgba(237, 237, 237, 0.95)",
+    alertRim: "rgba(0, 0, 0, 0.14)",
   },
   dark: {
     sheet: "#1c1c1e",
@@ -44,6 +46,7 @@ export const IOS_PALETTE: Record<"light" | "dark", IosPalette> = {
     close: "#3a3a3c",
     closeBorder: "rgba(255, 255, 255, 0.06)",
     alert: "rgba(44, 44, 46, 0.96)",
+    alertRim: "rgba(255, 255, 255, 0.12)",
   },
 };
 
@@ -52,11 +55,23 @@ export const IOS_FONT =
 
 export const IOS_SHEET_INSET = 8;
 
+export const IOS_SHEET_TOP_RADIUS = 36;
+
+export const iosSheetBottomRadius = (screenRadius: number | undefined): number =>
+  screenRadius !== undefined && screenRadius > IOS_SHEET_INSET
+    ? screenRadius - IOS_SHEET_INSET
+    : IOS_SHEET_TOP_RADIUS;
+
 export const IosPanel = ({
   label,
   palette,
+  screenRadius,
   children,
-}: React.PropsWithChildren<{ label: string; palette: IosPalette }>) => (
+}: React.PropsWithChildren<{
+  label: string;
+  palette: IosPalette;
+  screenRadius?: number | undefined;
+}>) => (
   <div
     role="dialog"
     aria-modal="true"
@@ -66,7 +81,7 @@ export const IosPanel = ({
       left: IOS_SHEET_INSET,
       right: IOS_SHEET_INSET,
       bottom: IOS_SHEET_INSET,
-      borderRadius: 36,
+      borderRadius: `${IOS_SHEET_TOP_RADIUS}px ${IOS_SHEET_TOP_RADIUS}px ${iosSheetBottomRadius(screenRadius)}px ${iosSheetBottomRadius(screenRadius)}px`,
       background: palette.sheet,
       color: palette.label,
       fontFamily: IOS_FONT,
@@ -80,10 +95,12 @@ export const IosPanel = ({
 export const IosCloseButton = ({
   palette,
   disabled = false,
+  dimWhenDisabled = true,
   onClick,
 }: {
   palette: IosPalette;
   disabled?: boolean;
+  dimWhenDisabled?: boolean;
   onClick: () => void;
 }) => (
   <button
@@ -100,7 +117,7 @@ export const IosCloseButton = ({
       background: palette.close,
       border: `0.5px solid ${palette.closeBorder}`,
       boxShadow: "0 1px 3px rgba(0, 0, 0, 0.06)",
-      color: disabled ? palette.secondary : palette.label,
+      color: disabled && dimWhenDisabled ? palette.secondary : palette.label,
       cursor: disabled ? "default" : "pointer",
     }}
   >

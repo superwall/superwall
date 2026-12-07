@@ -27,9 +27,9 @@ const Block = ({
   title: string;
   detail: string;
 }) => (
-  <div className="flex flex-col" style={{ marginBottom: 12 }}>
+  <div className="flex flex-col" style={{ marginBottom: 10 }}>
     <span style={{ fontSize: 17, fontWeight: 600, lineHeight: "22px" }}>{title}</span>
-    <span style={{ fontSize: 14, color: palette.secondary, lineHeight: "18px" }}>{detail}</span>
+    <span style={{ fontSize: 13, color: palette.secondary, lineHeight: "17px" }}>{detail}</span>
   </div>
 );
 
@@ -44,16 +44,17 @@ const PurchasedAlert = ({ palette, onOk }: { palette: IosPalette; onOk: () => vo
       className="sw-pay-alert pointer-events-auto flex flex-col"
       style={{
         width: 320,
-        padding: "28px 16px 16px",
+        padding: "20px 16px 16px",
         borderRadius: 34,
         background: palette.alert,
         color: palette.label,
-        boxShadow: "0 12px 40px rgba(0, 0, 0, 0.18)",
+        border: `0.5px solid ${palette.alertRim}`,
+        boxShadow: "inset 0 1px 1px rgba(255, 255, 255, 0.35), 0 12px 40px rgba(0, 0, 0, 0.18)",
         backdropFilter: "blur(20px)",
       }}
     >
       <span style={{ padding: "0 16px", fontSize: 17, fontWeight: 600 }}>You’re all set.</span>
-      <span style={{ padding: "4px 16px 0", fontSize: 15, color: palette.secondary }}>
+      <span style={{ padding: "0 16px", fontSize: 15, color: palette.secondary }}>
         Your purchase was successful.
       </span>
       <span style={{ padding: "18px 16px 0", fontSize: 15, color: palette.secondary }}>
@@ -64,7 +65,7 @@ const PurchasedAlert = ({ palette, onOk }: { palette: IosPalette; onOk: () => vo
         onClick={onOk}
         className="rounded-full text-white"
         style={{
-          marginTop: 22,
+          marginTop: 19,
           height: 48,
           background: palette.blue,
           fontSize: 17,
@@ -86,6 +87,7 @@ export const AppStoreSheet = ({
   onBackdrop,
   now,
   onSettle,
+  screenRadius,
 }: {
   sheet: PurchaseSheet;
   theme?: "light" | "dark";
@@ -94,6 +96,7 @@ export const AppStoreSheet = ({
   onBackdrop?: (outcome: PurchaseOutcome | null) => void;
   now?: Date;
   onSettle: (outcome: PurchaseOutcome) => void;
+  screenRadius?: number | undefined;
 }) => {
   const palette = IOS_PALETTE[theme];
   const quote = React.useMemo(() => quoteFor(sheet.product, now), [sheet.product, now]);
@@ -118,16 +121,17 @@ export const AppStoreSheet = ({
   }
 
   return (
-    <IosPanel label="App Store" palette={palette}>
+    <IosPanel label="App Store" palette={palette} screenRadius={screenRadius}>
       <div data-step={step} data-testid="app-store-sheet" className="relative flex flex-col">
         <IosCloseButton
           palette={palette}
           disabled={step !== "ready"}
+          dimWhenDisabled={false}
           onClick={() => onSettle("abandoned")}
         />
         <div className="flex flex-col items-center text-center" style={{ paddingTop: 26 }}>
           <span style={{ fontSize: 20, fontWeight: 600, lineHeight: "26px" }}>App Store</span>
-          <span style={{ marginTop: 30, fontSize: 20, fontWeight: 600, lineHeight: "26px" }}>
+          <span style={{ marginTop: 24, fontSize: 20, fontWeight: 600, lineHeight: "26px" }}>
             {quote.name}
           </span>
           <span style={{ fontSize: 17, color: palette.secondary, lineHeight: "22px" }}>
@@ -144,7 +148,7 @@ export const AppStoreSheet = ({
             className="flex justify-center"
             role="status"
             aria-label="Processing"
-            style={{ padding: "64px 0 22px" }}
+            style={{ padding: "61px 0 22px" }}
           >
             <IosRing color={palette.blue} />
           </div>
@@ -152,8 +156,8 @@ export const AppStoreSheet = ({
           <>
             <div
               style={{
-                margin: "24px 7px 0",
-                padding: "16px 16px 14px",
+                margin: "22px 7px 0",
+                padding: "10px 16px 10px",
                 borderRadius: 22,
                 background: palette.row,
               }}
@@ -180,16 +184,16 @@ export const AppStoreSheet = ({
               )}
               <div
                 style={{
-                  paddingTop: quote.trial || regular ? 12 : 0,
+                  paddingTop: quote.trial || regular ? 10 : 0,
                   borderTop: quote.trial || regular ? `0.5px solid ${palette.separator}` : "none",
-                  fontSize: 15,
-                  lineHeight: "20px",
+                  fontSize: 13,
+                  lineHeight: "17px",
                 }}
               >
                 {TESTING_NOTE}
               </div>
             </div>
-            <div className="flex justify-center" style={{ margin: "56px 0 24px" }}>
+            <div className="flex justify-center" style={{ margin: "66px 0 32px" }}>
               <button
                 type="button"
                 onClick={buy}

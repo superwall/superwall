@@ -106,4 +106,15 @@ describe("AppStoreSheet", () => {
     const note = screen.getByText(/For testing purposes only/);
     expect(note.style.borderTop).not.toContain("solid");
   });
+
+  it("keeps its close button dark but inert while it processes, as StoreKit does", () => {
+    render(<AppStoreSheet sheet={sheetOf(ANNUAL)} screenRadius={54} onSettle={vi.fn()} />);
+    expect(screen.getByRole("dialog", { name: "App Store" }).style.borderRadius).toBe(
+      "36px 36px 46px 46px",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Subscribe" }));
+    const close = screen.getByRole("button", { name: "Close" }) as HTMLButtonElement;
+    expect(close.disabled).toBe(true);
+    expect(close.style.color).toBe("rgb(0, 0, 0)");
+  });
 });
