@@ -4,6 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, test } from "node:test";
 import {
+  FrameworkLoadError,
   FrameworkNotFoundError,
   pnpmWorkspaceAbove,
   frameworkVersion,
@@ -221,6 +222,101 @@ test("a framework too old to export an entry point fails on that entry point", a
   });
 });
 
+const MODULE_EXPORTS = {
+  name: "superwall",
+  version: "1.0.0",
+  type: "module",
+  exports: {
+    "./discover": "./discover.js",
+    "./build": "./build.js",
+    "./preview": "./preview.js",
+    "./package.json": "./package.json",
+  },
+};
+
+function failingFramework(message: string): string {
+  return scaffold(MODULE_EXPORTS, {
+    "discover.js": `throw new Error(${JSON.stringify(message)});\n`,
+    "build.js": "export const buildSnapshot = async () => ({});\n",
+    "preview.js": "export const startPreviewServer = async () => ({});\n",
+  });
+}
+
+test("an esbuild that can't start says the TypeScript loader failed and how to fix it", async () => {
+  const dir = failingFramework("The service was stopped: write EPIPE");
+
+  await assert.rejects(resolveFramework(dir), (error: Error) => {
+    assert.ok(error instanceof FrameworkLoadError);
+    assert.match(error.message, /TypeScript loader \(esbuild, run through tsx\) couldn't start/);
+    assert.match(error.message, /The service was stopped: write EPIPE/);
+    assert.ok(
+      error.message.includes(`delete ${path.join(dir, "node_modules")} and run its install again`),
+    );
+    assert.ok(
+      error.message.includes(
+        `node_modules/@esbuild/${process.platform}-${process.arch}/bin/esbuild`,
+      ),
+    );
+    assert.ok(error.message.includes(`Node ${process.version}`));
+    assert.match(error.message, /esbuild not found next to the project's tsx/);
+    return true;
+  });
+});
+
+test("the esbuild error names the esbuild the project's tsx loads", async () => {
+  const dir = failingFramework("The service was stopped");
+  const modules = path.join(dir, "node_modules");
+  for (const [name, version] of [
+    ["tsx", "4.19.0"],
+    ["esbuild", "0.28.2"],
+  ] as const) {
+    fs.mkdirSync(path.join(modules, name), { recursive: true });
+    fs.writeFileSync(path.join(modules, name, "package.json"), JSON.stringify({ name, version }));
+  }
+
+  await assert.rejects(resolveFramework(dir), (error: Error) => {
+    assert.ok(error instanceof FrameworkLoadError);
+    assert.ok(
+      error.message.includes(
+        `esbuild 0.28.2 at ${path.join(modules, "esbuild")}, binary from @esbuild/${process.platform}-${process.arch}`,
+      ),
+    );
+    return true;
+  });
+});
+
+test("the esbuild error points at the nested superwall/ project's node_modules", async () => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "superwall-framework-")));
+  dirs.push(root);
+  const project = path.join(root, "superwall");
+  const installed = path.join(project, "node_modules/superwall");
+  fs.mkdirSync(installed, { recursive: true });
+  fs.writeFileSync(path.join(project, "package.json"), JSON.stringify({ name: "app" }));
+  fs.writeFileSync(path.join(installed, "package.json"), JSON.stringify(MODULE_EXPORTS));
+  fs.writeFileSync(
+    path.join(installed, "discover.js"),
+    'throw new Error("The service was stopped");\n',
+  );
+  fs.writeFileSync(path.join(installed, "build.js"), "export const buildSnapshot = 1;\n");
+  fs.writeFileSync(path.join(installed, "preview.js"), "export const startPreviewServer = 1;\n");
+
+  await assert.rejects(resolveFramework(root), (error: Error) => {
+    assert.ok(error instanceof FrameworkLoadError);
+    assert.ok(error.message.includes(`delete ${path.join(project, "node_modules")} and run`));
+    return true;
+  });
+});
+
+test("any other failure loading the framework is reported as it was", async () => {
+  const dir = failingFramework("Cannot find module './missing.js'");
+
+  await assert.rejects(resolveFramework(dir), (error: Error) => {
+    assert.ok(!(error instanceof FrameworkLoadError));
+    assert.equal(error.message, "Cannot find module './missing.js'");
+    return true;
+  });
+});
+
 test("loading from a project with no framework at all reports it as missing", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "superwall-framework-"));
   dirs.push(dir);
@@ -250,7 +346,10 @@ test("the nested project's install is found from the host root", () => {
     fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name: "host-app" }));
     const nested = path.join(dir, "superwall");
     fs.mkdirSync(nested, { recursive: true });
-    fs.writeFileSync(path.join(nested, "package.json"), JSON.stringify({ name: "host-app-paywalls" }));
+    fs.writeFileSync(
+      path.join(nested, "package.json"),
+      JSON.stringify({ name: "host-app-paywalls" }),
+    );
     install(nested, "3.1.0");
   });
 
@@ -263,7 +362,10 @@ test("the same install is found from inside the project directory", () => {
     fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name: "host-app" }));
     const nested = path.join(dir, "superwall");
     fs.mkdirSync(nested, { recursive: true });
-    fs.writeFileSync(path.join(nested, "package.json"), JSON.stringify({ name: "host-app-paywalls" }));
+    fs.writeFileSync(
+      path.join(nested, "package.json"),
+      JSON.stringify({ name: "host-app-paywalls" }),
+    );
     install(nested, "3.1.0");
   });
   const nested = path.join(root, "superwall");
@@ -323,6 +425,9 @@ test("a superwall/ directory with no install of its own falls back to the host r
 });
 
 test("framework.ts imports nothing through the @ alias, since packages/superwall typechecks it directly", () => {
-  const source = fs.readFileSync(new URL("../../../../src/core/paywalls/project/framework.ts", import.meta.url), "utf8");
+  const source = fs.readFileSync(
+    new URL("../../../../src/core/paywalls/project/framework.ts", import.meta.url),
+    "utf8",
+  );
   assert.doesNotMatch(source, /from "@\//);
 });

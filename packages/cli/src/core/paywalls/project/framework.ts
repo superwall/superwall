@@ -174,12 +174,49 @@ export class FrameworkNotFoundError extends Error {
   }
 }
 
+const ESBUILD_STOPPED = "The service was stopped";
+
+function esbuildLocation(frameworkDir: string): string {
+  try {
+    const tsx = createRequire(join(frameworkDir, "package.json")).resolve("tsx/package.json");
+    const manifest = createRequire(tsx).resolve("esbuild/package.json");
+    const { version } = JSON.parse(readFileSync(manifest, "utf8")) as { version?: unknown };
+    const binary = `@esbuild/${process.platform}-${process.arch}`;
+    return `esbuild ${typeof version === "string" ? version : "(unknown version)"} at ${dirname(manifest)}, binary from ${binary}`;
+  } catch {
+    return "esbuild not found next to the project's tsx";
+  }
+}
+
+export class FrameworkLoadError extends Error {
+  constructor(cwd: string, frameworkDir: string, reason: string) {
+    const project = existsSync(join(cwd, "superwall", "package.json"))
+      ? join(cwd, "superwall")
+      : cwd;
+    super(
+      `The TypeScript loader (esbuild, run through tsx) couldn't start, so the superwall framework didn't load: ${reason}\n` +
+        "esbuild prints the reason it stopped on the line above this one.\n" +
+        `Reinstall the project's dependencies: delete ${join(project, "node_modules")} and run its install again (\`npm install\`, \`bun install\`, …).\n` +
+        `Running inside a sandbox? It must allow running node_modules/@esbuild/${process.platform}-${process.arch}/bin/esbuild.\n` +
+        `Node ${process.version}; ${esbuildLocation(frameworkDir)}.`,
+    );
+  }
+}
+
 async function importSubpath(
+  cwd: string,
   packageDir: string,
   subpath: string,
 ): Promise<Record<string, unknown>> {
   const require = createRequire(join(packageDir, "package.json"));
-  return import(pathToFileURL(require.resolve(subpath)).href);
+  try {
+    return await import(pathToFileURL(require.resolve(subpath)).href);
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith(ESBUILD_STOPPED)) {
+      throw new FrameworkLoadError(cwd, packageDir, error.message);
+    }
+    throw error;
+  }
 }
 
 function fn<T>(mod: Record<string, unknown>, name: string, subpath: string): T {
@@ -220,9 +257,9 @@ export async function resolveFramework(cwd: string): Promise<Framework> {
   const dir = resolveFrameworkDir(cwd);
 
   const [discover, build, preview] = await Promise.all([
-    importSubpath(dir, "superwall/discover"),
-    importSubpath(dir, "superwall/build"),
-    importSubpath(dir, "superwall/preview"),
+    importSubpath(cwd, dir, "superwall/discover"),
+    importSubpath(cwd, dir, "superwall/build"),
+    importSubpath(cwd, dir, "superwall/preview"),
   ]);
 
   const studioProject =
