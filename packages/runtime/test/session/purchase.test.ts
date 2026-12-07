@@ -84,6 +84,21 @@ describe("purchase outcomes", () => {
     expect(bare.transport.outgoing.at(-1)).not.toHaveProperty("should_dismiss");
   });
 
+  it("posts a per-call replacement and omits it otherwise", () => {
+    const { session, transport } = createSession();
+    session.purchase("primary", { replacement: { mode: "charge_prorated" } });
+    expect(transport.outgoing.at(-1)).toMatchObject({
+      event_name: "purchase",
+      product: "primary",
+      replacement: { mode: "charge_prorated" },
+    });
+    session.purchase("secondary");
+    expect(transport.outgoing.at(-1)).not.toHaveProperty("replacement");
+
+    // @ts-expect-error a mode the Android SDK does not read is a type error
+    session.purchase("primary", { replacement: { mode: "deferred" } });
+  });
+
   it("a failure for one product never touches a newer purchase of another", async () => {
     const { session, transport } = createSession();
     const first = session.purchase("primary");

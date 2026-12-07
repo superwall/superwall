@@ -87,7 +87,7 @@ export const buildStudioProject = async (
         productIds: Object.fromEntries(
           slots.map(([reference, input]) => [reference, productIdsOf(input)]),
         ),
-        settings: paywallSettingsOf(definition),
+        settings: paywallSettingsOf(definition, platform),
         ...(platforms === undefined ? {} : { platforms }),
         ...(surface.configFile !== undefined && definition === undefined
           ? { configFailed: true }

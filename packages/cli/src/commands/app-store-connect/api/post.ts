@@ -8,8 +8,10 @@ export const command = defineCommand({
   details: `Each -d names an attribute or a relationship of the body; its type comes from Apple's
 schema. A body the schema would refuse is stopped before it is sent (--force sends it
 as-is). superwall asc docs <path> post lists the fields.
+A relationship takes an id, or {"type":…,"id":…}; a to-many one a list of them.
 included:=[...] and meta:={...} stay at the top level of the body, beside data, for
-Apple's inline-created resources (\${local-id}).
+Apple's inline-created resources: every \${local-id} a relationship names needs its
+entry in included, or the body is stopped before it is sent.
 A /relationships/ path takes the related ids as -d id=<id>, once per id.
 
 Executes an arbitrary App Store Connect POST through the signed proxy, with schema validation unless force is set. It can submit reviews, release versions or replace price schedules; repeating a call may repeat its effects.`,
@@ -34,6 +36,10 @@ Executes an arbitrary App Store Connect POST through the signed proxy, with sche
     [
       `asc post /v1/appCustomProductPages -d name=Spring -d app=<asc-app-id> -d 'appCustomProductPageVersions:=["\${v1}"]' -d 'included:=[{"type":"appCustomProductPageVersions","id":"\${v1}"}]'`,
       "Create a custom product page with an inline-created version",
+    ],
+    [
+      `asc post /v1/subscriptionOfferCodes -d name=Winback -d 'customerEligibilities:=["EXPIRED"]' -d offerEligibility=STACK_WITH_INTRO_OFFERS -d duration=ONE_MONTH -d offerMode=PAY_AS_YOU_GO -d numberOfPeriods:=1 -d subscription=<subscription-id> -d 'prices:=["\${p1}"]' -d 'included:=[{"type":"subscriptionOfferCodePrices","id":"\${p1}","relationships":{"territory":{"data":{"type":"territories","id":"USA"}},"subscriptionPricePoint":{"data":{"type":"subscriptionPricePoints","id":"<price-point-id>"}}}}]'`,
+      "Create a subscription offer code with an inline-created price",
     ],
     ["asc post /v1/betaGroups/<id>/relationships/builds -d id=<build-id>", "Add a build to a beta group"],
   ],

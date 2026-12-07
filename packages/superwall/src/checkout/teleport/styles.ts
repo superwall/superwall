@@ -314,23 +314,19 @@ export const TELEPORT_SCREEN_CSS = `
   to { opacity: 1; stroke-dasharray: 1 0; stroke-dashoffset: 0; }
 }
 .sw-teleport-dim {
-  position: fixed;
+  position: absolute;
   inset: 0;
   z-index: 2147483647;
-  background: rgba(0, 0, 0, 0.85);
-  opacity: 0;
-  transition: opacity 200ms cubic-bezier(0.23, 1, 0.32, 1);
-}
-.sw-teleport-dim[data-state="open"] {
-  opacity: 1;
 }
 .sw-teleport-dim[data-state="closing"] {
   pointer-events: none;
-  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
 }
 .sw-teleport-dim-hint {
   position: absolute;
-  inset: 0;
+  top: var(--sw-pin-top, 0px);
+  right: 0;
+  bottom: var(--sw-pin-bottom, 0px);
+  left: 0;
   color: #fff;
 }
 .sw-teleport-dim .sw-teleport-dim-arrow {
@@ -356,7 +352,6 @@ export const TELEPORT_SCREEN_CSS = `
   white-space: pre-line;
 }
 @media (prefers-reduced-motion: reduce) {
-  .sw-teleport-dim { transition: none; }
   .sw-teleport-content { transform: none; }
   .sw-teleport-arc { animation: none; }
   .sw-teleport-orbit { animation-duration: 3s; }

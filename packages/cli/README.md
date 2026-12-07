@@ -563,6 +563,21 @@ superwall asc delete /v1/betaGroups/<id>/relationships/builds -d id=<buildA>
 `-d 'data:=…'` still sends `data` exactly as given, such as `data:=null` to
 clear a to-one relationship.
 
+A relationship takes an id, or a `{"type":…,"id":…}` object; a to-many one a
+list of them. Resources Apple creates inline go in `included:=[…]`, which stays
+at the top level beside `data`, under a local id such as `${p1}`. Every local id
+a relationship names needs its `included` entry, or the body is stopped before
+it is sent. A subscription offer code and its price, in one request:
+
+```bash
+superwall asc post /v1/subscriptionOfferCodes \
+  -d name=Winback -d 'customerEligibilities:=["EXPIRED"]' \
+  -d offerEligibility=STACK_WITH_INTRO_OFFERS -d duration=ONE_MONTH \
+  -d offerMode=PAY_AS_YOU_GO -d numberOfPeriods:=1 -d subscription=<subscriptionId> \
+  -d 'prices:=["${p1}"]' \
+  -d 'included:=[{"type":"subscriptionOfferCodePrices","id":"${p1}","relationships":{"territory":{"data":{"type":"territories","id":"USA"}},"subscriptionPricePoint":{"data":{"type":"subscriptionPricePoints","id":"<pricePointId>"}}}}]'
+```
+
 Anything the commands below don't cover is `asc get|post|patch|delete /v1/…`.
 
 ### Subscriptions and in-app purchases
@@ -611,6 +626,9 @@ superwall asc availability set --iap <id> --available-territories USA,CAN
 superwall asc screenshots upload --subscription <id> paywall.png
 superwall asc submit --asc-app com.acme.app --group <id> --subscription <id>
 ```
+
+`prices set` on an approved subscription schedules the change: `--start-date`
+defaults to tomorrow (UTC), the earliest date Apple accepts.
 
 Every change takes `--dry-run`: it prints each request it would send, bodies
 included, and changes nothing. Deletes ask first (`--yes` in scripts).

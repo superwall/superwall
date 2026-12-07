@@ -1,5 +1,6 @@
 import type { TOutgoingMessage, TPermissionTypeMessage } from "@superwall/protocol";
 import type { SuperwallProduct } from "../products";
+import type { SuperwallPurchaseReplacement } from "./types";
 
 export type Outgoing<E extends TOutgoingMessage["event_name"]> = Extract<
   TOutgoingMessage,
@@ -130,9 +131,11 @@ export const requestCallback = (input: CallbackRequestInput): Outgoing<"request_
 export const purchase = (
   product: SuperwallProduct,
   shouldDismiss: boolean | undefined,
+  replacement?: SuperwallPurchaseReplacement,
 ): Outgoing<"purchase"> => ({
   event_name: "purchase",
   product: product.reference,
   ...(product.productId === undefined ? {} : { product_identifier: product.productId }),
   ...(shouldDismiss === undefined ? {} : { should_dismiss: shouldDismiss }),
+  ...(replacement === undefined ? {} : { replacement: { mode: replacement.mode } }),
 });

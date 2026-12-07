@@ -29,6 +29,7 @@ export function subscriptionView(id: string, extra: Record<string, unknown> = {}
       ),
       included: [one("subscriptionGroups", "G1", { referenceName: "Pro" })],
     },
+    [`GET /v1/subscriptions/${id}?fields[subscriptions]=state`]: { data: one("subscriptions", id, { state: "MISSING_METADATA" }) },
     [`GET /v1/subscriptions/${id}/versions`]: page([one("subscriptionVersions", "V1", { version: 1, state: "PREPARE_FOR_SUBMISSION" })]),
     "GET /v1/subscriptionVersions/V1/localizations?limit=200": page([one("subscriptionLocalizations", "L1", { locale: "en-US", name: "Pro" })]),
     [`GET /v1/subscriptions/${id}/prices?include=subscriptionPricePoint,territory&limit=200&fields[subscriptionPricePoints]=customerPrice,proceeds`]: page(

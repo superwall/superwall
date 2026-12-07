@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { resolveLocale } from "../../src/localization/locale";
 import { getLocalizedPeriod, languageCandidates } from "../../src/localization/periods";
 
 describe("languageCandidates", () => {
@@ -16,6 +17,44 @@ describe("languageCandidates", () => {
     expect(languageCandidates("iw_IL")).toEqual(["iw_IL", "iw", "he_IL", "he"]);
     expect(languageCandidates("ji")).toEqual(["ji", "yi"]);
     expect(languageCandidates("id_ID")).toEqual(["id_ID", "id"]);
+  });
+
+  it("adds the explicit or inferred script before the bare language", () => {
+    expect(languageCandidates("zh_TW")).toEqual(["zh_TW", "zh-Hant", "zh"]);
+    expect(languageCandidates("zh-HK")).toEqual(["zh_HK", "zh-Hant", "zh"]);
+    expect(languageCandidates("zh_CN")).toEqual(["zh_CN", "zh-Hans", "zh"]);
+    expect(languageCandidates("zh")).toEqual(["zh-Hans", "zh"]);
+    expect(languageCandidates("zh-Hant_TW")).toEqual(["zh_Hant_TW", "zh-Hant", "zh"]);
+    expect(languageCandidates("ko-Kore-KR")).toEqual(["ko_Kore_KR", "ko-Kore", "ko"]);
+  });
+
+  it("translates periods in Traditional and Simplified Chinese by device region", () => {
+    expect(getLocalizedPeriod("week", languageCandidates("zh_TW"))).toBe("週");
+    expect(getLocalizedPeriod("weekly", languageCandidates("zh_HK"))).toBe("每週");
+    expect(getLocalizedPeriod("week", languageCandidates("zh-Hant_TW"))).toBe("週");
+    expect(getLocalizedPeriod("week", languageCandidates("zh_CN"))).toBe("周");
+  });
+
+  it("picks period labels in the same script as the copy catalog", () => {
+    const localization = { defaultLocale: "en", messages: { en: {}, zh: {}, "zh-TW": {} } };
+    for (const [device, copy, week] of [
+      ["zh_HK", "zh-TW", "週"],
+      ["zh-Hant", "zh-TW", "週"],
+      ["zh_TW", "zh-TW", "週"],
+      ["zh_CN", "zh", "周"],
+      ["zh", "zh", "周"],
+    ]) {
+      expect(resolveLocale(device, localization)).toBe(copy);
+      expect(getLocalizedPeriod("week", languageCandidates(device))).toBe(week);
+    }
+    const regional = { defaultLocale: "en", messages: { en: {}, "zh-TW": {}, "zh-CN": {} } };
+    for (const [device, copy, week] of [
+      ["zh-Hant-CN", "zh-TW", "週"],
+      ["zh-Hans-TW", "zh-CN", "周"],
+    ]) {
+      expect(resolveLocale(device, regional)).toBe(copy);
+      expect(getLocalizedPeriod("week", languageCandidates(device))).toBe(week);
+    }
   });
 
   it("translates periods in Indonesian and Hebrew for legacy-coded devices", () => {

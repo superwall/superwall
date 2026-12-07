@@ -27,6 +27,8 @@ export type {
   SuperwallProductVariables,
   SuperwallPurchaseFailure,
   SuperwallPurchaseOptions,
+  SuperwallPurchaseReplacement,
+  SuperwallPurchaseReplacementMode,
   SuperwallPurchaseResult,
   SuperwallRuntimeSnapshot,
   SuperwallSdkState,

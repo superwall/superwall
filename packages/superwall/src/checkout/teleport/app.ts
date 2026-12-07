@@ -14,7 +14,11 @@ import { joinAttempt, leadOf, reportWebFailure, type PurchaseAttempt } from "../
 import { sameFailure, type CheckoutFailure } from "../failure";
 import { hostOf } from "../../host";
 import { startLoading, stopLoading } from "../loading";
-import { isStripeProductIdentifier } from "../products";
+import {
+  bareProductIdentifier,
+  isCustomStoreProductIdentifier,
+  isStripeProductIdentifier,
+} from "../products";
 import { uuid } from "../uuid";
 import {
   createTeleport,
@@ -378,37 +382,70 @@ export const createAppTeleporter = (paywall: TeleportSession): AppTeleport => {
     timer = setTimeout(() => void checkParked(record, true), delay);
   };
 
-  const redeem = (record: OpenTeleport, checkoutContextId: string, productIdentifier?: string) => {
+  const paywallProductIdOf = (identifier: string): string => {
+    const bare = bareProductIdentifier(identifier);
+    return (
+      paywall
+        .getSnapshot()
+        .products.find(
+          (product) =>
+            product.productId &&
+            !isStripeProductIdentifier(product.productId) &&
+            bareProductIdentifier(product.productId) === bare,
+        )?.productId ?? bare
+    );
+  };
+
+  const redeem = (
+    record: OpenTeleport,
+    checkoutContextId: string,
+    productIdentifier?: string,
+    customTransactionId?: string,
+  ) => {
     record.paid = true;
     const dismiss = dismissesOnPurchase(
       record.postPurchase ?? paywall.getSnapshot().config?.postPurchase,
     );
-    if (record.stripeMetadata !== undefined) {
-      attachCheckoutMetadata(publicApiKey(), checkoutContextId, record.stripeMetadata).catch(
-        (error: unknown) => console.error("Attaching checkout metadata failed:", error),
-      );
+    const paidProduct =
+      productIdentifier ??
+      (checkoutContextId === record.checkoutContextId && record.checkoutProductIdentifier
+        ? record.checkoutProductIdentifier
+        : record.productIdentifier);
+    if (customTransactionId !== undefined && isCustomStoreProductIdentifier(paidProduct)) {
+      post({
+        event_name: "custom_checkout_complete",
+        product_identifier: paywallProductIdOf(paidProduct),
+        custom_transaction_id: customTransactionId,
+        should_dismiss: dismiss ?? true,
+      });
+    } else {
+      if (record.stripeMetadata !== undefined) {
+        attachCheckoutMetadata(publicApiKey(), checkoutContextId, record.stripeMetadata).catch(
+          (error: unknown) => console.error("Attaching checkout metadata failed:", error),
+        );
+      }
+      post({
+        event_name: "stripe_checkout_complete",
+        checkout_context_id: checkoutContextId,
+        product_identifier: paidProduct,
+        should_dismiss: dismiss ?? true,
+      });
     }
-    post({
-      event_name: "stripe_checkout_complete",
-      checkout_context_id: checkoutContextId,
-      product_identifier:
-        productIdentifier ??
-        (checkoutContextId === record.checkoutContextId && record.checkoutProductIdentifier
-          ? record.checkoutProductIdentifier
-          : record.productIdentifier),
-      should_dismiss: dismiss ?? true,
-    });
     record.settle("completed");
     emit("complete");
   };
 
   const settleAbandoned = (record: OpenTeleport) => {
     stop();
-    post({
-      event_name: "stripe_checkout_abandon",
-      checkout_context_id: record.checkoutContextId ?? record.teleportId,
-      product_identifier: record.productIdentifier,
-    });
+    if (
+      !isCustomStoreProductIdentifier(record.checkoutProductIdentifier ?? record.productIdentifier)
+    ) {
+      post({
+        event_name: "stripe_checkout_abandon",
+        checkout_context_id: record.checkoutContextId ?? record.teleportId,
+        product_identifier: record.productIdentifier,
+      });
+    }
     record.settle("abandoned");
     prepare();
   };
@@ -485,7 +522,12 @@ export const createAppTeleporter = (paywall: TeleportSession): AppTeleport => {
       }
       if (teleport.status === "completed" && teleport.checkoutContextId) {
         stop();
-        redeem(record, teleport.checkoutContextId, teleport.checkoutProductIdentifier);
+        redeem(
+          record,
+          teleport.checkoutContextId,
+          teleport.checkoutProductIdentifier,
+          teleport.customTransactionId,
+        );
         return;
       }
       const returnRead = await readPageReturn(key, record);
@@ -493,7 +535,10 @@ export const createAppTeleporter = (paywall: TeleportSession): AppTeleport => {
       const fromPage = record.pageReturn?.failure !== undefined;
       let failure = record.pageReturn?.failure ?? teleport.failure;
       if (failure !== undefined) reportFailure(record, failure, fromPage);
-      if (record.checkoutContextId) {
+      if (
+        record.checkoutContextId &&
+        !isCustomStoreProductIdentifier(record.checkoutProductIdentifier)
+      ) {
         const checkout = await readCheckoutOf(key, record.checkoutContextId);
         if (!isWaiting(record)) return;
         if (checkout.status === "completed") {
@@ -545,10 +590,21 @@ export const createAppTeleporter = (paywall: TeleportSession): AppTeleport => {
       const checkoutContextId = teleport.checkoutContextId ?? record.checkoutContextId;
       if (isParked(record) && teleport.status === "completed" && teleport.checkoutContextId) {
         stopParked();
-        redeem(record, teleport.checkoutContextId, teleport.checkoutProductIdentifier);
+        redeem(
+          record,
+          teleport.checkoutContextId,
+          teleport.checkoutProductIdentifier,
+          teleport.customTransactionId,
+        );
         return "paid";
       }
-      if (isParked(record) && checkoutContextId) {
+      if (
+        isParked(record) &&
+        checkoutContextId &&
+        !isCustomStoreProductIdentifier(
+          teleport.checkoutProductIdentifier ?? record.checkoutProductIdentifier,
+        )
+      ) {
         const checkout = await readCheckoutOf(key, checkoutContextId);
         if (isParked(record) && checkout.status === "completed") {
           stopParked();
@@ -693,7 +749,12 @@ export const createAppTeleporter = (paywall: TeleportSession): AppTeleport => {
     if (productReference === undefined || productReference === record.productReference) return;
     record.productReference = productReference;
     record.productIdentifier = productIdentifierOf(productReference);
-    if (record.productIdentifier === "") return;
+    if (
+      record.productIdentifier === "" ||
+      isCustomStoreProductIdentifier(record.productIdentifier)
+    ) {
+      return;
+    }
     post({
       event_name: "stripe_checkout_start",
       checkout_context_id: record.teleportId,
@@ -745,7 +806,10 @@ export const createAppTeleporter = (paywall: TeleportSession): AppTeleport => {
     };
     phase = { kind: "waiting", record };
     shown = false;
-    if (record.productIdentifier !== "") {
+    if (
+      record.productIdentifier !== "" &&
+      !isCustomStoreProductIdentifier(record.productIdentifier)
+    ) {
       post({
         event_name: "stripe_checkout_start",
         checkout_context_id: record.teleportId,
