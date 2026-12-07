@@ -64,6 +64,19 @@ describe("importDefault", () => {
 
     expect(await importDefault(file)).toEqual({ products: { monthly: "a", offer: "b" } });
   });
+
+  it("imports the plain path under bun, where a file URL's query is ignored", async () => {
+    const dir = scaffold({ "config.mjs": 'export default { products: { monthly: "a" } };' });
+    Object.defineProperty(process.versions, "bun", { value: "1.4.4", configurable: true });
+    try {
+      expect(await importDefault(path.join(dir, "config.mjs"))).toEqual({
+        products: { monthly: "a" },
+      });
+    } finally {
+      Reflect.deleteProperty(process.versions, "bun");
+    }
+    expect(process.versions.bun).toBeUndefined();
+  });
 });
 
 describe("loadSurfaceConfig", () => {
