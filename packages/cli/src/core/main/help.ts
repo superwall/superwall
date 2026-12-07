@@ -3,6 +3,7 @@ import type { DocField } from "@/core/api/reference";
 import { cmd, detailLines, exampleLines, renderPage, table, visible } from "@/ui/help-layout";
 import {
   argLabel,
+  formatArgDescription,
   findNested,
   findSpec,
   findOperation,
@@ -105,10 +106,10 @@ async function operationHelp(owner: Resource, resource: Resource, op: Operation)
   const argRows: [string, string][] =
     owner.appArg && op.usage === undefined
       ? [[cmd("<app>"), "The app: an id, a name or a dashboard link"]]
-      : args.map((param): [string, string] => {
-          const label = argLabel(param === "id" ? owner : resource, param);
-          return [cmd(label), `The ${label.slice(1, -1).replace(/-/g, " ")}'s ${param === "app_user_id" ? "app user ID" : "id"}`];
-        });
+      : args.map((param): [string, string] => [
+          cmd(argLabel(param === "id" ? owner : resource, param)),
+          formatArgDescription(owner, resource, param),
+        ]);
 
   const common: [string, string][] = [];
   const needsApp = !owner.appArg && (op.handler ? op.name !== "get" : scopeParams(op).size > 0 || op.list);
