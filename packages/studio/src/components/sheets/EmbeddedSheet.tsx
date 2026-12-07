@@ -260,9 +260,12 @@ export const EmbeddedSheet = ({
   const quote = React.useMemo(() => quoteFor(sheet.product, now), [sheet.product, now]);
   const [step, setStep] = React.useState<EmbeddedStep>("ready");
   const [failing, setFailing] = React.useState(false);
+  const [everDeclined, setEverDeclined] = React.useState(false);
   const timeline = useTimeline();
-  React.useEffect(() => onBackdrop?.(BACKDROP[step]), [onBackdrop, step]);
   const declined = step === "declined";
+  const dismissed: PurchaseOutcome = everDeclined ? "failed" : "abandoned";
+  const backdrop = step === "ready" ? dismissed : BACKDROP[step];
+  React.useEffect(() => onBackdrop?.(backdrop), [onBackdrop, backdrop]);
   const busy = step === "processing" || step === "paid";
   const subscription = quote.period !== undefined;
   const ios = sheet.platform === "iOS";
@@ -276,7 +279,15 @@ export const EmbeddedSheet = ({
     setStep("processing");
     timeline.run(
       failing
-        ? [[EMBEDDED_TIMING.processing, () => setStep("declined")]]
+        ? [
+            [
+              EMBEDDED_TIMING.processing,
+              () => {
+                setEverDeclined(true);
+                setStep("declined");
+              },
+            ],
+          ]
         : [
             [EMBEDDED_TIMING.processing, () => setStep("paid")],
             [EMBEDDED_TIMING.paid, () => onSettle("completed")],
@@ -319,7 +330,7 @@ export const EmbeddedSheet = ({
             type="button"
             aria-label="Close"
             disabled={busy}
-            onClick={() => onSettle(declined ? "failed" : "abandoned")}
+            onClick={() => onSettle(dismissed)}
             className="flex flex-none items-center justify-center rounded-full"
             style={{
               width: 32,

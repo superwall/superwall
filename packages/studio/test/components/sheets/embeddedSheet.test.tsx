@@ -122,6 +122,24 @@ describe("EmbeddedSheet", () => {
     expect(onSettle).toHaveBeenCalledExactlyOnceWith("completed");
   });
 
+  it("still fails when closed after a decline, even once you switch cards", () => {
+    const onSettle = vi.fn();
+    const onBackdrop = vi.fn();
+    render(<EmbeddedSheet sheet={sheetOf(ANNUAL)} onBackdrop={onBackdrop} onSettle={onSettle} />);
+    expect(onBackdrop).toHaveBeenLastCalledWith("abandoned");
+    fireEvent.click(screen.getByRole("button", { name: "Card number" }));
+    fireEvent.click(screen.getByRole("button", { name: "Subscribe" }));
+    act(() => vi.advanceTimersByTime(EMBEDDED_TIMING.processing));
+    expect(sheetStep()).toBe("declined");
+
+    fireEvent.click(screen.getByRole("button", { name: "Card number" }));
+    expect(sheetStep()).toBe("ready");
+    expect(onBackdrop).toHaveBeenLastCalledWith("failed");
+
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(onSettle).toHaveBeenCalledExactlyOnceWith("failed");
+  });
+
   it("shows the Apple Pay button and row only on iOS", () => {
     const { unmount } = render(<EmbeddedSheet sheet={sheetOf(ANNUAL)} onSettle={vi.fn()} />);
     expect(screen.getByTestId("express-apple-pay")).toBeTruthy();
