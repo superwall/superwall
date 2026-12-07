@@ -189,9 +189,12 @@ test("a framework built as CommonJS loads the same entry points", async () => {
       },
     },
     {
-      "discover.cjs": 'Object.defineProperty(exports, "__esModule", { value: true });\nexports.discoverProject = (root) => ({ root });\n',
-      "build.cjs": 'Object.defineProperty(exports, "__esModule", { value: true });\nexports.buildSnapshot = async () => ({});\n',
-      "preview.cjs": 'Object.defineProperty(exports, "__esModule", { value: true });\nexports.startPreviewServer = async () => ({});\n',
+      "discover.cjs":
+        'Object.defineProperty(exports, "__esModule", { value: true });\nexports.discoverProject = (root) => ({ root });\n',
+      "build.cjs":
+        'Object.defineProperty(exports, "__esModule", { value: true });\nexports.buildSnapshot = async () => ({});\n',
+      "preview.cjs":
+        'Object.defineProperty(exports, "__esModule", { value: true });\nexports.startPreviewServer = async () => ({});\n',
     },
   );
 
@@ -207,7 +210,11 @@ test("a framework too old to export an entry point fails on that entry point", a
       name: "superwall",
       version: "0.1.0",
       type: "module",
-      exports: { "./discover": "./discover.js", "./build": "./build.js", "./package.json": "./package.json" },
+      exports: {
+        "./discover": "./discover.js",
+        "./build": "./build.js",
+        "./package.json": "./package.json",
+      },
     },
     {
       "discover.js": "export const discoverProject = () => ({});\n",
@@ -242,69 +249,205 @@ function failingFramework(message: string): string {
   });
 }
 
-test("an esbuild that can't start says the TypeScript loader failed and how to fix it", async () => {
-  const dir = failingFramework("The service was stopped: write EPIPE");
+const BINARY = `@esbuild/${process.platform}-${process.arch}`;
 
-  await assert.rejects(resolveFramework(dir), (error: Error) => {
-    assert.ok(error instanceof FrameworkLoadError);
-    assert.match(error.message, /TypeScript loader \(esbuild, run through tsx\) couldn't start/);
-    assert.match(error.message, /The service was stopped: write EPIPE/);
-    assert.ok(
-      error.message.includes(`delete ${path.join(dir, "node_modules")} and run its install again`),
-    );
-    assert.ok(
-      error.message.includes(
-        `node_modules/@esbuild/${process.platform}-${process.arch}/bin/esbuild`,
-      ),
-    );
-    assert.ok(error.message.includes(`Node ${process.version}`));
-    assert.match(error.message, /esbuild not found next to the project's tsx/);
-    return true;
-  });
-});
+function writePackage(at: string, pkg: Record<string, unknown>): void {
+  fs.mkdirSync(at, { recursive: true });
+  fs.writeFileSync(path.join(at, "package.json"), JSON.stringify(pkg));
+}
 
-test("the esbuild error names the esbuild the project's tsx loads", async () => {
-  const dir = failingFramework("The service was stopped");
-  const modules = path.join(dir, "node_modules");
-  for (const [name, version] of [
-    ["tsx", "4.19.0"],
-    ["esbuild", "0.28.2"],
-  ] as const) {
-    fs.mkdirSync(path.join(modules, name), { recursive: true });
-    fs.writeFileSync(path.join(modules, name, "package.json"), JSON.stringify({ name, version }));
+function installEsbuild(modules: string, version: string, binaryVersion?: string): void {
+  writePackage(path.join(modules, "tsx"), { name: "tsx", version: "4.19.0" });
+  writePackage(path.join(modules, "esbuild"), { name: "esbuild", version });
+  if (binaryVersion !== undefined) {
+    writePackage(path.join(modules, BINARY), { name: BINARY, version: binaryVersion });
   }
+}
 
-  await assert.rejects(resolveFramework(dir), (error: Error) => {
-    assert.ok(error instanceof FrameworkLoadError);
-    assert.ok(
-      error.message.includes(
-        `esbuild 0.28.2 at ${path.join(modules, "esbuild")}, binary from @esbuild/${process.platform}-${process.arch}`,
-      ),
-    );
-    return true;
-  });
-});
-
-test("the esbuild error points at the nested superwall/ project's node_modules", async () => {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "superwall-framework-")));
-  dirs.push(root);
-  const project = path.join(root, "superwall");
-  const installed = path.join(project, "node_modules/superwall");
-  fs.mkdirSync(installed, { recursive: true });
-  fs.writeFileSync(path.join(project, "package.json"), JSON.stringify({ name: "app" }));
-  fs.writeFileSync(path.join(installed, "package.json"), JSON.stringify(MODULE_EXPORTS));
+function writeStoppingFramework(installed: string): void {
+  writePackage(installed, MODULE_EXPORTS);
   fs.writeFileSync(
     path.join(installed, "discover.js"),
     'throw new Error("The service was stopped");\n',
   );
   fs.writeFileSync(path.join(installed, "build.js"), "export const buildSnapshot = 1;\n");
   fs.writeFileSync(path.join(installed, "preview.js"), "export const startPreviewServer = 1;\n");
+}
 
-  await assert.rejects(resolveFramework(root), (error: Error) => {
-    assert.ok(error instanceof FrameworkLoadError);
-    assert.ok(error.message.includes(`delete ${path.join(project, "node_modules")} and run`));
-    return true;
-  });
+function tempRoot(): string {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "superwall-framework-")));
+  dirs.push(root);
+  return root;
+}
+
+async function loadError(dir: string): Promise<string> {
+  const override = process.env.ESBUILD_BINARY_PATH;
+  delete process.env.ESBUILD_BINARY_PATH;
+  try {
+    let message = "";
+    await assert.rejects(resolveFramework(dir), (error: Error) => {
+      assert.ok(error instanceof FrameworkLoadError);
+      message = error.message;
+      return true;
+    });
+    return message;
+  } finally {
+    if (override !== undefined) process.env.ESBUILD_BINARY_PATH = override;
+  }
+}
+
+test("an esbuild that can't start says the TypeScript loader failed and how to fix it", async () => {
+  const dir = failingFramework("The service was stopped: write EPIPE");
+
+  const message = await loadError(dir);
+
+  assert.match(message, /TypeScript loader \(esbuild, run through tsx\) couldn't start/);
+  assert.match(message, /The service was stopped: write EPIPE/);
+  assert.match(message, /The CLI couldn't find the esbuild the project's tsx loads\./);
+  assert.ok(
+    message.includes(
+      `delete ${path.join(dir, "node_modules")} and run the install again in ${dir}`,
+    ),
+  );
+  assert.ok(message.includes(`node_modules/${BINARY}/bin/esbuild`));
+  assert.ok(message.endsWith(`Node ${process.version}.`));
+  assert.doesNotMatch(message, /line above/);
+});
+
+test("an esbuild whose binary matches says the binary was likely stopped from running", async () => {
+  const dir = failingFramework("The service was stopped");
+  const modules = path.join(dir, "node_modules");
+  installEsbuild(modules, "0.28.2", "0.28.2");
+
+  const message = await loadError(dir);
+
+  assert.ok(
+    message.includes(
+      `esbuild and ${BINARY} are both 0.28.2, so the binary was most likely stopped from running, for example by a sandbox.`,
+    ),
+  );
+  assert.ok(
+    message.includes(
+      `esbuild 0.28.2 at ${path.join(modules, "esbuild")}, binary from ${BINARY} 0.28.2.`,
+    ),
+  );
+  assert.doesNotMatch(message, /line above/);
+});
+
+test("an esbuild whose binary is another version names the mixed install", async () => {
+  const dir = failingFramework("The service was stopped");
+  installEsbuild(path.join(dir, "node_modules"), "0.28.2", "0.28.1");
+
+  const message = await loadError(dir);
+
+  assert.ok(
+    message.includes(
+      `esbuild 0.28.2 is installed with ${BINARY} 0.28.1: the two must be the same version.`,
+    ),
+  );
+  assert.doesNotMatch(message, /most likely stopped/);
+});
+
+test("an esbuild without its binary package says the binary is missing", async () => {
+  const dir = failingFramework("The service was stopped");
+  installEsbuild(path.join(dir, "node_modules"), "0.28.2");
+
+  const message = await loadError(dir);
+
+  assert.ok(message.includes(`esbuild 0.28.2 is installed without its binary package, ${BINARY}.`));
+  assert.ok(message.includes(`binary from ${BINARY} (not installed).`));
+});
+
+test("an ESBUILD_BINARY_PATH override is named as the binary that ran", async () => {
+  const dir = failingFramework("The service was stopped");
+  const override = process.env.ESBUILD_BINARY_PATH;
+  process.env.ESBUILD_BINARY_PATH = "/usr/bin/false";
+  try {
+    await assert.rejects(resolveFramework(dir), (error: Error) => {
+      assert.ok(error instanceof FrameworkLoadError);
+      assert.ok(
+        error.message.includes(
+          "ESBUILD_BINARY_PATH is set, so tsx ran /usr/bin/false instead of the installed esbuild binary",
+        ),
+      );
+      return true;
+    });
+  } finally {
+    if (override === undefined) delete process.env.ESBUILD_BINARY_PATH;
+    else process.env.ESBUILD_BINARY_PATH = override;
+  }
+});
+
+test("the esbuild error points at the nested superwall/ project's node_modules", async () => {
+  const root = tempRoot();
+  const project = path.join(root, "superwall");
+  writePackage(project, { name: "app" });
+  writeStoppingFramework(path.join(project, "node_modules/superwall"));
+
+  const message = await loadError(root);
+
+  assert.ok(
+    message.includes(
+      `delete ${path.join(project, "node_modules")} and run the install again in ${project}`,
+    ),
+  );
+});
+
+test("the esbuild error points at the host root's node_modules when superwall/ has no install", async () => {
+  const root = tempRoot();
+  writePackage(root, { name: "host" });
+  writePackage(path.join(root, "superwall"), { name: "app" });
+  writeStoppingFramework(path.join(root, "node_modules/superwall"));
+
+  const message = await loadError(root);
+
+  assert.ok(
+    message.includes(
+      `delete ${path.join(root, "node_modules")} and run the install again in ${root}`,
+    ),
+  );
+  assert.ok(!message.includes(path.join(root, "superwall", "node_modules")));
+});
+
+test("the esbuild error points past a pnpm or bun store to the project's node_modules", async () => {
+  for (const store of [".pnpm", ".bun"]) {
+    const root = tempRoot();
+    writePackage(root, { name: "app" });
+    const installed = path.join(
+      root,
+      "node_modules",
+      store,
+      "superwall@1.0.0/node_modules/superwall",
+    );
+    writeStoppingFramework(installed);
+    fs.symlinkSync(installed, path.join(root, "node_modules/superwall"), "dir");
+
+    const message = await loadError(root);
+
+    assert.ok(
+      message.includes(
+        `delete ${path.join(root, "node_modules")} and run the install again in ${root}`,
+      ),
+      store,
+    );
+  }
+});
+
+test("a framework linked from outside node_modules says to reinstall where it is linked from", async () => {
+  const root = tempRoot();
+  writePackage(path.join(root, "app"), { name: "app" });
+  const linked = path.join(root, "framework");
+  writeStoppingFramework(linked);
+  fs.mkdirSync(path.join(root, "app/node_modules"));
+  fs.symlinkSync(linked, path.join(root, "app/node_modules/superwall"), "dir");
+
+  const message = await loadError(path.join(root, "app"));
+
+  assert.ok(
+    message.includes(
+      `superwall was loaded from ${linked}, outside any node_modules: reinstall the dependencies of the project that links it.`,
+    ),
+  );
 });
 
 test("any other failure loading the framework is reported as it was", async () => {
