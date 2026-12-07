@@ -266,6 +266,32 @@ describe("localization", () => {
     expect(session.t("paywall.title")).toBe("Go Pro");
   });
 
+  it("resolves device and override locales to script-named catalogs", () => {
+    const { session, transport } = createSession({
+      localization: {
+        defaultLocale: "en",
+        messages: {
+          en: { title: "Go Pro" },
+          "zh-Hant": { title: "升級專業版" },
+          "zh-Hans": { title: "升级专业版" },
+        },
+      },
+    });
+
+    transport.accept({
+      event_name: "template_variables",
+      variables: { device: { deviceLocale: "zh_TW" } },
+    });
+    expect(session.getSnapshot().locale).toBe("zh-Hant");
+    expect(session.t("title")).toBe("升級專業版");
+
+    session.setLocale("zh-CN");
+    expect(session.getSnapshot().locale).toBe("zh-Hans");
+
+    session.setLocale("zh-Hant");
+    expect(session.getSnapshot().locale).toBe("zh-Hant");
+  });
+
   it("localizes period and periodly to the device locale and again on override", () => {
     const { session, transport } = createSession();
 
