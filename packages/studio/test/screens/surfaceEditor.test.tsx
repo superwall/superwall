@@ -763,7 +763,7 @@ describe("SurfaceEditor's smaller states", () => {
       vi.advanceTimersByTime(EMBEDDED_TIMING.processing + EMBEDDED_TIMING.paid),
     );
     vi.useRealTimers();
-    expect(screen.queryByTestId("purchase-sheet")).toBeNull();
+    expect(screen.getByTestId("purchase-sheet").dataset.state).toBe("closed");
     expect(replies()).toContain("transaction_complete");
 
     await send([{ event_name: "open_url_external", url: "http://x/", teleport: true }, buy]);
@@ -771,7 +771,7 @@ describe("SurfaceEditor's smaller states", () => {
 
     fireEvent.change(screen.getByLabelText("Device"), { target: { value: "pixel-10" } });
     await act(async () => {});
-    expect(screen.queryByTestId("purchase-sheet")).toBeNull();
+    expect(screen.getByTestId("purchase-sheet").dataset.state).toBe("closed");
     expect(replies()).toContain("transaction_abandon");
   });
 

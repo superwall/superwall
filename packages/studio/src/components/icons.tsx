@@ -295,7 +295,7 @@ export const ApplePayMark = ({ height = 20 }: { height?: number }) => (
   </span>
 );
 
-export const SheetCloseGlyph = ({ size = 18 }: { size?: number }) => (
+export const SheetCloseGlyph = ({ size = 20 }: { size?: number }) => (
   <svg viewBox="0 0 18 18" width={size} height={size} aria-hidden="true">
     <path
       d="M2.5 2.5 15.5 15.5M15.5 2.5 2.5 15.5"

@@ -12,7 +12,12 @@ export type IosPalette = {
   blue: string;
   red: string;
   close: string;
+  closeEdge: string;
   closeBorder: string;
+  closeHighlight: string;
+  closeShadow: string;
+  blueRim: string;
+  blueEdge: string;
   alert: string;
   alertRim: string;
 };
@@ -26,10 +31,15 @@ export const IOS_PALETTE: Record<"light" | "dark", IosPalette> = {
     label: "#000000",
     secondary: "rgba(60, 60, 67, 0.6)",
     separator: "rgba(60, 60, 67, 0.18)",
-    blue: "#0088ff",
+    blue: "#0185fa",
     red: "#ff383c",
-    close: "#ffffff",
-    closeBorder: "rgba(0, 0, 0, 0.08)",
+    close: "#f8f7fc",
+    closeEdge: "#f3f3f7",
+    closeBorder: "rgba(60, 60, 67, 0.36)",
+    closeHighlight: "rgba(255, 255, 255, 0.95)",
+    closeShadow: "0 5px 14px rgba(0, 0, 0, 0.045)",
+    blueRim: "rgba(24, 186, 255, 0.95)",
+    blueEdge: "rgba(0, 96, 204, 0.85)",
     alert: "rgba(237, 237, 237, 0.95)",
     alertRim: "rgba(0, 0, 0, 0.14)",
   },
@@ -41,10 +51,15 @@ export const IOS_PALETTE: Record<"light" | "dark", IosPalette> = {
     label: "#ffffff",
     secondary: "rgba(235, 235, 245, 0.6)",
     separator: "rgba(84, 84, 88, 0.6)",
-    blue: "#0091ff",
+    blue: "#0492fe",
     red: "#ff4245",
-    close: "#3a3a3c",
-    closeBorder: "rgba(255, 255, 255, 0.06)",
+    close: "#3a3a3d",
+    closeEdge: "#3b3b3d",
+    closeBorder: "rgba(0, 0, 0, 0.9)",
+    closeHighlight: "rgba(255, 255, 255, 0.24)",
+    closeShadow: "inset 0 -1.5px 1.5px rgba(255, 255, 255, 0.05)",
+    blueRim: "rgba(16, 200, 255, 0.95)",
+    blueEdge: "rgba(0, 0, 0, 0.9)",
     alert: "rgba(44, 44, 46, 0.96)",
     alertRim: "rgba(255, 255, 255, 0.12)",
   },
@@ -62,35 +77,59 @@ export const iosSheetBottomRadius = (screenRadius: number | undefined): number =
     ? screenRadius - IOS_SHEET_INSET
     : IOS_SHEET_TOP_RADIUS;
 
+const useContentHeight = (): [React.RefObject<HTMLDivElement | null>, number | undefined] => {
+  const ref = React.useRef<HTMLDivElement>(null);
+  const [height, setHeight] = React.useState<number | undefined>(undefined);
+  React.useLayoutEffect(() => {
+    const content = ref.current;
+    if (content === null || typeof ResizeObserver === "undefined") return;
+    const measure = () => setHeight(content.offsetHeight);
+    const observer = new ResizeObserver(measure);
+    observer.observe(content);
+    measure();
+    return () => observer.disconnect();
+  }, []);
+  return [ref, height];
+};
+
 export const IosPanel = ({
   label,
   palette,
   screenRadius,
+  footer,
   children,
 }: React.PropsWithChildren<{
   label: string;
   palette: IosPalette;
   screenRadius?: number | undefined;
-}>) => (
-  <div
-    role="dialog"
-    aria-modal="true"
-    aria-label={label}
-    className="sw-pay-sheet absolute flex flex-col overflow-hidden"
-    style={{
-      left: IOS_SHEET_INSET,
-      right: IOS_SHEET_INSET,
-      bottom: IOS_SHEET_INSET,
-      borderRadius: `${IOS_SHEET_TOP_RADIUS}px ${IOS_SHEET_TOP_RADIUS}px ${iosSheetBottomRadius(screenRadius)}px ${iosSheetBottomRadius(screenRadius)}px`,
-      background: palette.sheet,
-      color: palette.label,
-      fontFamily: IOS_FONT,
-      boxShadow: "0 0 24px rgba(0, 0, 0, 0.12)",
-    }}
-  >
-    {children}
-  </div>
-);
+  footer?: React.ReactNode;
+}>) => {
+  const [content, height] = useContentHeight();
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={label}
+      className="sw-pay-sheet sw-pay-resize absolute flex flex-col overflow-hidden"
+      style={{
+        left: IOS_SHEET_INSET,
+        right: IOS_SHEET_INSET,
+        bottom: IOS_SHEET_INSET,
+        height,
+        borderRadius: `${IOS_SHEET_TOP_RADIUS}px ${IOS_SHEET_TOP_RADIUS}px ${iosSheetBottomRadius(screenRadius)}px ${iosSheetBottomRadius(screenRadius)}px`,
+        background: palette.sheet,
+        color: palette.label,
+        fontFamily: IOS_FONT,
+        boxShadow: "0 0 24px rgba(0, 0, 0, 0.12)",
+      }}
+    >
+      <div ref={content} className="relative flex shrink-0 flex-col">
+        {children}
+      </div>
+      {footer !== undefined && <div className="absolute inset-x-0 bottom-0">{footer}</div>}
+    </div>
+  );
+};
 
 export const IosCloseButton = ({
   palette,
@@ -108,20 +147,67 @@ export const IosCloseButton = ({
     aria-label="Close"
     disabled={disabled}
     onClick={onClick}
-    className="absolute flex items-center justify-center rounded-full"
+    className="sw-pay-press absolute flex items-center justify-center rounded-full"
     style={{
       left: 15,
       top: 15,
       width: 44,
       height: 44,
-      background: palette.close,
-      border: `0.5px solid ${palette.closeBorder}`,
-      boxShadow: "0 1px 3px rgba(0, 0, 0, 0.06)",
+      background: `radial-gradient(circle at 50% 62%, ${palette.close} 0%, ${palette.close} 42%, ${palette.closeEdge} 88%)`,
+      boxShadow: [
+        `0 0 0 0.35px ${palette.closeBorder}`,
+        `inset 0 0.75px 0.5px ${palette.closeHighlight}`,
+        palette.closeShadow,
+      ].join(", "),
       color: disabled && dimWhenDisabled ? palette.secondary : palette.label,
       cursor: disabled ? "default" : "pointer",
+      transition: "color 200ms ease-out",
     }}
   >
     <SheetCloseGlyph />
+  </button>
+);
+
+export const IosButton = ({
+  palette,
+  width,
+  minWidth,
+  height,
+  weight = 500,
+  marginTop,
+  onClick,
+  children,
+}: React.PropsWithChildren<{
+  palette: IosPalette;
+  width?: number;
+  minWidth?: number;
+  height: number;
+  weight?: number;
+  marginTop?: number;
+  onClick: () => void;
+}>) => (
+  <button
+    type="button"
+    onClick={onClick}
+    className="sw-pay-press rounded-full text-white"
+    style={{
+      width,
+      minWidth,
+      height,
+      marginTop,
+      padding: width === undefined ? "0 24px" : 0,
+      background: palette.blue,
+      boxShadow: [
+        `0 0 0 0.35px ${palette.blueEdge}`,
+        `inset 0 1px 1.5px ${palette.blueRim}`,
+        `inset 0 -1.25px 1.5px ${palette.blueRim}`,
+      ].join(", "),
+      fontSize: 17,
+      fontWeight: weight,
+      cursor: "pointer",
+    }}
+  >
+    {children}
   </button>
 );
 

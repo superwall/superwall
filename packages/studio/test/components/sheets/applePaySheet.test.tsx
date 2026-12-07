@@ -132,3 +132,39 @@ describe("applePayLines", () => {
     expect(applePayLines({ name: "Unpriced" })).toEqual([]);
   });
 });
+
+describe("ApplePaySheet cards", () => {
+  it("turns the stack into the chosen card while it pays", () => {
+    render(<ApplePaySheet sheet={sheetOf(TRIAL)} onSettle={vi.fn()} />);
+    const cards = () => screen.getAllByTestId("wallet-card");
+    const front = () => cards()[2];
+    expect(front()?.style.width).toBe("161px");
+    expect(screen.getByTestId("card-stack").style.height).toBe("101px");
+
+    fireEvent.click(screen.getByRole("button", { name: "Pay with Passcode" }));
+    expect(cards()).toHaveLength(3);
+    expect(front()?.style.width).toBe("219px");
+    expect(front()?.style.height).toBe("138px");
+    expect(screen.getByTestId("card-stack").style.height).toBe("138px");
+    for (const side of cards().slice(0, 2)) expect(side.parentElement?.style.opacity).toBe("0");
+    expect(screen.getByRole("status").textContent).toContain("Processing Payment");
+  });
+
+  const point = (target: HTMLElement, clientX: number, clientY: number) =>
+    fireEvent(target, new MouseEvent("pointermove", { bubbles: true, clientX, clientY }));
+
+  it("moves the cards' sheen with the pointer and rests it when the pointer leaves", () => {
+    render(<ApplePaySheet sheet={sheetOf(TRIAL)} onSettle={vi.fn()} />);
+    const stack = screen.getByTestId("card-stack");
+    stack.getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 100 }) as DOMRect;
+    point(stack, 50, 25);
+    expect(stack.style.getPropertyValue("--sw-sheen-x")).toBe("25.0%");
+    expect(stack.style.getPropertyValue("--sw-sheen-y")).toBe("25.0%");
+    fireEvent.pointerLeave(stack);
+    expect(stack.style.getPropertyValue("--sw-sheen-x")).toBe("");
+
+    stack.getBoundingClientRect = () => ({ left: 0, top: 0, width: 0, height: 0 }) as DOMRect;
+    point(stack, 50, 25);
+    expect(stack.style.getPropertyValue("--sw-sheen-x")).toBe("");
+  });
+});

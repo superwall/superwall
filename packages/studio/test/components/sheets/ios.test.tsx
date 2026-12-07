@@ -1,9 +1,10 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   IOS_PALETTE,
   IOS_SHEET_INSET,
   IOS_SHEET_TOP_RADIUS,
+  IosButton,
   IosCloseButton,
   IosPanel,
   iosSheetBottomRadius,
@@ -51,4 +52,69 @@ describe("iOS sheet shape", () => {
     expect(close.disabled).toBe(true);
     expect(close.style.color).toBe("rgb(0, 0, 0)");
   });
+
+  it("springs the panel to its content's height as the content changes, with a pinned footer", () => {
+    let observed: (() => void) | undefined;
+    const disconnect = vi.fn();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: () => void) {
+          observed = callback;
+        }
+        observe() {}
+        disconnect = disconnect;
+      },
+    );
+    let height = 600;
+    const offset = vi
+      .spyOn(HTMLElement.prototype, "offsetHeight", "get")
+      .mockImplementation(() => height);
+    const { unmount } = render(
+      <IosPanel label="Apple Pay" palette={IOS_PALETTE.dark} footer={<span>Processing</span>}>
+        body
+      </IosPanel>,
+    );
+    const panel = screen.getByRole("dialog", { name: "Apple Pay" });
+    expect(panel.className).toContain("sw-pay-resize");
+    expect(panel.style.height).toBe("600px");
+    height = 320;
+    act(() => observed?.());
+    expect(panel.style.height).toBe("320px");
+    expect(screen.getByText("Processing").parentElement?.className).toContain("bottom-0");
+    unmount();
+    expect(disconnect).toHaveBeenCalled();
+    offset.mockRestore();
+  });
+
+  it("draws the blue pill with the glass rim and presses it smoothly", () => {
+    const onClick = vi.fn();
+    render(
+      <IosButton palette={IOS_PALETTE.light} width={194} height={41} onClick={onClick}>
+        Pay with Passcode
+      </IosButton>,
+    );
+    const button = screen.getByRole("button", { name: "Pay with Passcode" });
+    expect(button.className).toContain("sw-pay-press");
+    expect(button.style.boxShadow).toContain("inset");
+    expect(button.style.width).toBe("194px");
+    expect(button.style.padding).toBe("0px");
+    fireEvent.click(button);
+    expect(onClick).toHaveBeenCalledOnce();
+  });
+
+  it("pads a pill sized by its label", () => {
+    render(
+      <IosButton palette={IOS_PALETTE.dark} minWidth={122} height={44} onClick={vi.fn()}>
+        Subscribe
+      </IosButton>,
+    );
+    const button = screen.getByRole("button", { name: "Subscribe" });
+    expect(button.style.padding).toBe("0px 24px");
+    expect(button.style.minWidth).toBe("122px");
+  });
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
 });

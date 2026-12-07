@@ -15,6 +15,7 @@ export const PurchaseSheet = ({
   cornerRadius,
   appName,
   failing = false,
+  closing = false,
 }: {
   sheet: Sheet;
   onSettle: (outcome: PurchaseOutcome) => void;
@@ -23,13 +24,16 @@ export const PurchaseSheet = ({
   cornerRadius?: number;
   appName?: string;
   failing?: boolean;
+  closing?: boolean;
 }) => {
   const [backdrop, setBackdrop] = React.useState<PurchaseOutcome | null>("abandoned");
   const named = appName === undefined ? {} : { appName };
   return (
     <div
-      className="absolute inset-0 flex flex-col justify-end"
+      className="sw-pay absolute inset-0 flex flex-col justify-end"
       data-testid="purchase-sheet"
+      data-state={closing ? "closed" : "open"}
+      aria-hidden={closing || undefined}
       data-sheet={sheet.kind}
       onPointerDown={(event) => event.stopPropagation()}
     >
@@ -37,7 +41,7 @@ export const PurchaseSheet = ({
         type="button"
         aria-label="Cancel purchase"
         className="sw-pay-backdrop absolute inset-0 cursor-default bg-black/35"
-        disabled={backdrop === null}
+        disabled={closing || backdrop === null}
         onClick={() => {
           if (backdrop !== null) onSettle(backdrop);
         }}

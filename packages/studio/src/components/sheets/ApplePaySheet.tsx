@@ -2,7 +2,14 @@ import type { PurchaseOutcome } from "@superwall/host";
 import * as React from "react";
 import type { PurchaseSheet } from "../../lib/purchaseSheet";
 import { ApplePayMark, SheetAlertGlyph, SheetCheckGlyph, WalletCardGlyph } from "../icons";
-import { IOS_PALETTE, IosCloseButton, IosPanel, IosSpokes, type IosPalette } from "./ios";
+import {
+  IOS_PALETTE,
+  IosButton,
+  IosCloseButton,
+  IosPanel,
+  IosSpokes,
+  type IosPalette,
+} from "./ios";
 import { quoteFor, recurring, trialDays, type SheetQuote } from "./quote";
 import { useTimeline } from "./timeline";
 
@@ -39,25 +46,58 @@ export const applePayLines = (quote: SheetQuote): Line[] => {
   return lines;
 };
 
-type CardFinish = { from: string; to: string; glow: string };
+type CardFinish = { from: string; mid: string; to: string; light: string; glow: string };
 
 const CARD_FINISH = {
-  navy: { from: "#1d3797", to: "#0e1a52", glow: "rgba(27, 53, 144, 0.32)" },
-  blue: { from: "#2192d4", to: "#125e98", glow: "rgba(18, 94, 152, 0.24)" },
-  red: { from: "#c23826", to: "#841a11", glow: "rgba(132, 26, 17, 0.24)" },
+  navy: {
+    from: "#1e3a9c",
+    mid: "#142670",
+    to: "#0d1849",
+    light: "rgba(120, 150, 255, 0.16)",
+    glow: "rgba(27, 53, 144, 0.32)",
+  },
+  blue: {
+    from: "#2a9ad9",
+    mid: "#1a78b8",
+    to: "#115991",
+    light: "rgba(160, 225, 255, 0.18)",
+    glow: "rgba(18, 94, 152, 0.24)",
+  },
+  red: {
+    from: "#c93d29",
+    mid: "#a72a1b",
+    to: "#7d1810",
+    light: "rgba(255, 170, 140, 0.16)",
+    glow: "rgba(132, 26, 17, 0.24)",
+  },
 } as const satisfies Record<string, CardFinish>;
 
-const CARD_GRAIN = `url("data:image/svg+xml,${encodeURIComponent(
-  '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><filter id="g"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="3" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.55 0"/></filter><rect width="120" height="120" filter="url(#g)"/></svg>',
-)}")`;
+const svgLayer = (svg: string): string => `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 
-const cardSurface = (finish: CardFinish): string =>
+const CARD_GRAIN = svgLayer(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="140" height="140"><filter id="g"><feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="3" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.6 0"/></filter><rect width="140" height="140" filter="url(#g)"/></svg>',
+);
+
+const CARD_GUILLOCHE = svgLayer(
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" preserveAspectRatio="none"><g fill="none" stroke="white" stroke-width="0.45">${Array.from(
+    { length: 26 },
+    (_, ring) =>
+      `<ellipse cx="350" cy="250" rx="${70 + ring * 11}" ry="${52 + ring * 9}" transform="rotate(${ring * 1.6} 350 250)"/>`,
+  ).join("")}${Array.from(
+    { length: 18 },
+    (_, ring) =>
+      `<ellipse cx="-40" cy="-60" rx="${90 + ring * 12}" ry="${60 + ring * 10}" transform="rotate(${-ring * 2.2} -40 -60)"/>`,
+  ).join("")}</g></svg>`,
+);
+
+const cardBase = (finish: CardFinish): string =>
   [
-    "radial-gradient(120% 90% at 8% 0%, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 55%)",
-    "linear-gradient(115deg, rgba(255, 255, 255, 0) 38%, rgba(255, 255, 255, 0.09) 50%, rgba(255, 255, 255, 0) 62%)",
-    "radial-gradient(90% 70% at 100% 100%, rgba(0, 0, 0, 0.22), rgba(0, 0, 0, 0) 70%)",
-    `linear-gradient(135deg, ${finish.from} 0%, ${finish.to} 100%)`,
+    `radial-gradient(80% 105% at 0% 0%, ${finish.light}, rgba(255, 255, 255, 0) 58%)`,
+    "radial-gradient(70% 90% at 100% 100%, rgba(0, 0, 0, 0.26), rgba(0, 0, 0, 0) 72%)",
+    `linear-gradient(128deg, ${finish.from} 0%, ${finish.mid} 48%, ${finish.to} 100%)`,
   ].join(", ");
+
+const CARD_SPRING = "sw-pay-morph";
 
 const Card = ({
   width,
@@ -66,6 +106,7 @@ const Card = ({
   radius,
   digits,
   shadow = true,
+  dark = false,
 }: {
   width: number;
   height: number;
@@ -73,34 +114,74 @@ const Card = ({
   radius: number;
   digits: number;
   shadow?: boolean;
+  dark?: boolean;
 }) => (
   <div
-    className="relative overflow-hidden"
+    data-testid="wallet-card"
+    className={`${CARD_SPRING} relative overflow-hidden`}
     style={{
       width,
       height,
       borderRadius: radius,
-      background: cardSurface(finish),
+      background: cardBase(finish),
       boxShadow: [
-        "inset 0 0 0 0.5px rgba(255, 255, 255, 0.14)",
-        "inset 0 1px 0 rgba(255, 255, 255, 0.12)",
-        ...(shadow ? [`0 10px 26px ${finish.glow}`, "0 2px 5px rgba(0, 0, 0, 0.12)"] : []),
+        "inset 0 0 0 0.5px rgba(255, 255, 255, 0.12)",
+        "inset 0 0.75px 0 rgba(255, 255, 255, 0.22)",
+        "inset 0 -0.75px 0 rgba(0, 0, 0, 0.18)",
+        ...(shadow
+          ? dark
+            ? [`0 12px 28px ${finish.glow}`, "0 2px 6px rgba(0, 0, 0, 0.3)"]
+            : ["0 9px 22px rgba(0, 0, 0, 0.12)", "0 1px 4px rgba(0, 0, 0, 0.08)"]
+          : []),
       ].join(", "),
+      isolation: "isolate",
     }}
   >
     <div
       aria-hidden="true"
       className="absolute inset-0"
-      style={{ backgroundImage: CARD_GRAIN, opacity: 0.07, mixBlendMode: "overlay" }}
+      style={{
+        backgroundImage: CARD_GUILLOCHE,
+        backgroundSize: "100% 100%",
+        opacity: 0.09,
+        mixBlendMode: "soft-light",
+      }}
+    />
+    <div
+      aria-hidden="true"
+      className="absolute inset-0"
+      style={{
+        background:
+          "conic-gradient(from 210deg at var(--sw-sheen-x, 22%) var(--sw-sheen-y, 8%), rgba(255, 120, 200, 0.5), rgba(120, 200, 255, 0.5), rgba(140, 255, 200, 0.5), rgba(255, 230, 140, 0.5), rgba(255, 120, 200, 0.5))",
+        opacity: 0.07,
+        mixBlendMode: "color-dodge",
+        maskImage:
+          "radial-gradient(70% 90% at var(--sw-sheen-x, 22%) var(--sw-sheen-y, 8%), #000, transparent 75%)",
+      }}
+    />
+    <div
+      aria-hidden="true"
+      className="absolute inset-0"
+      style={{
+        background:
+          "radial-gradient(55% 75% at var(--sw-sheen-x, 22%) var(--sw-sheen-y, 8%), rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0) 70%)",
+        mixBlendMode: "soft-light",
+      }}
+    />
+    <div
+      aria-hidden="true"
+      className="absolute inset-0"
+      style={{ backgroundImage: CARD_GRAIN, opacity: 0.06, mixBlendMode: "overlay" }}
     />
     <span
-      className="absolute font-semibold text-white"
+      className={`${CARD_SPRING} absolute font-semibold text-white`}
       style={{
         left: Math.round(width * 0.068),
-        bottom: Math.round(height * 0.07),
+        bottom: Math.round(height * 0.055),
         fontSize: digits,
         letterSpacing: digits * 0.02,
         textShadow: "0 0.5px 1px rgba(0, 0, 0, 0.25)",
+        transitionProperty: "left, bottom, font-size",
       }}
     >
       •••• 1234
@@ -109,15 +190,26 @@ const Card = ({
 );
 
 const SIDE_CARD = { width: 107, height: 67, reach: 47, tilt: 14 } as const;
+const FRONT_CARD = { width: 161, height: 101, radius: 7, digits: 12 } as const;
+const CHOSEN_CARD = { width: 219, height: 138, radius: 9, digits: 16 } as const;
 
-const SideCard = ({ side, finish }: { side: "left" | "right"; finish: CardFinish }) => (
+const SideCard = ({
+  side,
+  finish,
+  hidden,
+}: {
+  side: "left" | "right";
+  finish: CardFinish;
+  hidden: boolean;
+}) => (
   <div
-    className="absolute"
+    className={`${CARD_SPRING} absolute`}
     style={{
       top: "50%",
-      [side]: `calc(50% - ${80.5 + SIDE_CARD.reach}px)`,
+      [side]: `calc(50% - ${FRONT_CARD.width / 2 + SIDE_CARD.reach}px)`,
       marginTop: -SIDE_CARD.height / 2,
-      transform: `perspective(260px) rotateY(${side === "left" ? SIDE_CARD.tilt : -SIDE_CARD.tilt}deg)`,
+      opacity: hidden ? 0 : 1,
+      transform: `perspective(260px) rotateY(${side === "left" ? SIDE_CARD.tilt : -SIDE_CARD.tilt}deg)${hidden ? ` translateX(${side === "left" ? 40 : -40}px) scale(0.9)` : ""}`,
       transformOrigin: side === "left" ? "left center" : "right center",
     }}
   >
@@ -126,21 +218,51 @@ const SideCard = ({ side, finish }: { side: "left" | "right"; finish: CardFinish
       height={SIDE_CARD.height}
       finish={finish}
       radius={4}
-      digits={9.5}
+      digits={8}
       shadow={false}
     />
   </div>
 );
 
-const CardStack = () => (
-  <div className="relative flex items-center justify-center" style={{ height: 101 }}>
-    <SideCard side="left" finish={CARD_FINISH.blue} />
-    <SideCard side="right" finish={CARD_FINISH.red} />
-    <div className="relative">
-      <Card width={161} height={101} finish={CARD_FINISH.navy} radius={7} digits={14} />
+const followPointer = (event: React.PointerEvent<HTMLDivElement>) => {
+  const box = event.currentTarget.getBoundingClientRect();
+  if (box.width === 0 || box.height === 0) return;
+  const x = ((event.clientX - box.left) / box.width) * 100;
+  const y = ((event.clientY - box.top) / box.height) * 100;
+  event.currentTarget.style.setProperty("--sw-sheen-x", `${x.toFixed(1)}%`);
+  event.currentTarget.style.setProperty("--sw-sheen-y", `${y.toFixed(1)}%`);
+};
+
+const restPointer = (event: React.PointerEvent<HTMLDivElement>) => {
+  event.currentTarget.style.removeProperty("--sw-sheen-x");
+  event.currentTarget.style.removeProperty("--sw-sheen-y");
+};
+
+const CardStack = ({ chosen, dark }: { chosen: boolean; dark: boolean }) => {
+  const front = chosen ? CHOSEN_CARD : FRONT_CARD;
+  return (
+    <div
+      data-testid="card-stack"
+      className={`${CARD_SPRING} relative flex items-center justify-center`}
+      style={{ height: front.height }}
+      onPointerMove={followPointer}
+      onPointerLeave={restPointer}
+    >
+      <SideCard side="left" finish={CARD_FINISH.blue} hidden={chosen} />
+      <SideCard side="right" finish={CARD_FINISH.red} hidden={chosen} />
+      <div className="relative">
+        <Card
+          width={front.width}
+          height={front.height}
+          finish={CARD_FINISH.navy}
+          radius={front.radius}
+          digits={front.digits}
+          dark={dark}
+        />
+      </div>
     </div>
-  </div>
-);
+  );
+};
 
 const Header = ({
   palette,
@@ -231,7 +353,32 @@ export const ApplePaySheet = ({
   const compact = step === "processing" || step === "finishing" || step === "done";
 
   return (
-    <IosPanel label="Apple Pay" palette={palette} screenRadius={screenRadius}>
+    <IosPanel
+      label="Apple Pay"
+      palette={palette}
+      screenRadius={screenRadius}
+      footer={
+        compact ? (
+          <Strip palette={palette}>
+            {step === "done" ? (
+              <span key="done" className="sw-pay-swap flex items-center gap-2">
+                <span style={{ color: palette.blue }}>
+                  <SheetCheckGlyph />
+                </span>
+                <span>Done</span>
+              </span>
+            ) : (
+              <span key={step} className="sw-pay-swap flex items-center gap-2">
+                <span style={{ color: palette.secondary }}>
+                  <IosSpokes />
+                </span>
+                <span>{step === "processing" ? "Processing Payment" : "Processing"}</span>
+              </span>
+            )}
+          </Strip>
+        ) : undefined
+      }
+    >
       <div data-step={step} data-testid="apple-pay-sheet" className="relative flex flex-col">
         <Header
           palette={palette}
@@ -240,15 +387,13 @@ export const ApplePaySheet = ({
           closable={step === "ready" || step === "failed"}
           onClose={close}
         />
+        <div className={CARD_SPRING} style={{ marginTop: compact ? 15 : 29 }}>
+          <CardStack chosen={compact} dark={theme === "dark"} />
+        </div>
         {compact ? (
-          <div className="flex justify-center" style={{ paddingTop: 15, paddingBottom: 26 }}>
-            <Card width={219} height={138} finish={CARD_FINISH.navy} radius={9} digits={17} />
-          </div>
+          <div style={{ height: 26 + 50 }} />
         ) : (
-          <>
-            <div style={{ marginTop: 29 }}>
-              <CardStack />
-            </div>
+          <div key={step === "failed" ? "failed" : "ready"} className="sw-pay-swap flex flex-col">
             <div className="flex justify-center" style={{ marginTop: 26 }}>
               <span
                 className="rounded-full"
@@ -320,43 +465,12 @@ export const ApplePaySheet = ({
               </div>
             ) : (
               <div className="flex justify-center" style={{ marginTop: 43, marginBottom: 18 }}>
-                <button
-                  type="button"
-                  onClick={pay}
-                  className="rounded-full text-white"
-                  style={{
-                    width: 194,
-                    height: 40,
-                    background: palette.blue,
-                    fontSize: 17,
-                    fontWeight: 500,
-                    cursor: "pointer",
-                  }}
-                >
+                <IosButton palette={palette} width={194} height={41} onClick={pay}>
                   Pay with Passcode
-                </button>
+                </IosButton>
               </div>
             )}
-          </>
-        )}
-        {compact && (
-          <Strip palette={palette}>
-            {step === "done" ? (
-              <>
-                <span style={{ color: palette.blue }}>
-                  <SheetCheckGlyph />
-                </span>
-                <span>Done</span>
-              </>
-            ) : (
-              <>
-                <span style={{ color: palette.secondary }}>
-                  <IosSpokes />
-                </span>
-                <span>{step === "processing" ? "Processing Payment" : "Processing"}</span>
-              </>
-            )}
-          </Strip>
+          </div>
         )}
       </div>
     </IosPanel>

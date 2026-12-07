@@ -1,7 +1,15 @@
 import type { PurchaseOutcome } from "@superwall/host";
 import * as React from "react";
 import type { PurchaseSheet } from "../../lib/purchaseSheet";
-import { IOS_FONT, IOS_PALETTE, IosCloseButton, IosPanel, IosRing, type IosPalette } from "./ios";
+import {
+  IOS_FONT,
+  IOS_PALETTE,
+  IosButton,
+  IosCloseButton,
+  IosPanel,
+  IosRing,
+  type IosPalette,
+} from "./ios";
 import { longDate, quoteFor, recurring, trialDays, trialLength } from "./quote";
 import { useTimeline } from "./timeline";
 
@@ -60,21 +68,9 @@ const PurchasedAlert = ({ palette, onOk }: { palette: IosPalette; onOk: () => vo
       <span style={{ padding: "18px 16px 0", fontSize: 15, color: palette.secondary }}>
         [Environment: Sandbox]
       </span>
-      <button
-        type="button"
-        onClick={onOk}
-        className="rounded-full text-white"
-        style={{
-          marginTop: 19,
-          height: 48,
-          background: palette.blue,
-          fontSize: 17,
-          fontWeight: 600,
-          cursor: "pointer",
-        }}
-      >
+      <IosButton palette={palette} height={48} weight={600} marginTop={19} onClick={onOk}>
         OK
-      </button>
+      </IosButton>
     </div>
   </div>
 );
@@ -145,7 +141,8 @@ export const AppStoreSheet = ({
         </div>
         {step === "processing" ? (
           <div
-            className="flex justify-center"
+            key="processing"
+            className="sw-pay-swap flex justify-center"
             role="status"
             aria-label="Processing"
             style={{ padding: "61px 0 22px" }}
@@ -194,22 +191,9 @@ export const AppStoreSheet = ({
               </div>
             </div>
             <div className="flex justify-center" style={{ margin: "66px 0 32px" }}>
-              <button
-                type="button"
-                onClick={buy}
-                className="rounded-full text-white"
-                style={{
-                  minWidth: 122,
-                  padding: "0 24px",
-                  height: 44,
-                  background: palette.blue,
-                  fontSize: 17,
-                  fontWeight: 500,
-                  cursor: "pointer",
-                }}
-              >
+              <IosButton palette={palette} minWidth={122} height={44} onClick={buy}>
                 {subscription ? "Subscribe" : "Buy"}
-              </button>
+              </IosButton>
             </div>
           </>
         )}

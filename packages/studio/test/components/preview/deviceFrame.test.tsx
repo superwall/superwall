@@ -1,7 +1,11 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHostState, recordingDelegate, type HostState } from "@superwall/host";
-import { DeviceFrame, DevicePlaceholder } from "../../../src/components/preview/DeviceFrame";
+import {
+  DeviceFrame,
+  DevicePlaceholder,
+  SHEET_CLOSE_MS,
+} from "../../../src/components/preview/DeviceFrame";
 import { deviceById } from "../../../src/lib/devices";
 import { createPurchaseSheetStore } from "../../../src/lib/purchaseSheet";
 
@@ -491,6 +495,8 @@ describe("DeviceFrame purchase sheets", () => {
       fireEvent.click(screen.getByRole("button", { name: "Complete purchase" })),
     );
     await act(async () => vi.runAllTimers());
+    expect(screen.getByTestId("purchase-sheet").dataset.state).toBe("closed");
+    await act(async () => vi.runAllTimers());
     expect(screen.queryByTestId("purchase-sheet")).toBeNull();
 
     await buy();
@@ -501,6 +507,61 @@ describe("DeviceFrame purchase sheets", () => {
 
     expect(outcomes).toEqual(["completed", "abandoned", "abandoned"]);
     vi.useRealTimers();
+  });
+
+  it("slides a settled sheet away before removing it, and opens the next one at once", async () => {
+    vi.useFakeTimers();
+    const sheets = createPurchaseSheetStore();
+    render(<DeviceFrame {...props} sheets={sheets} />);
+    const outcomes: string[] = [];
+    const buy = () =>
+      act(async () => {
+        void sheets.open(custom).then((outcome) => outcomes.push(outcome));
+      });
+
+    await buy();
+    expect(screen.getByTestId("purchase-sheet").dataset.state).toBe("open");
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Cancel" })));
+    const leaving = screen.getByTestId("purchase-sheet");
+    expect(leaving.dataset.state).toBe("closed");
+    expect(leaving.getAttribute("aria-hidden")).toBe("true");
+    expect(
+      (screen.getByRole("button", { name: "Cancel purchase", hidden: true }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Cancel", hidden: true })),
+    );
+    expect(outcomes).toEqual(["abandoned"]);
+
+    await act(async () => vi.advanceTimersByTime(SHEET_CLOSE_MS - 10));
+    expect(screen.getByTestId("purchase-sheet").dataset.state).toBe("closed");
+    await buy();
+    expect(screen.getByTestId("purchase-sheet").dataset.state).toBe("open");
+    await act(async () => vi.advanceTimersByTime(SHEET_CLOSE_MS));
+    expect(screen.getByTestId("purchase-sheet").dataset.state).toBe("open");
+
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Cancel" })));
+    await act(async () => vi.advanceTimersByTime(SHEET_CLOSE_MS));
+    expect(screen.queryByTestId("purchase-sheet")).toBeNull();
+    expect(outcomes).toEqual(["abandoned", "abandoned"]);
+    vi.useRealTimers();
+  });
+
+  it("removes a settled sheet at once when motion is reduced", async () => {
+    const original = window.matchMedia;
+    window.matchMedia = (query: string) => ({ matches: true, media: query }) as MediaQueryList;
+    vi.useFakeTimers();
+    const sheets = createPurchaseSheetStore();
+    render(<DeviceFrame {...props} sheets={sheets} />);
+    await act(async () => {
+      void sheets.open(custom);
+    });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Cancel" })));
+    await act(async () => vi.advanceTimersByTime(0));
+    expect(screen.queryByTestId("purchase-sheet")).toBeNull();
+    vi.useRealTimers();
+    window.matchMedia = original;
   });
 
   it("draws no sheet without a store", () => {

@@ -29,6 +29,15 @@ export const DevicePlaceholder = ({
 
 const HOME_INDICATOR_INSET = 34;
 
+export const SHEET_CLOSE_MS = 590;
+
+const reducedMotion = (): boolean =>
+  typeof window !== "undefined" &&
+  typeof window.matchMedia === "function" &&
+  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+const ignore = () => {};
+
 const OpenSheet = ({
   store,
   theme,
@@ -43,12 +52,23 @@ const OpenSheet = ({
   paymentFails: boolean;
 }) => {
   const sheet = React.useSyncExternalStore(store.subscribe, store.getSnapshot);
-  if (sheet === undefined) return null;
+  const last = React.useRef(sheet);
+  if (sheet !== undefined) last.current = sheet;
+  const [gone, setGone] = React.useState<number | undefined>(undefined);
+  React.useEffect(() => {
+    const closed = last.current;
+    if (sheet !== undefined || closed === undefined) return;
+    const timer = setTimeout(() => setGone(closed.id), reducedMotion() ? 0 : SHEET_CLOSE_MS);
+    return () => clearTimeout(timer);
+  }, [sheet]);
+  const visible = sheet ?? (last.current?.id === gone ? undefined : last.current);
+  if (visible === undefined) return null;
   return (
     <PurchaseSheet
-      key={sheet.id}
-      sheet={sheet}
-      onSettle={store.settle}
+      key={visible.id}
+      sheet={visible}
+      onSettle={sheet === undefined ? ignore : store.settle}
+      closing={sheet === undefined}
       failing={paymentFails}
       theme={theme}
       bottomInset={bottomInset}
