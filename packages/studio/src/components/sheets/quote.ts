@@ -8,6 +8,7 @@ export type SheetTrial = {
 
 export type SheetQuote = {
   name: string;
+  productName?: string;
   price?: string;
   period?: string;
   periodly?: string;
@@ -46,7 +47,8 @@ export const quoteFor = (product: HostProduct, now: Date = new Date()): SheetQuo
   const days = number(variables.trialPeriodDays);
   const trialRaw = number(variables.rawTrialPeriodPrice);
   const trialPrice = text(variables.trialPeriodPrice);
-  const name = text(variables.localizedName) ?? text(variables.name) ?? titled(product.reference);
+  const productName = text(variables.localizedName) ?? text(variables.name);
+  const name = productName ?? titled(product.reference);
   const trial: SheetTrial | undefined =
     days !== undefined && days > 0
       ? trialRaw === 0 || trialPrice === undefined
@@ -59,6 +61,7 @@ export const quoteFor = (product: HostProduct, now: Date = new Date()): SheetQuo
     trial === undefined ? undefined : new Date(now.getTime() + trial.days * 86_400_000);
   return {
     name,
+    ...(productName === undefined ? {} : { productName }),
     ...(price === undefined ? {} : { price }),
     ...(period === undefined ? {} : { period }),
     ...(periodly === undefined ? {} : { periodly }),

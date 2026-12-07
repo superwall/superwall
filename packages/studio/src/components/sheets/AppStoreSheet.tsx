@@ -4,6 +4,7 @@ import type { PurchaseSheet } from "../../lib/purchaseSheet";
 import {
   IOS_FONT,
   IOS_PALETTE,
+  iosType,
   IosButton,
   IosCloseButton,
   IosPanel,
@@ -36,8 +37,8 @@ const Block = ({
   detail: string;
 }) => (
   <div className="flex flex-col" style={{ marginBottom: 10 }}>
-    <span style={{ fontSize: 17, fontWeight: 600, lineHeight: "22px" }}>{title}</span>
-    <span style={{ fontSize: 13, color: palette.secondary, lineHeight: "17px" }}>{detail}</span>
+    <span style={{ ...iosType(17), fontWeight: 600, lineHeight: "22px" }}>{title}</span>
+    <span style={{ ...iosType(13), color: palette.secondary, lineHeight: "17px" }}>{detail}</span>
   </div>
 );
 
@@ -61,11 +62,11 @@ const PurchasedAlert = ({ palette, onOk }: { palette: IosPalette; onOk: () => vo
         backdropFilter: "blur(20px)",
       }}
     >
-      <span style={{ padding: "0 16px", fontSize: 17, fontWeight: 600 }}>You’re all set.</span>
-      <span style={{ padding: "0 16px", fontSize: 15, color: palette.secondary }}>
+      <span style={{ padding: "0 16px", ...iosType(17), fontWeight: 600 }}>You’re all set.</span>
+      <span style={{ padding: "0 16px", ...iosType(15), color: palette.secondary }}>
         Your purchase was successful.
       </span>
-      <span style={{ padding: "18px 16px 0", fontSize: 15, color: palette.secondary }}>
+      <span style={{ padding: "18px 16px 0", ...iosType(15), color: palette.secondary }}>
         [Environment: Sandbox]
       </span>
       <IosButton palette={palette} height={48} weight={600} marginTop={19} onClick={onOk}>
@@ -126,15 +127,15 @@ export const AppStoreSheet = ({
           onClick={() => onSettle("abandoned")}
         />
         <div className="flex flex-col items-center text-center" style={{ paddingTop: 26 }}>
-          <span style={{ fontSize: 20, fontWeight: 600, lineHeight: "26px" }}>App Store</span>
-          <span style={{ marginTop: 24, fontSize: 20, fontWeight: 600, lineHeight: "26px" }}>
+          <span style={{ ...iosType(20), fontWeight: 600, lineHeight: "26px" }}>App Store</span>
+          <span style={{ marginTop: 24, ...iosType(20), fontWeight: 600, lineHeight: "26px" }}>
             {quote.name}
           </span>
-          <span style={{ fontSize: 17, color: palette.secondary, lineHeight: "22px" }}>
+          <span style={{ ...iosType(17), color: palette.secondary, lineHeight: "22px" }}>
             {appName}
           </span>
           {subscription && (
-            <span style={{ fontSize: 17, color: palette.secondary, lineHeight: "22px" }}>
+            <span style={{ ...iosType(17), color: palette.secondary, lineHeight: "22px" }}>
               Subscription
             </span>
           )}
@@ -183,7 +184,7 @@ export const AppStoreSheet = ({
                 style={{
                   paddingTop: quote.trial || regular ? 10 : 0,
                   borderTop: quote.trial || regular ? `0.5px solid ${palette.separator}` : "none",
-                  fontSize: 13,
+                  ...iosType(13),
                   lineHeight: "17px",
                 }}
               >

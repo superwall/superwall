@@ -118,6 +118,7 @@ describe("applePayLines", () => {
     expect(
       applePayLines({
         name: "Pro",
+        productName: "Pro",
         price: "$9.99",
         period: "month",
         trial: { days: 3, free: false, price: "$3.49" },
@@ -126,10 +127,16 @@ describe("applePayLines", () => {
       { label: "Trial", value: "$3.49 for 3 days" },
       { label: "Pro", value: "$9.99 per month" },
     ]);
-    expect(applePayLines({ name: "Lifetime", price: "$99.99" })).toEqual([
+    expect(applePayLines({ name: "Lifetime", productName: "Lifetime", price: "$99.99" })).toEqual([
       { label: "Lifetime", value: "$99.99" },
     ]);
     expect(applePayLines({ name: "Unpriced" })).toEqual([]);
+  });
+
+  it("labels the plan with the product's name, or Subscribe as Stripe's request does", () => {
+    expect(applePayLines({ name: "Trial", price: "$9.99", period: "month" })).toEqual([
+      { label: "Subscribe", value: "$9.99 per month" },
+    ]);
   });
 });
 
@@ -137,34 +144,41 @@ describe("ApplePaySheet cards", () => {
   it("turns the stack into the chosen card while it pays", () => {
     render(<ApplePaySheet sheet={sheetOf(TRIAL)} onSettle={vi.fn()} />);
     const cards = () => screen.getAllByTestId("wallet-card");
-    const front = () => cards()[2];
-    expect(front()?.style.width).toBe("161px");
+    const front = () => screen.getByTestId("front-card");
+    expect(front().style.transform).toBe(`scale(${161 / 219})`);
+    expect(cards()[2]?.style.width).toBe("219px");
     expect(screen.getByTestId("card-stack").style.height).toBe("101px");
+    expect(screen.getByText("Simulated Card - Visa").closest("[aria-hidden]")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Pay with Passcode" }));
     expect(cards()).toHaveLength(3);
-    expect(front()?.style.width).toBe("219px");
-    expect(front()?.style.height).toBe("138px");
+    expect(front().style.transform).toBe("none");
     expect(screen.getByTestId("card-stack").style.height).toBe("138px");
+    const leaving = screen.getByText("Simulated Card - Visa").closest("[aria-hidden]");
+    expect(leaving?.className).toContain("sw-pay-leave");
     for (const side of cards().slice(0, 2)) expect(side.parentElement?.style.opacity).toBe("0");
     expect(screen.getByRole("status").textContent).toContain("Processing Payment");
   });
 
-  const point = (target: HTMLElement, clientX: number, clientY: number) =>
-    fireEvent(target, new MouseEvent("pointermove", { bubbles: true, clientX, clientY }));
-
-  it("moves the cards' sheen with the pointer and rests it when the pointer leaves", () => {
+  it("shrinks the payment rows on the card's spring while the panel follows its content", () => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const offset = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(240);
     render(<ApplePaySheet sheet={sheetOf(TRIAL)} onSettle={vi.fn()} />);
-    const stack = screen.getByTestId("card-stack");
-    stack.getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 100 }) as DOMRect;
-    point(stack, 50, 25);
-    expect(stack.style.getPropertyValue("--sw-sheen-x")).toBe("25.0%");
-    expect(stack.style.getPropertyValue("--sw-sheen-y")).toBe("25.0%");
-    fireEvent.pointerLeave(stack);
-    expect(stack.style.getPropertyValue("--sw-sheen-x")).toBe("");
+    const lower = screen.getByTestId("apple-pay-lower");
+    expect(lower.className).toContain("sw-pay-morph");
+    expect(lower.style.height).toBe("240px");
+    expect(screen.getByRole("dialog").style.height).toBe("");
+    expect(screen.getByRole("dialog").className).not.toContain("sw-pay-resize");
 
-    stack.getBoundingClientRect = () => ({ left: 0, top: 0, width: 0, height: 0 }) as DOMRect;
-    point(stack, 50, 25);
-    expect(stack.style.getPropertyValue("--sw-sheen-x")).toBe("");
+    fireEvent.click(screen.getByRole("button", { name: "Pay with Passcode" }));
+    expect(lower.style.height).toBe("76px");
+    offset.mockRestore();
+    vi.unstubAllGlobals();
   });
 });

@@ -72,8 +72,13 @@ describe("quoteFor", () => {
 
   it("prefers the store's product name over the reference", () => {
     expect(quoteFor(product({ localizedName: "Pro Yearly" }), NOW).name).toBe("Pro Yearly");
-    expect(quoteFor(product({ name: "Pro" }), NOW).name).toBe("Pro");
-    expect(quoteFor(product({}, "annual-plan_v2"), NOW).name).toBe("Annual Plan V2");
+    expect(quoteFor(product({ name: "Pro" }), NOW)).toMatchObject({
+      name: "Pro",
+      productName: "Pro",
+    });
+    const unnamed = quoteFor(product({}, "annual-plan_v2"), NOW);
+    expect(unnamed.name).toBe("Annual Plan V2");
+    expect(unnamed.productName).toBeUndefined();
   });
 });
 

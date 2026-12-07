@@ -688,6 +688,11 @@
     animation: sw-pay-fade-in 260ms var(--sw-pay-dim-easing) both;
   }
 
+  .sw-pay-leave {
+    animation: sw-pay-fade-out 180ms var(--sw-pay-dim-easing) both;
+    pointer-events: none;
+  }
+
   .sw-pay-morph {
     transition-property: width, height, border-radius, margin, padding, opacity, transform;
     transition-duration: var(--sw-pay-spring-duration);

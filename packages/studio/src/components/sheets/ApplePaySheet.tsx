@@ -4,10 +4,12 @@ import type { PurchaseSheet } from "../../lib/purchaseSheet";
 import { ApplePayMark, SheetAlertGlyph, SheetCheckGlyph, WalletCardGlyph } from "../icons";
 import {
   IOS_PALETTE,
+  iosType,
   IosButton,
   IosCloseButton,
   IosPanel,
   IosSpokes,
+  useMeasuredHeight,
   type IosPalette,
 } from "./ios";
 import { quoteFor, recurring, trialDays, type SheetQuote } from "./quote";
@@ -42,7 +44,7 @@ export const applePayLines = (quote: SheetQuote): Line[] => {
       label: "Trial",
       value: `${quote.trial.price} for ${trialDays(quote.trial.days)}`,
     });
-  if (regular) lines.push({ label: quote.name, value: regular });
+  if (regular) lines.push({ label: quote.productName ?? "Subscribe", value: regular });
   return lines;
 };
 
@@ -118,7 +120,7 @@ const Card = ({
 }) => (
   <div
     data-testid="wallet-card"
-    className={`${CARD_SPRING} relative overflow-hidden`}
+    className="relative overflow-hidden"
     style={{
       width,
       height,
@@ -152,19 +154,7 @@ const Card = ({
       className="absolute inset-0"
       style={{
         background:
-          "conic-gradient(from 210deg at var(--sw-sheen-x, 22%) var(--sw-sheen-y, 8%), rgba(255, 120, 200, 0.5), rgba(120, 200, 255, 0.5), rgba(140, 255, 200, 0.5), rgba(255, 230, 140, 0.5), rgba(255, 120, 200, 0.5))",
-        opacity: 0.07,
-        mixBlendMode: "color-dodge",
-        maskImage:
-          "radial-gradient(70% 90% at var(--sw-sheen-x, 22%) var(--sw-sheen-y, 8%), #000, transparent 75%)",
-      }}
-    />
-    <div
-      aria-hidden="true"
-      className="absolute inset-0"
-      style={{
-        background:
-          "radial-gradient(55% 75% at var(--sw-sheen-x, 22%) var(--sw-sheen-y, 8%), rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0) 70%)",
+          "linear-gradient(115deg, rgba(255, 255, 255, 0) 30%, rgba(255, 255, 255, 0.07) 46%, rgba(255, 255, 255, 0) 62%)",
         mixBlendMode: "soft-light",
       }}
     />
@@ -174,14 +164,13 @@ const Card = ({
       style={{ backgroundImage: CARD_GRAIN, opacity: 0.06, mixBlendMode: "overlay" }}
     />
     <span
-      className={`${CARD_SPRING} absolute font-semibold text-white`}
+      className="absolute font-semibold text-white"
       style={{
         left: Math.round(width * 0.068),
         bottom: Math.round(height * 0.055),
         fontSize: digits,
         letterSpacing: digits * 0.02,
         textShadow: "0 0.5px 1px rgba(0, 0, 0, 0.25)",
-        transitionProperty: "left, bottom, font-size",
       }}
     >
       •••• 1234
@@ -224,19 +213,9 @@ const SideCard = ({
   </div>
 );
 
-const followPointer = (event: React.PointerEvent<HTMLDivElement>) => {
-  const box = event.currentTarget.getBoundingClientRect();
-  if (box.width === 0 || box.height === 0) return;
-  const x = ((event.clientX - box.left) / box.width) * 100;
-  const y = ((event.clientY - box.top) / box.height) * 100;
-  event.currentTarget.style.setProperty("--sw-sheen-x", `${x.toFixed(1)}%`);
-  event.currentTarget.style.setProperty("--sw-sheen-y", `${y.toFixed(1)}%`);
-};
+const COMPACT_LOWER = 26 + 50;
 
-const restPointer = (event: React.PointerEvent<HTMLDivElement>) => {
-  event.currentTarget.style.removeProperty("--sw-sheen-x");
-  event.currentTarget.style.removeProperty("--sw-sheen-y");
-};
+const FRONT_SCALE = FRONT_CARD.width / CHOSEN_CARD.width;
 
 const CardStack = ({ chosen, dark }: { chosen: boolean; dark: boolean }) => {
   const front = chosen ? CHOSEN_CARD : FRONT_CARD;
@@ -245,18 +224,20 @@ const CardStack = ({ chosen, dark }: { chosen: boolean; dark: boolean }) => {
       data-testid="card-stack"
       className={`${CARD_SPRING} relative flex items-center justify-center`}
       style={{ height: front.height }}
-      onPointerMove={followPointer}
-      onPointerLeave={restPointer}
     >
       <SideCard side="left" finish={CARD_FINISH.blue} hidden={chosen} />
       <SideCard side="right" finish={CARD_FINISH.red} hidden={chosen} />
-      <div className="relative">
+      <div
+        data-testid="front-card"
+        className={`${CARD_SPRING} relative`}
+        style={{ transform: chosen ? "none" : `scale(${FRONT_SCALE})` }}
+      >
         <Card
-          width={front.width}
-          height={front.height}
+          width={CHOSEN_CARD.width}
+          height={CHOSEN_CARD.height}
           finish={CARD_FINISH.navy}
-          radius={front.radius}
-          digits={front.digits}
+          radius={CHOSEN_CARD.radius}
+          digits={CHOSEN_CARD.digits}
           dark={dark}
         />
       </div>
@@ -281,7 +262,9 @@ const Header = ({
     <IosCloseButton palette={palette} disabled={!closable} onClick={onClose} />
     <div className="flex flex-col items-center" style={{ paddingTop: 26 }}>
       <ApplePayMark height={20} />
-      <span style={{ marginTop: 34, fontSize: 16, color: palette.secondary }}>Pay {merchant}</span>
+      <span style={{ marginTop: 34, ...iosType(16), color: palette.secondary }}>
+        Pay {merchant}
+      </span>
       {amount && (
         <span
           data-testid="apple-pay-amount"
@@ -300,11 +283,15 @@ const Header = ({
   </>
 );
 
-const Strip = ({ palette, children }: React.PropsWithChildren<{ palette: IosPalette }>) => (
+const Strip = ({
+  palette,
+  entering = false,
+  children,
+}: React.PropsWithChildren<{ palette: IosPalette; entering?: boolean }>) => (
   <div
     role="status"
-    className="flex items-center justify-center gap-2"
-    style={{ height: 50, background: palette.strip, fontSize: 16 }}
+    className={`${entering ? "sw-pay-swap " : ""}flex items-center justify-center gap-2`}
+    style={{ height: 50, background: palette.strip, ...iosType(16) }}
   >
     {children}
   </div>
@@ -351,15 +338,17 @@ export const ApplePaySheet = ({
   };
   const close = () => onSettle(step === "failed" ? "failed" : "abandoned");
   const compact = step === "processing" || step === "finishing" || step === "done";
+  const [lower, lowerHeight] = useMeasuredHeight();
 
   return (
     <IosPanel
+      fitted
       label="Apple Pay"
       palette={palette}
       screenRadius={screenRadius}
       footer={
         compact ? (
-          <Strip palette={palette}>
+          <Strip palette={palette} entering>
             {step === "done" ? (
               <span key="done" className="sw-pay-swap flex items-center gap-2">
                 <span style={{ color: palette.blue }}>
@@ -390,18 +379,31 @@ export const ApplePaySheet = ({
         <div className={CARD_SPRING} style={{ marginTop: compact ? 15 : 29 }}>
           <CardStack chosen={compact} dark={theme === "dark"} />
         </div>
-        {compact ? (
-          <div style={{ height: 26 + 50 }} />
-        ) : (
-          <div key={step === "failed" ? "failed" : "ready"} className="sw-pay-swap flex flex-col">
+        <div
+          data-testid="apple-pay-lower"
+          className={`${CARD_SPRING} relative overflow-hidden`}
+          style={{ height: compact ? COMPACT_LOWER : lowerHeight }}
+        >
+          <div
+            ref={lower}
+            key={step === "failed" ? "failed" : "ready"}
+            aria-hidden={compact || undefined}
+            inert={compact}
+            className={
+              compact
+                ? "sw-pay-leave absolute inset-x-0 top-0 flex flex-col"
+                : "sw-pay-swap absolute inset-x-0 top-0 flex flex-col"
+            }
+          >
             <div className="flex justify-center" style={{ marginTop: 26 }}>
               <span
-                className="rounded-full"
+                className="flex items-center rounded-full"
                 style={{
-                  padding: "3px 14px",
+                  height: 24,
+                  padding: "0 14px",
                   background: palette.pill,
                   color: palette.secondary,
-                  fontSize: 14,
+                  ...iosType(13),
                   fontWeight: 500,
                 }}
               >
@@ -421,13 +423,13 @@ export const ApplePaySheet = ({
             >
               <WalletCardGlyph />
               <div className="flex flex-col" style={{ lineHeight: "21px" }}>
-                <span style={{ fontSize: 15, color: palette.secondary }}>
+                <span style={{ ...iosType(15), color: palette.secondary }}>
                   Simulated Card - Visa
                 </span>
-                {quote.today && <span style={{ fontSize: 17 }}>Pay {quote.today}</span>}
+                {quote.today && <span style={{ ...iosType(17) }}>Pay {quote.today}</span>}
               </div>
             </div>
-            <div style={{ margin: "14px 31px 0", fontSize: 16, color: palette.secondary }}>
+            <div style={{ margin: "14px 31px 0", ...iosType(16), color: palette.secondary }}>
               {lines.map((line) => (
                 <div
                   key={line.label}
@@ -446,7 +448,7 @@ export const ApplePaySheet = ({
                     paddingTop: 8,
                     height: 40,
                     borderTop: `0.5px solid ${palette.separator}`,
-                    fontSize: 17,
+                    ...iosType(17),
                   }}
                 >
                   <span>Total</span>
@@ -471,7 +473,7 @@ export const ApplePaySheet = ({
               </div>
             )}
           </div>
-        )}
+        </div>
       </div>
     </IosPanel>
   );

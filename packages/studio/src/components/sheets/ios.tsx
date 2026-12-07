@@ -68,6 +68,23 @@ export const IOS_PALETTE: Record<"light" | "dark", IosPalette> = {
 export const IOS_FONT =
   '-apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro", "Helvetica Neue", system-ui, sans-serif';
 
+const IOS_TRACKING: Record<number, number> = {
+  11: 0.06,
+  12: 0,
+  13: -0.08,
+  14: -0.15,
+  15: -0.23,
+  16: -0.31,
+  17: -0.43,
+  20: -0.45,
+  22: -0.26,
+};
+
+export const iosType = (size: number): { fontSize: number; letterSpacing: number } => ({
+  fontSize: size,
+  letterSpacing: IOS_TRACKING[size] ?? 0,
+});
+
 export const IOS_SHEET_INSET = 8;
 
 export const IOS_SHEET_TOP_RADIUS = 36;
@@ -77,19 +94,21 @@ export const iosSheetBottomRadius = (screenRadius: number | undefined): number =
     ? screenRadius - IOS_SHEET_INSET
     : IOS_SHEET_TOP_RADIUS;
 
-const useContentHeight = (): [React.RefObject<HTMLDivElement | null>, number | undefined] => {
-  const ref = React.useRef<HTMLDivElement>(null);
+export const useMeasuredHeight = (): [
+  (node: HTMLDivElement | null) => void,
+  number | undefined,
+] => {
+  const [node, setNode] = React.useState<HTMLDivElement | null>(null);
   const [height, setHeight] = React.useState<number | undefined>(undefined);
   React.useLayoutEffect(() => {
-    const content = ref.current;
-    if (content === null || typeof ResizeObserver === "undefined") return;
-    const measure = () => setHeight(content.offsetHeight);
+    if (node === null || typeof ResizeObserver === "undefined") return;
+    const measure = () => setHeight(node.offsetHeight);
     const observer = new ResizeObserver(measure);
-    observer.observe(content);
+    observer.observe(node);
     measure();
     return () => observer.disconnect();
-  }, []);
-  return [ref, height];
+  }, [node]);
+  return [setNode, height];
 };
 
 export const IosPanel = ({
@@ -97,20 +116,23 @@ export const IosPanel = ({
   palette,
   screenRadius,
   footer,
+  fitted = false,
   children,
 }: React.PropsWithChildren<{
   label: string;
   palette: IosPalette;
   screenRadius?: number | undefined;
   footer?: React.ReactNode;
+  fitted?: boolean;
 }>) => {
-  const [content, height] = useContentHeight();
+  const [content, measured] = useMeasuredHeight();
+  const height = fitted ? undefined : measured;
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label={label}
-      className="sw-pay-sheet sw-pay-resize absolute flex flex-col overflow-hidden"
+      className={`sw-pay-sheet ${fitted ? "" : "sw-pay-resize "}absolute flex flex-col overflow-hidden`}
       style={{
         left: IOS_SHEET_INSET,
         right: IOS_SHEET_INSET,
@@ -202,7 +224,7 @@ export const IosButton = ({
         `inset 0 1px 1.5px ${palette.blueRim}`,
         `inset 0 -1.25px 1.5px ${palette.blueRim}`,
       ].join(", "),
-      fontSize: 17,
+      ...iosType(17),
       fontWeight: weight,
       cursor: "pointer",
     }}
