@@ -547,7 +547,7 @@ export const startPreviewServer = async (
       ),
     ],
     resolve: {
-      dedupe: ["react", "react-dom"],
+      dedupe: ["react", "react-dom", "superwall"],
       alias: {
         "@": first.project.superwallDir,
       },
