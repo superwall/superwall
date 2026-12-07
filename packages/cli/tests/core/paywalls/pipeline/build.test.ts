@@ -8,6 +8,7 @@ import {
   teleportPageFile,
   unbuiltTeleportPages,
   parseBuildPlatforms,
+  planSurfaceBuilds,
   runBuildPipeline,
   type BuildContext,
 } from "@/core/paywalls/pipeline/build";
@@ -66,6 +67,24 @@ function frameworkFor(
       };
     },
     startPreviewServer: async () => ({}),
+  };
+}
+
+function declaring(
+  project: FrameworkProject,
+  calls: Array<{ id: string; options: BuildOptions | undefined }>,
+  platforms: Record<string, string[] | undefined>,
+): Framework {
+  return {
+    ...frameworkFor(project, calls),
+    studioProject: async () => ({
+      surfaces: project.surfaces.map((surface) => ({
+        kind: surface.kind,
+        id: surface.id,
+        products: {},
+        platforms: platforms[surface.id],
+      })),
+    }),
   };
 }
 
@@ -289,4 +308,79 @@ test("a platform-neutral build of a teleporting paywall says how to build its te
   }
   assert.deepEqual(infos, [unbuiltTeleportPages({ kind: "paywall", id: "pro" }, "checkout")]);
   assert.match(infos[0]!, /superwall build --id pro --platform ios/);
+});
+
+test("--platform builds each paywall only for the requested platforms in its config", async () => {
+  const project = scaffold(["annual", "both"]);
+  const calls: Array<{ id: string; options: BuildOptions | undefined }> = [];
+  const { context, stdout } = contextFor(true);
+  const steps: string[] = [];
+  const render = context.output.render.bind(context.output);
+  context.output.render = (event) => {
+    if (event.kind === "step") steps.push(event.text);
+    render(event);
+  };
+
+  const outcomes = await runBuildPipeline(context, {
+    dir: project.root,
+    platforms: ["ios,android"],
+    load: async () => declaring(project, calls, { annual: ["android"] }),
+  });
+
+  assert.deepEqual(
+    calls.map((call) => `${call.id}:${call.options?.platform}`),
+    ["annual:android", "both:ios", "both:android"],
+  );
+  assert.deepEqual(
+    outcomes.map((one) => `${one.id}:${one.platform}`),
+    ["annual:android", "both:ios", "both:android"],
+  );
+  assert.ok(steps.some((step) => step.includes("paywall/annual skipped ios")));
+  const parsed = JSON.parse(stdout()) as { builds: unknown[]; skipped: unknown[] };
+  assert.equal(parsed.builds.length, 3);
+  assert.deepEqual(parsed.skipped, [{ kind: "paywall", id: "annual", platform: "ios" }]);
+});
+
+test("without --platform a declared paywall still gets its one platform-neutral build", async () => {
+  const project = scaffold(["annual"]);
+  const calls: Array<{ id: string; options: BuildOptions | undefined }> = [];
+  const { context, stdout } = contextFor(true);
+
+  await runBuildPipeline(context, {
+    dir: project.root,
+    load: async () => declaring(project, calls, { annual: ["android"] }),
+  });
+
+  assert.deepEqual(calls.map((call) => call.options?.platform), [undefined]);
+  assert.deepEqual((JSON.parse(stdout()) as { skipped: unknown[] }).skipped, []);
+});
+
+test("fails when no selected paywall ships to a requested platform", async () => {
+  const project = scaffold(["annual", "weekly"]);
+  const calls: Array<{ id: string; options: BuildOptions | undefined }> = [];
+  const { context } = contextFor();
+
+  await assert.rejects(
+    runBuildPipeline(context, {
+      dir: project.root,
+      platforms: ["ios"],
+      load: async () => declaring(project, calls, { annual: ["android"], weekly: [] }),
+    }),
+    /Nothing to build for ios: paywall\/annual ships to android; paywall\/weekly ships to no platform\./,
+  );
+  assert.deepEqual(calls, []);
+});
+
+test("planning keeps undeclared surfaces on every requested platform", () => {
+  const [annual, both] = [surfaceOf("annual"), surfaceOf("both", "funnel")];
+  const plans = planSurfaceBuilds([annual, both], ["ios", "web"], { "paywall/annual": ["web", "android"] });
+
+  assert.deepEqual(
+    plans.map((plan) => [plan.surface.id, plan.platforms, plan.skipped]),
+    [
+      ["annual", ["web"], ["ios"]],
+      ["both", ["ios", "web"], []],
+    ],
+  );
+  assert.deepEqual(planSurfaceBuilds([], ["ios"], {}), []);
 });
