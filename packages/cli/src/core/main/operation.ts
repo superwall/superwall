@@ -4,6 +4,7 @@ import { parseParams } from "@/core/api/params";
 import type { DocOperation } from "@/core/api/reference";
 import { RESOURCES, type ResourceName } from "@/core/api/resources";
 import { parseJson } from "@/core/json";
+import { blocks } from "@/program/output";
 import { testModeWarning } from "@/core/main/bundle-id";
 import { apiCall } from "@/ui/spinner";
 import { showApp } from "./app-view";
@@ -20,6 +21,7 @@ import {
 } from "./catalog";
 import { create } from "./create";
 import { fieldName, type ResourceFlags } from "./input";
+import { changedFields, PAYWALL_UPDATE_FIELDS, readPaywallFile } from "./paywall-file";
 import { list, useApp } from "./list";
 import { parseRevenueProvider, updateRevenueProvider } from "./revenue-provider";
 import { renderRows, renderValue, rowsOf } from "./views";
@@ -103,6 +105,46 @@ const HANDLERS: Record<string, Handler> = {
       ...(trialDays !== undefined ? { trial_period_days: count(trialDays, "--trial-days", 0) } : {}),
     };
     return callOperation(ctx, resource, resource, op, args, { ...flags, fields: { ...fields, subscription } });
+  },
+  "paywalls.update": async (ctx, resource, op, args, flags) => {
+    const { file, force, ...fields } = flags.fields;
+    if (file === undefined) {
+      if (force !== undefined) throw new Error("--force goes with --file.");
+      return callOperation(ctx, resource, resource, op, args, flags);
+    }
+    if (typeof file !== "string" || file.trim() === "") {
+      throw new Error("--file takes a path to a JSON file, or - to read it from stdin.");
+    }
+    const spec = await findSpec(op);
+    const document = readPaywallFile(file, spec?.body?.map((field) => field.name) ?? PAYWALL_UPDATE_FIELDS);
+    if (args.length > 1) throw new Error(`paywalls update takes one paywall; got "${args.join(" ")}".`);
+    const id = args[0] ?? document.id;
+    if (!id) {
+      throw new Error(`${file} doesn't say which paywall it is. Name it: superwall paywalls update <paywall> --file ${file}`);
+    }
+    if (args[0] !== undefined && document.id !== undefined && document.id !== args[0]) {
+      throw new Error(`${file} was fetched from paywall ${document.id}, not ${args[0]}.`);
+    }
+    const current = await apiCall(ctx, `GET /v2/paywalls/${id}`, () =>
+      ctx.api.get(`/v2/paywalls/${encodeURIComponent(id)}`),
+    );
+    const stored = Object(current) as Record<string, unknown>;
+    if (document.updatedAt !== undefined && stored.updated_at !== document.updatedAt && force !== true) {
+      throw new Error(
+        `Paywall ${id} changed after ${file} was fetched (updated_at ${document.updatedAt}, now ${String(stored.updated_at)}). ` +
+          "Fetch it again and redo your edit, or pass --force to overwrite it.",
+      );
+    }
+    const overridden = new Set([...Object.keys(fields).map(fieldName), ...Object.keys(parseParams(flags.data))]);
+    const changes = changedFields(document, stored, overridden);
+    if (changes.length === 0 && overridden.size === 0) {
+      return renderValue(ctx, current, `Paywall ${id} already matches ${file}: nothing to change`);
+    }
+    if (!ctx.json && changes.length > 0) {
+      ctx.output.render(blocks.info(`From ${file}: ${changes.map(([key]) => key).join(", ")}`));
+    }
+    const data = [...changes.map(([key, value]) => `${key}:=${JSON.stringify(value)}`), ...flags.data];
+    return callOperation(ctx, resource, resource, op, [id], { ...flags, fields, data });
   },
   resource: async (ctx, resource, op, args, flags) => {
     const [value, value2] = op.name === "create" ? createValues(resource, op, args, flags) : args;
