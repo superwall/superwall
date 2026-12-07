@@ -1,5 +1,10 @@
 import * as React from "react";
-import { hasIntroductoryOffer, type HostDelegate, type HostState } from "@superwall/host";
+import {
+  hasIntroductoryOffer,
+  type HostDelegate,
+  type HostState,
+  type HostVariables,
+} from "@superwall/host";
 import { ActionMenu, type ActionProgress } from "../components/menus/ActionMenu";
 import { CompareMenu, type CompareOption } from "../components/menus/CompareMenu";
 import { ProductsMenu } from "../components/menus/ProductsMenu";
@@ -240,6 +245,7 @@ const compareKeyOf = (target: CompareTarget | undefined): string => {
 };
 
 const NO_SAMPLES: Samples = {};
+const NO_WRITES: HostVariables = {};
 
 const nameOf = (surface: StudioSurface): string => surface.label ?? `${surface.kind}/${surface.id}`;
 
@@ -261,6 +267,17 @@ export const SurfaceEditor = ({
   const [theme, setTheme] = React.useState<"light" | "dark">("light");
   const [locale, setLocale] = React.useState<string | undefined>(undefined);
   const [edited, setEdited] = React.useState<VariableOverrides>({});
+  const writesKey = source.previewUrl(surface);
+  const [writes, setWrites] = React.useState<{ surface: string; user: HostVariables }>();
+  const written = writes?.surface === writesKey ? writes.user : NO_WRITES;
+  const recordWrites = React.useCallback(
+    (attributes: HostVariables) =>
+      setWrites((current) => ({
+        surface: writesKey,
+        user: { ...(current?.surface === writesKey ? current.user : NO_WRITES), ...attributes },
+      })),
+    [writesKey],
+  );
   const [panelOpen, setPanelOpen] = React.useState(false);
   const [compareWith, setCompareWith] = React.useState<CompareTarget | undefined>(() =>
     hasOriginal(surface) && new URLSearchParams(window.location.search).get("compare") === "origin"
@@ -375,9 +392,9 @@ export const SurfaceEditor = ({
   };
   const previewSrc = source.previewUrl(surface);
   const local = usePreviewPlace(`${previewSrc}#${reloadKey}`);
-  const delegate = useStudioDelegate(reminder, local.tracker);
+  const delegate = useStudioDelegate(reminder, local.tracker, recordWrites);
   const comparing = usePreviewPlace(`${previewSrc}|${compareKeyOf(compareWith)}#${reloadKey}`);
-  const compareDelegate = useStudioDelegate(reminder, comparing.tracker);
+  const compareDelegate = useStudioDelegate(reminder, comparing.tracker, recordWrites);
   const compareWeb =
     compareWith?.type === "surface" ? previewsAsWeb(device, compareWith.surface.platforms) : web;
   const browserFor = (place: PreviewPlace, paneWeb: boolean): BrowserLayout | undefined => {
@@ -418,12 +435,24 @@ export const SurfaceEditor = ({
         defaults,
         sourceSamples: source.samples,
         samples,
+        written,
         frame: responsive ? undefined : frameDevice,
         theme,
         locale,
         edited,
       }),
-    [surface, defaults, source.samples, samples, responsive, frameDevice, theme, locale, edited],
+    [
+      surface,
+      defaults,
+      source.samples,
+      samples,
+      written,
+      responsive,
+      frameDevice,
+      theme,
+      locale,
+      edited,
+    ],
   );
   const compareFrameDevice = React.useMemo(
     () => deviceVariablesFor(device, compareWeb, landscape),
@@ -438,6 +467,7 @@ export const SurfaceEditor = ({
             defaults,
             sourceSamples: source.samples,
             samples,
+            written,
             frame: responsive ? undefined : compareFrameDevice,
             theme,
             locale,
@@ -451,6 +481,7 @@ export const SurfaceEditor = ({
       defaults,
       source.samples,
       samples,
+      written,
       responsive,
       compareFrameDevice,
       theme,
@@ -542,8 +573,15 @@ export const SurfaceEditor = ({
         .map(([key, value]) => ({ path: `${prefix}.${key}`, value }))
         .toSorted((a, b) => a.path.localeCompare(b.path));
 
+    const seeded: HostVariables = { ...defaults.user, ...source.samples?.user, ...samples.user };
+
     return {
-      user: rows("user", { ...defaults.user, ...source.samples?.user, ...samples.user }),
+      user: rows("user", { ...seeded, ...edited.user, ...written }).map(({ path }): VariableRow => {
+        const key = path.slice("user.".length);
+        if (key in written) return { path, value: written[key], origin: "written" };
+        if (key in seeded) return { path, value: seeded[key] };
+        return { path, value: undefined, origin: "added" };
+      }),
       device: rows("device", {
         ...previewDevice({
           ...defaults.device,
@@ -558,7 +596,7 @@ export const SurfaceEditor = ({
         rows(`products.${reference}`, samples.products?.[identifier]),
       ),
     };
-  }, [defaults, source.samples, samples, frameDevice, surface.products]);
+  }, [defaults, source.samples, samples, written, edited.user, frameDevice, surface.products]);
 
   const missingProducts = React.useMemo(() => {
     if (!samples.products) return [];
@@ -732,7 +770,12 @@ export const SurfaceEditor = ({
         </Canvas>
 
         <SidePanel open={panelOpen} title="Variables" onClose={() => setPanelOpen(false)}>
-          <VariablesPanel overrides={edited} groups={groups} onChange={setEdited} />
+          <VariablesPanel
+            overrides={edited}
+            groups={groups}
+            onChange={setEdited}
+            onClearWritten={() => setWrites(undefined)}
+          />
         </SidePanel>
       </div>
 

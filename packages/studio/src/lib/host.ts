@@ -15,6 +15,7 @@ export type HostInputs = {
   defaults: SampleDefaults;
   sourceSamples?: SampleDefaults;
   samples: Samples;
+  written?: HostVariables;
   frame?: Record<string, unknown>;
   theme: "light" | "dark";
   locale?: string;
@@ -59,6 +60,7 @@ export const hostStateFor = ({
   defaults,
   sourceSamples,
   samples,
+  written,
   frame,
   theme,
   locale,
@@ -77,6 +79,7 @@ export const hostStateFor = ({
     ...defaults.user,
     ...sourceSamples?.user,
     ...samples.user,
+    ...written,
     ...edited.user,
   };
   const params: HostVariables = {
