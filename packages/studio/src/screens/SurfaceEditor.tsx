@@ -139,7 +139,6 @@ const StagePane = ({
   canvas,
   browser,
   sheets,
-  paymentFails,
 }: {
   label?: string;
   width: number;
@@ -159,7 +158,6 @@ const StagePane = ({
   canvas?: React.RefObject<CanvasHandle | null>;
   browser?: BrowserLayout;
   sheets?: PurchaseSheetStore;
-  paymentFails?: boolean;
 }) => {
   const scale = useCanvasScale();
   const [broken, setBroken] = React.useState(false);
@@ -204,7 +202,6 @@ const StagePane = ({
             theme={theme}
             browser={browser}
             sheets={sheets}
-            paymentFails={paymentFails}
           />
         ) : (
           <DevicePlaceholder width={width} height={height}>
@@ -230,7 +227,7 @@ const CanvasFooter = ({ children }: React.PropsWithChildren) => {
   const scale = useCanvasScale();
   return (
     <div
-      className="flex w-fit origin-top items-center gap-5 self-center"
+      className="w-fit origin-top self-center"
       style={{ transform: `scale(${1 / scale})` }}
       onPointerDown={(event) => event.stopPropagation()}
     >
@@ -269,7 +266,6 @@ export const SurfaceEditor = ({
   const [locale, setLocale] = React.useState<string | undefined>(undefined);
   const [edited, setEdited] = React.useState<VariableOverrides>({});
   const [panelOpen, setPanelOpen] = React.useState(false);
-  const [paymentFails, setPaymentFails] = React.useState(false);
   const [compareWith, setCompareWith] = React.useState<CompareTarget | undefined>(() =>
     hasOriginal(surface) && new URLSearchParams(window.location.search).get("compare") === "origin"
       ? { type: "origin" }
@@ -714,7 +710,6 @@ export const SurfaceEditor = ({
                   hostState={compareHostState}
                   delegate={compareDelegate}
                   sheets={compareSheets}
-                  paymentFails={paymentFails}
                   reloadKey={reloadKey}
                   empty={"empty" in comparePane ? comparePane.empty : undefined}
                   chrome={chrome}
@@ -733,7 +728,6 @@ export const SurfaceEditor = ({
                 hostState={hostState}
                 delegate={delegate}
                 sheets={localSheets}
-                paymentFails={paymentFails}
                 reloadKey={reloadKey}
                 chrome={chrome}
                 landscape={landscape}
@@ -758,10 +752,6 @@ export const SurfaceEditor = ({
                   }
                 />
                 Introductory offer
-              </label>
-              <label className="flex cursor-pointer items-center gap-2 py-1 text-sm text-fg-secondary select-none">
-                <Switch label="Payment fails" checked={paymentFails} onChange={setPaymentFails} />
-                Payment fails
               </label>
             </CanvasFooter>
           </div>

@@ -80,15 +80,10 @@ describe("PlayStoreSheet", () => {
   it("pays with the declining test card and fails on OK", () => {
     const onSettle = vi.fn();
     const onBackdrop = vi.fn();
-    render(
-      <PlayStoreSheet
-        sheet={sheetOf(ANNUAL)}
-        failing
-        onBackdrop={onBackdrop}
-        onSettle={onSettle}
-      />,
-    );
+    render(<PlayStoreSheet sheet={sheetOf(ANNUAL)} onBackdrop={onBackdrop} onSettle={onSettle} />);
 
+    expect(screen.getByText("Test card, always approves")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Payment method" }));
     expect(screen.getByText("Test card, always declines")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Subscribe" }));
     act(() => vi.advanceTimersByTime(PLAY_STORE_TIMING.processing));

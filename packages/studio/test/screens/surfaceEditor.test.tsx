@@ -840,7 +840,7 @@ describe("SurfaceEditor's smaller states", () => {
     expect(sheet()).toBe("embedded");
   });
 
-  it("fails the purchase from the sheet while Payment fails is on", async () => {
+  it("fails the purchase from the sheet's declining test card, with no switch under the device", async () => {
     const stripe: StudioSurface = { ...live, products: { annual: "stripe|test:price_1Pro" } };
     renderEditor(
       <SurfaceEditor
@@ -852,10 +852,7 @@ describe("SurfaceEditor's smaller states", () => {
     await act(async () => {});
     const frame = preview();
     const host = hostOf(frame);
-    const failSwitch = screen.getByRole("switch", { name: "Payment fails" });
-    expect(failSwitch.getAttribute("aria-checked")).toBe("false");
-    fireEvent.click(failSwitch);
-    expect(failSwitch.getAttribute("aria-checked")).toBe("true");
+    expect(screen.queryByRole("switch", { name: "Payment fails" })).toBeNull();
 
     await act(async () => {
       window.dispatchEvent(
@@ -878,6 +875,7 @@ describe("SurfaceEditor's smaller states", () => {
       );
     });
     vi.useFakeTimers();
+    fireEvent.click(screen.getByRole("button", { name: "Card number" }));
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Pay" })));
     await act(async () => vi.advanceTimersByTime(EMBEDDED_TIMING.processing));
     vi.useRealTimers();

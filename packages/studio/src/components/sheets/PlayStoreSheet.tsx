@@ -71,7 +71,6 @@ export const PlayStoreSheet = ({
   sheet,
   theme = "light",
   appName = "Your App",
-  failing = false,
   bottomInset = 0,
   now,
   onBackdrop,
@@ -80,7 +79,6 @@ export const PlayStoreSheet = ({
   sheet: PurchaseSheet;
   theme?: "light" | "dark";
   appName?: string;
-  failing?: boolean;
   bottomInset?: number;
   now?: Date;
   onBackdrop?: (outcome: PurchaseOutcome | null) => void;
@@ -90,6 +88,7 @@ export const PlayStoreSheet = ({
   const quote = React.useMemo(() => quoteFor(sheet.product, now), [sheet.product, now]);
   const subscription = quote.period !== undefined;
   const [step, setStep] = React.useState<PlayStoreStep>("ready");
+  const [failing, setFailing] = React.useState(false);
   const timeline = useTimeline();
   React.useEffect(() => onBackdrop?.(BACKDROP[step]), [onBackdrop, step]);
 
@@ -225,13 +224,17 @@ export const PlayStoreSheet = ({
               </span>
             )}
           </div>
-          <div
-            className="flex items-center"
+          <button
+            type="button"
+            aria-label="Payment method"
+            onClick={() => setFailing((value) => !value)}
+            className="flex items-center text-left"
             style={{
               gap: 12,
               padding: "12px 0",
               borderTop: `1px solid ${palette.divider}`,
               borderBottom: `1px solid ${palette.divider}`,
+              cursor: "pointer",
             }}
           >
             <span
@@ -246,7 +249,24 @@ export const PlayStoreSheet = ({
             <span style={{ fontSize: 15 }}>
               {failing ? "Test card, always declines" : "Test card, always approves"}
             </span>
-          </div>
+            <svg
+              className="ml-auto"
+              width="20"
+              height="20"
+              viewBox="0 0 20 20"
+              aria-hidden="true"
+              style={{ color: palette.secondary }}
+            >
+              <path
+                d="M7.5 4.5 13 10l-5.5 5.5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </button>
           {subscription && (
             <span style={{ fontSize: 12, color: palette.secondary }}>
               Cancel anytime in Subscriptions on Google Play.

@@ -14,7 +14,6 @@ export const PurchaseSheet = ({
   bottomInset = 0,
   cornerRadius,
   appName,
-  failing = false,
   closing = false,
 }: {
   sheet: Sheet;
@@ -23,7 +22,6 @@ export const PurchaseSheet = ({
   bottomInset?: number;
   cornerRadius?: number;
   appName?: string;
-  failing?: boolean;
   closing?: boolean;
 }) => {
   const [backdrop, setBackdrop] = React.useState<PurchaseOutcome | null>("abandoned");
@@ -50,7 +48,6 @@ export const PurchaseSheet = ({
         <ApplePaySheet
           sheet={sheet}
           theme={theme}
-          failing={failing}
           onBackdrop={setBackdrop}
           onSettle={onSettle}
           screenRadius={cornerRadius}
@@ -60,7 +57,6 @@ export const PurchaseSheet = ({
         <AppStoreSheet
           sheet={sheet}
           theme={theme}
-          failing={failing}
           onBackdrop={setBackdrop}
           onSettle={onSettle}
           screenRadius={cornerRadius}
@@ -70,7 +66,6 @@ export const PurchaseSheet = ({
         <PlayStoreSheet
           sheet={sheet}
           theme={theme}
-          failing={failing}
           bottomInset={bottomInset}
           onBackdrop={setBackdrop}
           onSettle={onSettle}
@@ -79,16 +74,15 @@ export const PurchaseSheet = ({
       ) : sheet.kind === "embedded" ? (
         <EmbeddedSheet
           sheet={sheet}
-          failing={failing}
           bottomInset={bottomInset}
           onBackdrop={setBackdrop}
           onSettle={onSettle}
+          {...named}
           {...(cornerRadius === undefined ? {} : { cornerRadius })}
         />
       ) : (
         <CustomStoreSheet
           sheet={sheet}
-          failing={failing}
           bottomInset={bottomInset}
           screenRadius={cornerRadius}
           onBackdrop={setBackdrop}

@@ -1,7 +1,7 @@
 import type { PurchaseOutcome } from "@superwall/host";
 import * as React from "react";
 import type { PurchaseSheet } from "../../lib/purchaseSheet";
-import { ApplePayMark, SheetAlertGlyph, SheetCheckGlyph, WalletCardGlyph } from "../icons";
+import { ApplePayMark, SheetCheckGlyph, WalletCardGlyph } from "../icons";
 import {
   IOS_PALETTE,
   iosType,
@@ -15,21 +15,19 @@ import {
 import { quoteFor, recurring, trialDays, type SheetQuote } from "./quote";
 import { useTimeline } from "./timeline";
 
-export type ApplePayStep = "ready" | "processing" | "finishing" | "done" | "failed";
+export type ApplePayStep = "ready" | "processing" | "finishing" | "done";
 
 const BACKDROP: Record<ApplePayStep, PurchaseOutcome | null> = {
   ready: "abandoned",
   processing: null,
   finishing: null,
   done: null,
-  failed: "failed",
 };
 
 export const APPLE_PAY_TIMING = {
   processing: 700,
   finishing: 900,
   done: 900,
-  failed: 1500,
 } as const;
 
 type Line = { label: string; value: string };
@@ -301,7 +299,6 @@ export const ApplePaySheet = ({
   sheet,
   theme = "light",
   merchant = "Your App",
-  failing = false,
   onBackdrop,
   onSettle,
   screenRadius,
@@ -309,7 +306,6 @@ export const ApplePaySheet = ({
   sheet: PurchaseSheet;
   theme?: "light" | "dark";
   merchant?: string;
-  failing?: boolean;
   onBackdrop?: (outcome: PurchaseOutcome | null) => void;
   onSettle: (outcome: PurchaseOutcome) => void;
   screenRadius?: number | undefined;
@@ -323,20 +319,13 @@ export const ApplePaySheet = ({
 
   const pay = () => {
     setStep("processing");
-    timeline.run(
-      failing
-        ? [
-            [APPLE_PAY_TIMING.processing + APPLE_PAY_TIMING.finishing, () => setStep("failed")],
-            [APPLE_PAY_TIMING.failed, () => onSettle("failed")],
-          ]
-        : [
-            [APPLE_PAY_TIMING.processing, () => setStep("finishing")],
-            [APPLE_PAY_TIMING.finishing, () => setStep("done")],
-            [APPLE_PAY_TIMING.done, () => onSettle("completed")],
-          ],
-    );
+    timeline.run([
+      [APPLE_PAY_TIMING.processing, () => setStep("finishing")],
+      [APPLE_PAY_TIMING.finishing, () => setStep("done")],
+      [APPLE_PAY_TIMING.done, () => onSettle("completed")],
+    ]);
   };
-  const close = () => onSettle(step === "failed" ? "failed" : "abandoned");
+  const close = () => onSettle("abandoned");
   const compact = step === "processing" || step === "finishing" || step === "done";
   const [lower, lowerHeight] = useMeasuredHeight();
 
@@ -373,7 +362,7 @@ export const ApplePaySheet = ({
           palette={palette}
           merchant={merchant}
           amount={quote.today}
-          closable={step === "ready" || step === "failed"}
+          closable={step === "ready"}
           onClose={close}
         />
         <div className={CARD_SPRING} style={{ marginTop: compact ? 15 : 29 }}>
@@ -386,7 +375,6 @@ export const ApplePaySheet = ({
         >
           <div
             ref={lower}
-            key={step === "failed" ? "failed" : "ready"}
             aria-hidden={compact || undefined}
             inert={compact}
             className={
@@ -456,22 +444,11 @@ export const ApplePaySheet = ({
                 </div>
               )}
             </div>
-            {step === "failed" ? (
-              <div style={{ marginTop: 10 }}>
-                <Strip palette={palette}>
-                  <span style={{ color: palette.red }}>
-                    <SheetAlertGlyph />
-                  </span>
-                  <span style={{ color: palette.secondary, fontWeight: 500 }}>Payment Failed</span>
-                </Strip>
-              </div>
-            ) : (
-              <div className="flex justify-center" style={{ marginTop: 43, marginBottom: 18 }}>
-                <IosButton palette={palette} width={194} height={41} onClick={pay}>
-                  Pay with Passcode
-                </IosButton>
-              </div>
-            )}
+            <div className="flex justify-center" style={{ marginTop: 43, marginBottom: 18 }}>
+              <IosButton palette={palette} width={194} height={41} onClick={pay}>
+                Pay with Passcode
+              </IosButton>
+            </div>
           </div>
         </div>
       </div>

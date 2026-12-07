@@ -40,16 +40,6 @@ describe("PurchaseSheet", () => {
     expect(canvasPress).not.toHaveBeenCalled();
   });
 
-  it("passes the failure switch to the sheet", () => {
-    vi.useFakeTimers();
-    const onSettle = vi.fn();
-    render(<PurchaseSheet sheet={sheetOf("appStore")} failing onSettle={onSettle} />);
-    fireEvent.click(screen.getByRole("button", { name: "Buy" }));
-    vi.runAllTimers();
-    expect(onSettle).toHaveBeenCalledWith("failed");
-    vi.useRealTimers();
-  });
-
   it.each([
     ["embedded", "embedded-sheet"],
     ["playStore", "play-store-sheet"],
@@ -62,7 +52,8 @@ describe("PurchaseSheet", () => {
   it("fails rather than abandons when the backdrop is tapped after a failure", () => {
     vi.useFakeTimers();
     const onSettle = vi.fn();
-    render(<PurchaseSheet sheet={sheetOf("embedded")} failing onSettle={onSettle} />);
+    render(<PurchaseSheet sheet={sheetOf("embedded")} onSettle={onSettle} />);
+    fireEvent.click(screen.getByRole("button", { name: "Card number" }));
     fireEvent.click(screen.getByRole("button", { name: "Pay" }));
     act(() => vi.runAllTimers());
     expect(onSettle).not.toHaveBeenCalled();
@@ -74,15 +65,15 @@ describe("PurchaseSheet", () => {
   it("fails from the backdrop after a Play or custom store failure too", () => {
     vi.useFakeTimers();
     const onSettle = vi.fn();
-    const { unmount } = render(
-      <PurchaseSheet sheet={sheetOf("playStore")} failing onSettle={onSettle} />,
-    );
+    const { unmount } = render(<PurchaseSheet sheet={sheetOf("playStore")} onSettle={onSettle} />);
+    fireEvent.click(screen.getByRole("button", { name: "Payment method" }));
     fireEvent.click(screen.getByRole("button", { name: "Buy" }));
     act(() => vi.runAllTimers());
     fireEvent.click(screen.getByRole("button", { name: "Cancel purchase" }));
     unmount();
 
-    render(<PurchaseSheet sheet={sheetOf("customStore")} failing onSettle={onSettle} />);
+    render(<PurchaseSheet sheet={sheetOf("customStore")} onSettle={onSettle} />);
+    fireEvent.click(screen.getByRole("checkbox", { name: "The store declines this payment" }));
     fireEvent.click(screen.getByRole("button", { name: "Complete purchase" }));
     act(() => vi.runAllTimers());
     fireEvent.click(screen.getByRole("button", { name: "Cancel purchase" }));
@@ -115,17 +106,6 @@ describe("PurchaseSheet", () => {
     act(() => vi.advanceTimersByTime(APP_STORE_TIMING.processing));
     fireEvent.click(screen.getByRole("button", { name: "Cancel purchase" }));
     expect(onSettle).not.toHaveBeenCalled();
-    vi.useRealTimers();
-  });
-
-  it("fails from the backdrop while Apple Pay shows its failure", () => {
-    vi.useFakeTimers();
-    const onSettle = vi.fn();
-    render(<PurchaseSheet sheet={sheetOf("applePay")} failing onSettle={onSettle} />);
-    fireEvent.click(screen.getByRole("button", { name: "Pay with Passcode" }));
-    act(() => vi.advanceTimersByTime(APPLE_PAY_TIMING.processing + APPLE_PAY_TIMING.finishing));
-    fireEvent.click(screen.getByRole("button", { name: "Cancel purchase" }));
-    expect(onSettle).toHaveBeenCalledExactlyOnceWith("failed");
     vi.useRealTimers();
   });
 

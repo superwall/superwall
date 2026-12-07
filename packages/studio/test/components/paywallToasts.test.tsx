@@ -84,28 +84,21 @@ describe("PaywallToasts", () => {
 
     await act(async () => sheets.settle("failed"));
     expect(outcome).toBe("failed");
-    expect(await screen.findByText(/Purchase failed/)).toBeDefined();
-    expect(screen.getByText("transaction_fail")).toBeDefined();
   });
 
-  it("tells you how each purchase ended and what the paywall got", async () => {
+  it("adds no toast for how a purchase ended, since the sheet and its alert show it", async () => {
     const sheets = createPurchaseSheetStore();
     const delegate = createStudioDelegate(undefined, undefined, sheets);
     render(<PaywallToasts surfaceKey="a/pro" />);
-    await act(async () => {
-      void delegate.purchase(product);
-    });
-    await act(async () => sheets.settle("completed"));
-    expect(await screen.findByText(/Purchase complete/)).toBeDefined();
-    expect(screen.getByText("transaction_complete")).toBeDefined();
-    expect(screen.getByText(/as a device closes it after a purchase/)).toBeDefined();
-
-    await act(async () => {
-      void delegate.purchase(product);
-    });
-    await act(async () => sheets.settle("abandoned"));
-    expect(await screen.findByText(/Purchase abandoned/)).toBeDefined();
-    expect(screen.getByText("transaction_abandon")).toBeDefined();
+    for (const outcome of ["completed", "abandoned", "failed"] as const) {
+      await act(async () => {
+        void delegate.purchase(product);
+      });
+      await act(async () => sheets.settle(outcome));
+    }
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.queryByText(/Purchase (complete|abandoned|failed)/)).toBeNull();
+    expect(screen.queryByText(/transaction_/)).toBeNull();
   });
 
   it("asks you whether a restore finds anything", async () => {

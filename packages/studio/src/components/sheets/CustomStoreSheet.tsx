@@ -20,14 +20,12 @@ const storeIdOf = (productId: string): string => productId.replace(/^custom\|/, 
 
 export const CustomStoreSheet = ({
   sheet,
-  failing = false,
   bottomInset = 0,
   screenRadius,
   onBackdrop,
   onSettle,
 }: {
   sheet: PurchaseSheet;
-  failing?: boolean;
   bottomInset?: number;
   screenRadius?: number | undefined;
   onBackdrop?: (outcome: PurchaseOutcome | null) => void;
@@ -36,6 +34,7 @@ export const CustomStoreSheet = ({
   const quote = React.useMemo(() => quoteFor(sheet.product), [sheet.product]);
   const regular = recurring(quote);
   const [step, setStep] = React.useState<CustomStoreStep>("ready");
+  const [failing, setFailing] = React.useState(false);
   const timeline = useTimeline();
   React.useEffect(() => onBackdrop?.(BACKDROP[step]), [onBackdrop, step]);
   const failed = step === "failed";
@@ -96,9 +95,20 @@ export const CustomStoreSheet = ({
           The store reported the payment as failed.
         </p>
       ) : (
-        <p className="m-0 text-sm text-fg-secondary">
-          On a device, your store’s own checkout opens here.
-        </p>
+        <>
+          <p className="m-0 text-sm text-fg-secondary">
+            On a device, your store’s own checkout opens here.
+          </p>
+          <label className="flex cursor-pointer items-center gap-2 text-sm text-fg-secondary select-none">
+            <input
+              type="checkbox"
+              checked={failing}
+              disabled={step === "processing"}
+              onChange={(event) => setFailing(event.target.checked)}
+            />
+            The store declines this payment
+          </label>
+        </>
       )}
       <div className="flex gap-2">
         <button

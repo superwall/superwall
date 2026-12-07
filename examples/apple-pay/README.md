@@ -33,9 +33,10 @@ for. `purchase(selected)` is the same call a native paywall makes.
 
 **The studio plays the sheet.** `superwall dev` shows this paywall in Safari,
 so tapping Continue opens a simulated Apple Pay sheet: Pay with Passcode
-completes the purchase, the close button abandons it, and the Payment fails
-switch under the device makes it fail. Switching Apple Pay off in Variables
-opens Stripe's embedded sheet instead. No Stripe call is made.
+completes the purchase and shows iOS's "You’re all set." alert, and the close
+button abandons it. Switching Apple Pay off in Variables opens Stripe's
+embedded sheet instead, where tapping the card number switches to the
+declining test card. No Stripe call is made.
 
 **The button says whether Apple Pay opens.** `useApplePay(selected)` is
 `{ available }`, Apple's answer on whether Apple Pay is set up with a card on

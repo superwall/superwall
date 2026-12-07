@@ -617,19 +617,24 @@ state, delegate })` answers the handshake, streams variables as a patch, and
     `useApplePay()` hears), else the embedded sheet; any other id is the App Store on iOS
     and Google Play on Android. The sheets in `src/components/sheets/` stand
     for what a shopper sees: Apple Pay and the App Store are rebuilt 1:1 from
-    iOS simulator captures, the embedded sheet draws Stripe's Payment Element
-    in its default light theme, Google Play follows Play's billing sheet
+    iOS simulator captures, the embedded sheet is
+    rebuilt from a capture of Stripe's embedded checkout (summary, Apple
+    Pay express button on iOS, contact, card accordion, Link box, submit) in
+    the framework's sheet shell, Google Play follows Play's billing sheet
     (not captured), and the custom store sheet is a studio-styled stand-in
-    since every vendor's checkout differs. Pay completes, closing abandons, and
-    the **Payment fails** switch (per editor, both panes) makes pay fail; once
-    a sheet has failed, closing it settles `failed`, as a Stripe decline keeps
-    the sheet open for another card. A store reset (reload, device, surface)
-    settles an open sheet `abandoned`. A `completed` settle is kept as the
-    store's `getPurchased()` until `backToPaywall()`, the next purchase or a
-    reset: `DeviceFrame` then slides the page away (`.sw-dismiss`, the sheets'
-    spring) over `PurchaseComplete`, or in Safari lays that screen over the
-    page, since a device closes the paywall after a purchase. The delegate
-    toasts each outcome with the event the paywall got. For these sheets to open at all, the
+    since every vendor's checkout differs. Pay completes and closing abandons.
+    Failure is chosen inside a sheet, never by a studio switch: Stripe's card
+    number toggles to the declining test card, Google Play's payment method
+    to its declining test card, and the custom store sheet has a decline box;
+    Apple Pay and the App Store offer no such control on a device, so they
+    never fail. Once a sheet has failed, closing it settles `failed`, as a
+    Stripe decline keeps the sheet open for another card. A store reset
+    (reload, device, surface) settles an open sheet `abandoned`. A `completed`
+    settle of any sheet but the App Store's (which ends in the alert itself)
+    is kept as `getPurchased()` until `acknowledge()`, the next purchase or a
+    reset, and `DeviceFrame` draws `PurchasedAlert` over it: iOS's "You’re all
+    set." alert, or Android's dialog. The paywall stays put and no toast names
+    the outcome. For these sheets to open at all, the
     framework's `usePurchase` sends Stripe and custom store purchases to the
     host's `purchase` when `hostOf()` is `"studio"`, instead of running a real
     checkout inside the preview.

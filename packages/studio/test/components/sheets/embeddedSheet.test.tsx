@@ -4,6 +4,7 @@ import {
   DECLINE_MESSAGE,
   EMBEDDED_TIMING,
   EmbeddedSheet,
+  TEST_CARDS,
 } from "../../../src/components/sheets/EmbeddedSheet";
 import type { PurchaseSheet } from "../../../src/lib/purchaseSheet";
 
@@ -89,10 +90,10 @@ describe("EmbeddedSheet", () => {
   it("keeps the sheet open on a decline, as Stripe does, and fails when closed", () => {
     const onSettle = vi.fn();
     const onBackdrop = vi.fn();
-    render(
-      <EmbeddedSheet sheet={sheetOf(ANNUAL)} failing onBackdrop={onBackdrop} onSettle={onSettle} />,
-    );
+    render(<EmbeddedSheet sheet={sheetOf(ANNUAL)} onBackdrop={onBackdrop} onSettle={onSettle} />);
 
+    fireEvent.click(screen.getByRole("button", { name: "Card number" }));
+    expect(screen.getByText(TEST_CARDS.declines)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Subscribe" }));
     act(() => vi.advanceTimersByTime(EMBEDDED_TIMING.processing));
     expect(sheetStep()).toBe("declined");
@@ -102,6 +103,37 @@ describe("EmbeddedSheet", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(onSettle).toHaveBeenCalledExactlyOnceWith("failed");
+  });
+
+  it("clears the decline when you switch back to the approving card, and pays", () => {
+    const onSettle = vi.fn();
+    render(<EmbeddedSheet sheet={sheetOf(ANNUAL)} onSettle={onSettle} />);
+    fireEvent.click(screen.getByRole("button", { name: "Card number" }));
+    fireEvent.click(screen.getByRole("button", { name: "Subscribe" }));
+    act(() => vi.advanceTimersByTime(EMBEDDED_TIMING.processing));
+    expect(sheetStep()).toBe("declined");
+
+    fireEvent.click(screen.getByRole("button", { name: "Card number" }));
+    expect(sheetStep()).toBe("ready");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByText(TEST_CARDS.approves)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Subscribe" }));
+    act(() => vi.advanceTimersByTime(EMBEDDED_TIMING.processing + EMBEDDED_TIMING.paid));
+    expect(onSettle).toHaveBeenCalledExactlyOnceWith("completed");
+  });
+
+  it("shows the Apple Pay button and row only on iOS", () => {
+    const { unmount } = render(<EmbeddedSheet sheet={sheetOf(ANNUAL)} onSettle={vi.fn()} />);
+    expect(screen.getByTestId("express-apple-pay")).toBeTruthy();
+    expect(screen.getByText("Apple Pay")).toBeTruthy();
+    expect(screen.getByText("OR")).toBeTruthy();
+    unmount();
+    render(
+      <EmbeddedSheet sheet={{ ...sheetOf(ANNUAL), platform: "Android" }} onSettle={vi.fn()} />,
+    );
+    expect(screen.queryByTestId("express-apple-pay")).toBeNull();
+    expect(screen.queryByText("Apple Pay")).toBeNull();
+    expect(screen.queryByText("OR")).toBeNull();
   });
 
   it("abandons when closed before paying", () => {

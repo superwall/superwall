@@ -82,16 +82,6 @@ describe("AppStoreSheet", () => {
     expect(onSettle).toHaveBeenCalledExactlyOnceWith("completed");
   });
 
-  it("fails after processing when the payment is set to fail", () => {
-    const onSettle = vi.fn();
-    render(<AppStoreSheet sheet={sheetOf(ANNUAL)} failing onSettle={onSettle} />);
-
-    fireEvent.click(screen.getByRole("button", { name: "Subscribe" }));
-    act(() => vi.advanceTimersByTime(APP_STORE_TIMING.processing));
-    expect(onSettle).toHaveBeenCalledExactlyOnceWith("failed");
-    expect(screen.queryByRole("alertdialog")).toBeNull();
-  });
-
   it("abandons when closed", () => {
     const onSettle = vi.fn();
     render(<AppStoreSheet sheet={sheetOf(ANNUAL)} theme="dark" onSettle={onSettle} />);

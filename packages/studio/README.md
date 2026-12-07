@@ -92,13 +92,17 @@ Stripe product in Safari (teleported or on the web) when the surface's
 embedded card sheet for any other Stripe product, the App Store sheet for a
 store product on iOS, the Google Play sheet on Android, and a plain checkout
 for a `custom|` product. Paying sends `transaction_complete` (and
-`freeTrial_start` with a trial), closing the sheet `transaction_abandon`; with
-**Payment fails** on under the canvas, paying shows the sheet's own failure and
-the purchase settles `transaction_fail`. Every outcome shows an alert naming
-the product and the event the paywall got. A completed purchase closes the
-paywall, as a device does after a purchase: in the app it slides away to a
-Purchase complete screen, and in Safari the screen covers the page; **Back to
-paywall** brings it back as it was. A reload, a device change or a new surface
+`freeTrial_start` with a trial), closing the sheet `transaction_abandon`.
+Failure is chosen inside the sheet, the way a tester does it on a device:
+tap the card number in Stripe's sheet for the declining test card, the
+payment method in Google Play's for the declining test card, or tick the
+decline box in the custom store sheet. Paying then shows that sheet's own
+failure and the purchase settles `transaction_fail`. Apple Pay and the App
+Store have no such control on a device, so they never fail here. A completed
+purchase ends in the iOS "You’re all set." alert (Android's dialog on an
+Android device); **OK** dismisses it and the paywall stays where it is. The
+App Store sheet already ends in that alert, with StoreKit's sandbox line.
+A reload, a device change or a new surface
 closes an open sheet as abandoned and returns to the paywall. Each compare pane has its own sheet.
 Every sheet is a drawing answered over the host protocol: nothing reaches
 Stripe or a store. Restores, permissions and callbacks still come back as

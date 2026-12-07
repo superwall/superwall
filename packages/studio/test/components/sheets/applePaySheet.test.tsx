@@ -70,29 +70,6 @@ describe("ApplePaySheet", () => {
     expect(onSettle).toHaveBeenCalledExactlyOnceWith("completed");
   });
 
-  it("shows Payment Failed and then fails when the payment is set to fail", () => {
-    const onSettle = vi.fn();
-    render(<ApplePaySheet sheet={sheetOf(MONTHLY)} failing onSettle={onSettle} />);
-
-    fireEvent.click(screen.getByRole("button", { name: "Pay with Passcode" }));
-    advance(APPLE_PAY_TIMING.processing + APPLE_PAY_TIMING.finishing);
-    expect(step()).toBe("failed");
-    expect(screen.getByRole("status").textContent).toBe("Payment Failed");
-    expect(screen.queryByRole("button", { name: "Pay with Passcode" })).toBeNull();
-
-    advance(APPLE_PAY_TIMING.failed);
-    expect(onSettle).toHaveBeenCalledExactlyOnceWith("failed");
-  });
-
-  it("fails when closed while it shows the failure", () => {
-    const onSettle = vi.fn();
-    render(<ApplePaySheet sheet={sheetOf(MONTHLY)} failing onSettle={onSettle} />);
-    fireEvent.click(screen.getByRole("button", { name: "Pay with Passcode" }));
-    advance(APPLE_PAY_TIMING.processing + APPLE_PAY_TIMING.finishing);
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
-    expect(onSettle).toHaveBeenCalledExactlyOnceWith("failed");
-  });
-
   it("abandons when closed, and stops its timers when it goes away", () => {
     const onSettle = vi.fn();
     const { unmount } = render(<ApplePaySheet sheet={sheetOf(MONTHLY)} onSettle={onSettle} />);

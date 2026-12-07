@@ -123,23 +123,31 @@ describe("createPurchaseSheetStore", () => {
     expect(store.getSnapshot()).toBeUndefined();
   });
 
-  it("remembers a completed purchase until the shopper goes back to the paywall", async () => {
+  it("remembers a completed purchase until the shopper taps OK on its alert", async () => {
     const store = createPurchaseSheetStore();
     const listener = vi.fn();
     store.subscribe(listener);
-    store.backToPaywall();
+    store.acknowledge();
     expect(listener).not.toHaveBeenCalled();
 
-    const outcome = store.open(product(STORE));
+    const outcome = store.open(product(STRIPE));
     const sheet = store.getSnapshot();
     store.settle("completed");
     await expect(outcome).resolves.toBe("completed");
     expect(store.getPurchased()).toBe(sheet);
 
     listener.mockClear();
-    store.backToPaywall();
+    store.acknowledge();
     expect(store.getPurchased()).toBeUndefined();
     expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves an App Store purchase to its own sheet, which ends in the alert", async () => {
+    const store = createPurchaseSheetStore();
+    const outcome = store.open(product(STORE));
+    store.settle("completed");
+    await expect(outcome).resolves.toBe("completed");
+    expect(store.getPurchased()).toBeUndefined();
   });
 
   it("remembers no purchase that was abandoned or failed", () => {
@@ -155,14 +163,14 @@ describe("createPurchaseSheetStore", () => {
     const store = createPurchaseSheetStore();
     const listener = vi.fn();
     store.subscribe(listener);
-    void store.open(product(STORE));
+    void store.open(product(STRIPE));
     store.settle("completed");
     listener.mockClear();
     store.reset();
     expect(store.getPurchased()).toBeUndefined();
     expect(listener).toHaveBeenCalledTimes(1);
 
-    void store.open(product(STORE));
+    void store.open(product(STRIPE));
     store.settle("completed");
     void store.open(product(CUSTOM));
     expect(store.getPurchased()).toBeUndefined();

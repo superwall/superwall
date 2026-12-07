@@ -564,57 +564,60 @@ describe("DeviceFrame purchase sheets", () => {
     window.matchMedia = original;
   });
 
-  it("dismisses the paywall after a completed purchase and brings it back from the app", async () => {
+  it("ends a purchase in the You're all set alert and keeps the paywall where it is", async () => {
     vi.useFakeTimers();
     const sheets = createPurchaseSheetStore();
     render(<DeviceFrame {...props} chrome={device.chrome} sheets={sheets} />);
-    const page = () => screen.getByTestId("presentation-page");
-    expect(page().dataset.dismissed).toBe("false");
-    expect(screen.queryByTestId("purchase-complete")).toBeNull();
+    const page = screen.getByTestId("presentation-page");
+    expect(screen.queryByTestId("purchased-alert")).toBeNull();
 
-    await act(async () => {
-      void sheets.open(annual);
-    });
-    await act(async () => sheets.settle("completed"));
-    expect(page().dataset.dismissed).toBe("true");
-    const done = screen.getByTestId("purchase-complete");
-    expect(done.dataset.sheet).toBe("appStore");
-    expect(screen.getByText("annual · $59.99 / year")).toBeDefined();
-    const layers = [...screen.getByTestId("device-frame").children];
-    const at = (element: Element) =>
-      layers.findIndex((layer) => layer === element || layer.contains(element));
-    expect(at(done)).toBeLessThan(at(page()));
-
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Back to paywall" })));
-    expect(page().dataset.dismissed).toBe("false");
-    expect(screen.getByTestId("purchase-complete").dataset.state).toBe("closed");
-    await act(async () => vi.advanceTimersByTime(SHEET_CLOSE_MS));
-    expect(screen.queryByTestId("purchase-complete")).toBeNull();
-    vi.useRealTimers();
-  });
-
-  it("covers Safari with the purchase screen, since the page there is not the app's", async () => {
-    const sheets = createPurchaseSheetStore();
-    render(
-      <DeviceFrame
-        {...props}
-        chrome={device.chrome}
-        browser={{ kind: "phone", top: 0, bottom: 0, statusBar: 64, right: 0 }}
-        sheets={sheets}
-      />,
-    );
     await act(async () => {
       void sheets.open(monthly);
     });
     await act(async () => sheets.settle("completed"));
-    expect(screen.getByTestId("presentation-page").dataset.dismissed).toBe("false");
-    const done = screen.getByTestId("purchase-complete");
-    expect(done.parentElement?.dataset.over).toBe("true");
+    expect(screen.getByTestId("presentation-page")).toBe(page);
+    expect(page.style.transform).toBe("");
+    const alert = screen.getByTestId("purchased-alert");
+    expect(alert.dataset.sheet).toBe("embedded");
+    expect(screen.getByRole("alertdialog", { name: "You’re all set." })).toBeDefined();
+    expect(screen.getByText("Your purchase was successful.")).toBeDefined();
+    expect(screen.queryByText("[Environment: Sandbox]")).toBeNull();
     const layers = [...screen.getByTestId("device-frame").children];
     const at = (element: Element) =>
       layers.findIndex((layer) => layer === element || layer.contains(element));
-    expect(at(done)).toBeGreaterThan(at(screen.getByTestId("browser-bottom-bar")));
-    expect(at(done)).toBeLessThan(at(screen.getByTestId("device-chrome")));
+    expect(at(alert)).toBeGreaterThan(at(page));
+    expect(at(alert)).toBeLessThan(at(screen.getByTestId("device-chrome")));
+
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "OK" })));
+    expect(screen.getByTestId("purchased-alert").dataset.state).toBe("closed");
+    await act(async () => vi.advanceTimersByTime(SHEET_CLOSE_MS));
+    expect(screen.queryByTestId("purchased-alert")).toBeNull();
+    vi.useRealTimers();
+  });
+
+  it("leaves an App Store purchase to its sheet, which already ends in the alert", async () => {
+    const sheets = createPurchaseSheetStore();
+    render(<DeviceFrame {...props} chrome={device.chrome} sheets={sheets} />);
+    await act(async () => {
+      void sheets.open(annual);
+    });
+    await act(async () => sheets.settle("completed"));
+    expect(screen.queryByTestId("purchased-alert")).toBeNull();
+  });
+
+  it("draws Android's dialog on an Android device", async () => {
+    const sheets = createPurchaseSheetStore(() => ({
+      platform: "Android",
+      web: false,
+      place: { where: "app", teleported: false },
+    }));
+    render(<DeviceFrame {...props} sheets={sheets} theme="dark" />);
+    await act(async () => {
+      void sheets.open(monthly);
+    });
+    await act(async () => sheets.settle("completed"));
+    expect(screen.getByRole("alertdialog", { name: "You’re all set." })).toBeDefined();
+    expect(screen.getByTestId("purchased-alert").style.background).toBe("rgba(0, 0, 0, 0.32)");
   });
 
   it("draws no sheet without a store", () => {

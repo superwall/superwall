@@ -41,7 +41,7 @@ export type PurchaseSheetStore = {
   subscribe: (listener: () => void) => () => void;
   open: (product: HostProduct) => Promise<PurchaseOutcome>;
   settle: (outcome: PurchaseOutcome) => void;
-  backToPaywall: () => void;
+  acknowledge: () => void;
   reset: () => void;
 };
 
@@ -65,7 +65,7 @@ export const createPurchaseSheetStore = (
   const settle = (outcome: PurchaseOutcome) => {
     const resolve = answer;
     if (resolve === undefined) return;
-    if (outcome === "completed") purchased = sheet;
+    if (outcome === "completed" && sheet?.kind !== "appStore") purchased = sheet;
     sheet = undefined;
     answer = undefined;
     notify();
@@ -98,7 +98,7 @@ export const createPurchaseSheetStore = (
       return outcome;
     },
     settle,
-    backToPaywall: () => {
+    acknowledge: () => {
       if (purchased === undefined) return;
       purchased = undefined;
       notify();

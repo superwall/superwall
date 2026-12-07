@@ -10,7 +10,6 @@ export type IosPalette = {
   secondary: string;
   separator: string;
   blue: string;
-  red: string;
   close: string;
   closeEdge: string;
   closeBorder: string;
@@ -32,7 +31,6 @@ export const IOS_PALETTE: Record<"light" | "dark", IosPalette> = {
     secondary: "rgba(60, 60, 67, 0.6)",
     separator: "rgba(60, 60, 67, 0.18)",
     blue: "#0185fa",
-    red: "#ff383c",
     close: "#f8f7fc",
     closeEdge: "#f3f3f7",
     closeBorder: "rgba(60, 60, 67, 0.36)",
@@ -52,7 +50,6 @@ export const IOS_PALETTE: Record<"light" | "dark", IosPalette> = {
     secondary: "rgba(235, 235, 245, 0.6)",
     separator: "rgba(84, 84, 88, 0.6)",
     blue: "#0492fe",
-    red: "#ff4245",
     close: "#3a3a3d",
     closeEdge: "#3b3b3d",
     closeBorder: "rgba(0, 0, 0, 0.9)",

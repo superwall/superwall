@@ -561,7 +561,495 @@
 
 @layer components {
   .sw-pay,
-  .sw-dismiss,
+  .sw-purchased {
+    --sw-pay-spring-duration: 589.13ms;
+    --sw-pay-spring: linear(
+      0 0%,
+      0.004697 1%,
+      0.017828 2%,
+      0.038051 3%,
+      0.064155 4%,
+      0.095049 5%,
+      0.129758 6%,
+      0.167411 7%,
+      0.207239 8%,
+      0.24856 9%,
+      0.290781 10%,
+      0.333386 11%,
+      0.375927 12%,
+      0.418026 13%,
+      0.45936 14%,
+      0.499663 15%,
+      0.538713 16%,
+      0.576335 17%,
+      0.612391 18%,
+      0.646778 19%,
+      0.679422 20%,
+      0.710277 21%,
+      0.739319 22%,
+      0.766544 23%,
+      0.791967 24%,
+      0.815615 25%,
+      0.837529 26%,
+      0.857758 27%,
+      0.876363 28%,
+      0.893406 29%,
+      0.908959 30%,
+      0.923095 31%,
+      0.935889 32%,
+      0.947418 33%,
+      0.95776 34%,
+      0.966992 35%,
+      0.97519 36%,
+      0.982429 37%,
+      0.988781 38%,
+      0.994316 39%,
+      0.999102 40%,
+      1.003204 41%,
+      1.006683 42%,
+      1.009597 43%,
+      1.012001 44%,
+      1.013948 45%,
+      1.015485 46%,
+      1.016658 47%,
+      1.017509 48%,
+      1.018076 49%,
+      1.018395 50%,
+      1.0185 51%,
+      1.018421 52%,
+      1.018184 53%,
+      1.017815 54%,
+      1.017336 55%,
+      1.016768 56%,
+      1.016129 57%,
+      1.015434 58%,
+      1.014699 59%,
+      1.013935 60%,
+      1.013154 61%,
+      1.012366 62%,
+      1.011579 63%,
+      1.0108 64%,
+      1.010034 65%,
+      1.009288 66%,
+      1.008564 67%,
+      1.007867 68%,
+      1.007199 69%,
+      1.006561 70%,
+      1.005956 71%,
+      1.005384 72%,
+      1.004845 73%,
+      1.00434 74%,
+      1.003868 75%,
+      1.003429 76%,
+      1.003022 77%,
+      1.002647 78%,
+      1.002301 79%,
+      1.001985 80%,
+      1.001696 81%,
+      1.001433 82%,
+      1.001196 83%,
+      1.000981 84%,
+      1.000789 85%,
+      1.000618 86%,
+      1.000465 87%,
+      1.00033 88%,
+      1.000212 89%,
+      1.000109 90%,
+      1.00002 91%
+    );
+    --sw-pay-dim-duration: 500ms;
+    --sw-pay-dim-easing: cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
+  .sw-pay-sheet {
+    animation: sw-pay-sheet-in var(--sw-pay-spring-duration) var(--sw-pay-spring) both;
+  }
+
+  .sw-pay-backdrop {
+    animation: sw-pay-fade-in var(--sw-pay-dim-duration) var(--sw-pay-dim-easing) both;
+  }
+
+  .sw-pay[data-state="closed"] {
+    pointer-events: none;
+  }
+
+  .sw-pay[data-state="closed"] .sw-pay-sheet {
+    animation-name: sw-pay-sheet-out;
+  }
+
+  .sw-pay[data-state="closed"] .sw-pay-backdrop {
+    animation-name: sw-pay-fade-out;
+  }
+
+  .sw-pay-resize {
+    transition: height var(--sw-pay-spring-duration) var(--sw-pay-spring);
+  }
+
+  .sw-pay-swap {
+    animation: sw-pay-fade-in 260ms var(--sw-pay-dim-easing) both;
+  }
+
+  .sw-pay-leave {
+    animation: sw-pay-fade-out 180ms var(--sw-pay-dim-easing) both;
+    pointer-events: none;
+  }
+
+  .sw-pay-morph {
+    transition-property: width, height, border-radius, margin, padding, opacity, transform;
+    transition-duration: var(--sw-pay-spring-duration);
+    transition-timing-function: var(--sw-pay-spring);
+  }
+
+  .sw-pay-press {
+    transition:
+      transform 320ms var(--sw-pay-spring),
+      filter 200ms ease-out;
+  }
+
+  .sw-pay-press:active:not(:disabled) {
+    transform: scale(0.96);
+    filter: brightness(1.06);
+  }
+
+  .sw-pay-alert {
+    animation: sw-pay-alert-in 260ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
+  .sw-pay-spokes rect {
+    opacity: 0.26;
+    animation: sw-spinner-spoke 0.8s linear infinite;
+  }
+
+  .sw-pay-ring {
+    animation: sw-pay-turn 1s linear infinite;
+  }
+
+  .sw-purchased {
+    --sw-pay-spring-duration: 589.13ms;
+    --sw-pay-spring: linear(
+      0 0%,
+      0.004697 1%,
+      0.017828 2%,
+      0.038051 3%,
+      0.064155 4%,
+      0.095049 5%,
+      0.129758 6%,
+      0.167411 7%,
+      0.207239 8%,
+      0.24856 9%,
+      0.290781 10%,
+      0.333386 11%,
+      0.375927 12%,
+      0.418026 13%,
+      0.45936 14%,
+      0.499663 15%,
+      0.538713 16%,
+      0.576335 17%,
+      0.612391 18%,
+      0.646778 19%,
+      0.679422 20%,
+      0.710277 21%,
+      0.739319 22%,
+      0.766544 23%,
+      0.791967 24%,
+      0.815615 25%,
+      0.837529 26%,
+      0.857758 27%,
+      0.876363 28%,
+      0.893406 29%,
+      0.908959 30%,
+      0.923095 31%,
+      0.935889 32%,
+      0.947418 33%,
+      0.95776 34%,
+      0.966992 35%,
+      0.97519 36%,
+      0.982429 37%,
+      0.988781 38%,
+      0.994316 39%,
+      0.999102 40%,
+      1.003204 41%,
+      1.006683 42%,
+      1.009597 43%,
+      1.012001 44%,
+      1.013948 45%,
+      1.015485 46%,
+      1.016658 47%,
+      1.017509 48%,
+      1.018076 49%,
+      1.018395 50%,
+      1.0185 51%,
+      1.018421 52%,
+      1.018184 53%,
+      1.017815 54%,
+      1.017336 55%,
+      1.016768 56%,
+      1.016129 57%,
+      1.015434 58%,
+      1.014699 59%,
+      1.013935 60%,
+      1.013154 61%,
+      1.012366 62%,
+      1.011579 63%,
+      1.0108 64%,
+      1.010034 65%,
+      1.009288 66%,
+      1.008564 67%,
+      1.007867 68%,
+      1.007199 69%,
+      1.006561 70%,
+      1.005956 71%,
+      1.005384 72%,
+      1.004845 73%,
+      1.00434 74%,
+      1.003868 75%,
+      1.003429 76%,
+      1.003022 77%,
+      1.002647 78%,
+      1.002301 79%,
+      1.001985 80%,
+      1.001696 81%,
+      1.001433 82%,
+      1.001196 83%,
+      1.000981 84%,
+      1.000789 85%,
+      1.000618 86%,
+      1.000465 87%,
+      1.00033 88%,
+      1.000212 89%,
+      1.000109 90%,
+      1.00002 91%
+    );
+    --sw-pay-dim-duration: 500ms;
+    --sw-pay-dim-easing: cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
+  .sw-pay-sheet {
+    animation: sw-pay-sheet-in var(--sw-pay-spring-duration) var(--sw-pay-spring) both;
+  }
+
+  .sw-pay-backdrop {
+    animation: sw-pay-fade-in var(--sw-pay-dim-duration) var(--sw-pay-dim-easing) both;
+  }
+
+  .sw-pay[data-state="closed"] {
+    pointer-events: none;
+  }
+
+  .sw-pay[data-state="closed"] .sw-pay-sheet {
+    animation-name: sw-pay-sheet-out;
+  }
+
+  .sw-pay[data-state="closed"] .sw-pay-backdrop {
+    animation-name: sw-pay-fade-out;
+  }
+
+  .sw-pay-resize {
+    transition: height var(--sw-pay-spring-duration) var(--sw-pay-spring);
+  }
+
+  .sw-pay-swap {
+    animation: sw-pay-fade-in 260ms var(--sw-pay-dim-easing) both;
+  }
+
+  .sw-pay-leave {
+    animation: sw-pay-fade-out 180ms var(--sw-pay-dim-easing) both;
+    pointer-events: none;
+  }
+
+  .sw-pay-morph {
+    transition-property: width, height, border-radius, margin, padding, opacity, transform;
+    transition-duration: var(--sw-pay-spring-duration);
+    transition-timing-function: var(--sw-pay-spring);
+  }
+
+  .sw-pay-press {
+    transition:
+      transform 320ms var(--sw-pay-spring),
+      filter 200ms ease-out;
+  }
+
+  .sw-pay-press:active:not(:disabled) {
+    transform: scale(0.96);
+    filter: brightness(1.06);
+  }
+
+  .sw-pay-alert {
+    animation: sw-pay-alert-in 260ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
+  .sw-pay-spokes rect {
+    opacity: 0.26;
+    animation: sw-spinner-spoke 0.8s linear infinite;
+  }
+
+  .sw-pay-ring {
+    animation: sw-pay-turn 1s linear infinite;
+  }
+
+  .sw-purchased {
+    --sw-pay-spring-duration: 589.13ms;
+    --sw-pay-spring: linear(
+      0 0%,
+      0.004697 1%,
+      0.017828 2%,
+      0.038051 3%,
+      0.064155 4%,
+      0.095049 5%,
+      0.129758 6%,
+      0.167411 7%,
+      0.207239 8%,
+      0.24856 9%,
+      0.290781 10%,
+      0.333386 11%,
+      0.375927 12%,
+      0.418026 13%,
+      0.45936 14%,
+      0.499663 15%,
+      0.538713 16%,
+      0.576335 17%,
+      0.612391 18%,
+      0.646778 19%,
+      0.679422 20%,
+      0.710277 21%,
+      0.739319 22%,
+      0.766544 23%,
+      0.791967 24%,
+      0.815615 25%,
+      0.837529 26%,
+      0.857758 27%,
+      0.876363 28%,
+      0.893406 29%,
+      0.908959 30%,
+      0.923095 31%,
+      0.935889 32%,
+      0.947418 33%,
+      0.95776 34%,
+      0.966992 35%,
+      0.97519 36%,
+      0.982429 37%,
+      0.988781 38%,
+      0.994316 39%,
+      0.999102 40%,
+      1.003204 41%,
+      1.006683 42%,
+      1.009597 43%,
+      1.012001 44%,
+      1.013948 45%,
+      1.015485 46%,
+      1.016658 47%,
+      1.017509 48%,
+      1.018076 49%,
+      1.018395 50%,
+      1.0185 51%,
+      1.018421 52%,
+      1.018184 53%,
+      1.017815 54%,
+      1.017336 55%,
+      1.016768 56%,
+      1.016129 57%,
+      1.015434 58%,
+      1.014699 59%,
+      1.013935 60%,
+      1.013154 61%,
+      1.012366 62%,
+      1.011579 63%,
+      1.0108 64%,
+      1.010034 65%,
+      1.009288 66%,
+      1.008564 67%,
+      1.007867 68%,
+      1.007199 69%,
+      1.006561 70%,
+      1.005956 71%,
+      1.005384 72%,
+      1.004845 73%,
+      1.00434 74%,
+      1.003868 75%,
+      1.003429 76%,
+      1.003022 77%,
+      1.002647 78%,
+      1.002301 79%,
+      1.001985 80%,
+      1.001696 81%,
+      1.001433 82%,
+      1.001196 83%,
+      1.000981 84%,
+      1.000789 85%,
+      1.000618 86%,
+      1.000465 87%,
+      1.00033 88%,
+      1.000212 89%,
+      1.000109 90%,
+      1.00002 91%
+    );
+    --sw-pay-dim-duration: 500ms;
+    --sw-pay-dim-easing: cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
+  .sw-pay-sheet {
+    animation: sw-pay-sheet-in var(--sw-pay-spring-duration) var(--sw-pay-spring) both;
+  }
+
+  .sw-pay-backdrop {
+    animation: sw-pay-fade-in var(--sw-pay-dim-duration) var(--sw-pay-dim-easing) both;
+  }
+
+  .sw-pay[data-state="closed"] {
+    pointer-events: none;
+  }
+
+  .sw-pay[data-state="closed"] .sw-pay-sheet {
+    animation-name: sw-pay-sheet-out;
+  }
+
+  .sw-pay[data-state="closed"] .sw-pay-backdrop {
+    animation-name: sw-pay-fade-out;
+  }
+
+  .sw-pay-resize {
+    transition: height var(--sw-pay-spring-duration) var(--sw-pay-spring);
+  }
+
+  .sw-pay-swap {
+    animation: sw-pay-fade-in 260ms var(--sw-pay-dim-easing) both;
+  }
+
+  .sw-pay-leave {
+    animation: sw-pay-fade-out 180ms var(--sw-pay-dim-easing) both;
+    pointer-events: none;
+  }
+
+  .sw-pay-morph {
+    transition-property: width, height, border-radius, margin, padding, opacity, transform;
+    transition-duration: var(--sw-pay-spring-duration);
+    transition-timing-function: var(--sw-pay-spring);
+  }
+
+  .sw-pay-press {
+    transition:
+      transform 320ms var(--sw-pay-spring),
+      filter 200ms ease-out;
+  }
+
+  .sw-pay-press:active:not(:disabled) {
+    transform: scale(0.96);
+    filter: brightness(1.06);
+  }
+
+  .sw-pay-alert {
+    animation: sw-pay-alert-in 260ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
+  .sw-pay-spokes rect {
+    opacity: 0.26;
+    animation: sw-spinner-spoke 0.8s linear infinite;
+  }
+
+  .sw-pay-ring {
+    animation: sw-pay-turn 1s linear infinite;
+  }
+
   .sw-purchased {
     --sw-pay-spring-duration: 589.13ms;
     --sw-pay-spring: linear(
@@ -736,11 +1224,12 @@
   }
 
   .sw-purchased {
-    animation: sw-pay-fade-in var(--sw-pay-dim-duration) var(--sw-pay-dim-easing) both;
+    animation: sw-pay-fade-in 260ms var(--sw-pay-dim-easing) 300ms both;
   }
 
-  [data-over="true"] > .sw-purchased {
-    animation-delay: 450ms;
+  .sw-purchased .sw-pay-alert {
+    animation-delay: 300ms;
+    animation-fill-mode: both;
   }
 
   .sw-purchased[data-state="closed"] {
@@ -754,14 +1243,14 @@
     .sw-pay-swap,
     .sw-pay-alert,
     .sw-pay-ring,
-    .sw-purchased {
+    .sw-purchased,
+    .sw-purchased .sw-pay-alert {
       animation: none;
     }
 
     .sw-pay-resize,
     .sw-pay-morph,
-    .sw-pay-press,
-    .sw-dismiss {
+    .sw-pay-press {
       transition: none;
     }
   }

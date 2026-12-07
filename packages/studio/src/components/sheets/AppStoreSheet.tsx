@@ -2,7 +2,6 @@ import type { PurchaseOutcome } from "@superwall/host";
 import * as React from "react";
 import type { PurchaseSheet } from "../../lib/purchaseSheet";
 import {
-  IOS_FONT,
   IOS_PALETTE,
   iosType,
   IosButton,
@@ -12,6 +11,7 @@ import {
   type IosPalette,
 } from "./ios";
 import { longDate, quoteFor, recurring, trialDays, trialLength } from "./quote";
+import { IosPurchasedAlert } from "./PurchasedAlert";
 import { useTimeline } from "./timeline";
 
 export type AppStoreStep = "ready" | "processing" | "purchased";
@@ -42,45 +42,10 @@ const Block = ({
   </div>
 );
 
-const PurchasedAlert = ({ palette, onOk }: { palette: IosPalette; onOk: () => void }) => (
-  <div
-    className="pointer-events-none absolute inset-0 flex items-center justify-center"
-    style={{ fontFamily: IOS_FONT }}
-  >
-    <div
-      role="alertdialog"
-      aria-label="You’re all set."
-      className="sw-pay-alert pointer-events-auto flex flex-col"
-      style={{
-        width: 320,
-        padding: "20px 16px 16px",
-        borderRadius: 34,
-        background: palette.alert,
-        color: palette.label,
-        border: `0.5px solid ${palette.alertRim}`,
-        boxShadow: "inset 0 1px 1px rgba(255, 255, 255, 0.35), 0 12px 40px rgba(0, 0, 0, 0.18)",
-        backdropFilter: "blur(20px)",
-      }}
-    >
-      <span style={{ padding: "0 16px", ...iosType(17), fontWeight: 600 }}>You’re all set.</span>
-      <span style={{ padding: "0 16px", ...iosType(15), color: palette.secondary }}>
-        Your purchase was successful.
-      </span>
-      <span style={{ padding: "18px 16px 0", ...iosType(15), color: palette.secondary }}>
-        [Environment: Sandbox]
-      </span>
-      <IosButton palette={palette} height={48} weight={600} marginTop={19} onClick={onOk}>
-        OK
-      </IosButton>
-    </div>
-  </div>
-);
-
 export const AppStoreSheet = ({
   sheet,
   theme = "light",
   appName = "Your App",
-  failing = false,
   onBackdrop,
   now,
   onSettle,
@@ -89,7 +54,6 @@ export const AppStoreSheet = ({
   sheet: PurchaseSheet;
   theme?: "light" | "dark";
   appName?: string;
-  failing?: boolean;
   onBackdrop?: (outcome: PurchaseOutcome | null) => void;
   now?: Date;
   onSettle: (outcome: PurchaseOutcome) => void;
@@ -105,16 +69,11 @@ export const AppStoreSheet = ({
 
   const buy = () => {
     setStep("processing");
-    timeline.run([
-      [
-        APP_STORE_TIMING.processing,
-        failing ? () => onSettle("failed") : () => setStep("purchased"),
-      ],
-    ]);
+    timeline.run([[APP_STORE_TIMING.processing, () => setStep("purchased")]]);
   };
 
   if (step === "purchased") {
-    return <PurchasedAlert palette={palette} onOk={() => onSettle("completed")} />;
+    return <IosPurchasedAlert palette={palette} sandbox onOk={() => onSettle("completed")} />;
   }
 
   return (

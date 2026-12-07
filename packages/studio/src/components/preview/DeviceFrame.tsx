@@ -3,7 +3,7 @@ import type { HostDelegate, HostState } from "@superwall/host";
 import { BrowserChrome } from "./BrowserChrome";
 import { DeviceChrome, duoLayout } from "./DeviceChrome";
 import { HostedIframe } from "./HostedIframe";
-import { PurchaseComplete } from "../sheets/PurchaseComplete";
+import { PurchasedAlert } from "../sheets/PurchasedAlert";
 import { PurchaseSheet } from "../sheets/PurchaseSheet";
 import type { BrowserLayout, DeviceChromeSpec } from "../../lib/devices";
 import { presentationRect, type StudioPresentation } from "../../lib/presentation";
@@ -32,6 +32,8 @@ const HOME_INDICATOR_INSET = 34;
 
 export const SHEET_CLOSE_MS = 590;
 
+const ALERT_CLOSE_MS = 260;
+
 const reducedMotion = (): boolean =>
   typeof window !== "undefined" &&
   typeof window.matchMedia === "function" &&
@@ -44,13 +46,11 @@ const OpenSheet = ({
   theme,
   bottomInset,
   cornerRadius,
-  paymentFails,
 }: {
   store: PurchaseSheetStore;
   theme: "light" | "dark";
   bottomInset: number;
   cornerRadius: number | undefined;
-  paymentFails: boolean;
 }) => {
   const sheet = React.useSyncExternalStore(store.subscribe, store.getSnapshot);
   const last = React.useRef(sheet);
@@ -70,7 +70,6 @@ const OpenSheet = ({
       sheet={visible}
       onSettle={sheet === undefined ? ignore : store.settle}
       closing={sheet === undefined}
-      failing={paymentFails}
       theme={theme}
       bottomInset={bottomInset}
       {...(cornerRadius === undefined ? {} : { cornerRadius })}
@@ -84,15 +83,7 @@ const NOTHING = () => undefined;
 const usePurchased = (store: PurchaseSheetStore | undefined) =>
   React.useSyncExternalStore(store?.subscribe ?? NO_STORE, store?.getPurchased ?? NOTHING);
 
-const Purchased = ({
-  store,
-  theme,
-  over,
-}: {
-  store: PurchaseSheetStore;
-  theme: "light" | "dark";
-  over: boolean;
-}) => {
+const Purchased = ({ store, theme }: { store: PurchaseSheetStore; theme: "light" | "dark" }) => {
   const purchased = usePurchased(store);
   const last = React.useRef(purchased);
   if (purchased !== undefined) last.current = purchased;
@@ -100,21 +91,19 @@ const Purchased = ({
   React.useEffect(() => {
     const left = last.current;
     if (purchased !== undefined || left === undefined) return;
-    const timer = setTimeout(() => setGone(left.id), reducedMotion() ? 0 : SHEET_CLOSE_MS);
+    const timer = setTimeout(() => setGone(left.id), reducedMotion() ? 0 : ALERT_CLOSE_MS);
     return () => clearTimeout(timer);
   }, [purchased]);
   const visible = purchased ?? (last.current?.id === gone ? undefined : last.current);
   if (visible === undefined) return null;
   return (
-    <div className="absolute inset-0" data-over={over || undefined}>
-      <PurchaseComplete
-        key={visible.id}
-        purchase={visible}
-        theme={theme}
-        closing={purchased === undefined}
-        onBack={store.backToPaywall}
-      />
-    </div>
+    <PurchasedAlert
+      key={visible.id}
+      purchase={visible}
+      theme={theme}
+      closing={purchased === undefined}
+      onOk={store.acknowledge}
+    />
   );
 };
 
@@ -138,7 +127,6 @@ export const DeviceFrame = ({
   theme = "light",
   browser,
   sheets,
-  paymentFails = false,
 }: {
   width: number;
   height: number;
@@ -153,7 +141,6 @@ export const DeviceFrame = ({
   theme?: "light" | "dark";
   browser?: BrowserLayout;
   sheets?: PurchaseSheetStore;
-  paymentFails?: boolean;
 }) => {
   const generation = React.useRef(0);
   const [frames, setFrames] = React.useState<Frame[]>([{ src, generation: 0, ready: true }]);
@@ -181,7 +168,6 @@ export const DeviceFrame = ({
   };
 
   const visible = frames.findLast((frame) => frame.ready);
-  const dismissed = usePurchased(sheets) !== undefined;
 
   const sheet = browser ? undefined : presentationRect(presentation, { width, height });
   const navigationBar = landscape || browser ? 0 : (chrome?.navigationBarHeight ?? 0);
@@ -235,11 +221,9 @@ export const DeviceFrame = ({
           )}
         </div>
       )}
-      {sheets && !browser && <Purchased store={sheets} theme={theme} over={false} />}
       <div
-        className="sw-dismiss absolute overflow-hidden"
+        className="absolute overflow-hidden"
         data-testid="presentation-page"
-        data-dismissed={!browser && dismissed}
         style={{
           left: page.x,
           top: page.y,
@@ -283,11 +267,9 @@ export const DeviceFrame = ({
           theme={theme}
         />
       )}
-      {sheets && browser && <Purchased store={sheets} theme={theme} over />}
       {sheets && (
         <OpenSheet
           store={sheets}
-          paymentFails={paymentFails}
           theme={theme}
           cornerRadius={chrome?.radius}
           bottomInset={
@@ -295,6 +277,7 @@ export const DeviceFrame = ({
           }
         />
       )}
+      {sheets && <Purchased store={sheets} theme={theme} />}
       {chrome && (
         <div className="pointer-events-none absolute inset-0" style={{ width, height }}>
           <DeviceChrome

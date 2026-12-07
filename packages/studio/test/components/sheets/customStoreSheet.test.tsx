@@ -69,18 +69,14 @@ describe("CustomStoreSheet", () => {
     expect(onSettle).toHaveBeenCalledExactlyOnceWith("completed");
   });
 
-  it("shows the failure and fails when closed", () => {
+  it("declines when you tick the store's decline box, and fails when closed", () => {
     const onSettle = vi.fn();
     const onBackdrop = vi.fn();
     render(
-      <CustomStoreSheet
-        sheet={sheetOf(ANNUAL)}
-        failing
-        onBackdrop={onBackdrop}
-        onSettle={onSettle}
-      />,
+      <CustomStoreSheet sheet={sheetOf(ANNUAL)} onBackdrop={onBackdrop} onSettle={onSettle} />,
     );
 
+    fireEvent.click(screen.getByRole("checkbox", { name: "The store declines this payment" }));
     fireEvent.click(screen.getByRole("button", { name: "Complete purchase" }));
     act(() => vi.advanceTimersByTime(CUSTOM_STORE_TIMING.processing));
     expect(sheetStep()).toBe("failed");
