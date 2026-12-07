@@ -206,7 +206,8 @@ router.back();
 ```
 
 expo-router's API, method for method. Route names are generated into
-`superwall.d.ts` on every `dev` and `push`, so a typo is a compile error.
+`superwall.d.ts` on every `push`, and `dev` keeps it current while it runs, so a
+typo is a compile error.
 Routes are names, not paths — the whole flow ships as one HTML file — and
 `useQueryState` (nuqs's API) keeps web funnel state in the URL so hosted
 checkout and in-app browsers hand a flow back where it left off.

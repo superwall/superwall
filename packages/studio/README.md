@@ -90,6 +90,13 @@ back as prompts in the toasts and are answered with the messages the iOS SDK
 sends. Nothing about this is specific to the studio: the paywall cannot tell
 it from a device.
 
+User attributes the paywall writes (`user_attribute_updated`) stay in the
+editor, as the SDK keeps them on a device: every new frame (Reload preview, a
+device switch, Compare) starts with them, layered over the samples and under
+the Variables panel's edits, so a flow with `entry` resumes where its answers
+left off. They live in memory for the open surface only; switching surface or
+reloading the page drops them.
+
 ## Hosting
 
 The dashboard opens a code-first paywall in this studio instead of the visual
@@ -157,6 +164,9 @@ version? }, onStep)` performs one and streams its steps, `status(surface)`
   flips the mock SDK's platform/model/OS), light/dark simulation, locale
   switching, and a **Variables** button that slides in a right-hand panel of
   controls for the User, Device, Params and Products groups the SDK reports.
+  The User group also lists the attributes the paywall wrote (marked
+  "Written by the paywall", with **Clear written** to start over) and takes
+  any new key through its **Add attribute** row.
   Override changes hot-swap: the next frame loads hidden and crossfades, so
   nothing ever flashes white. Shipping happens here too: an action menu runs
   Push, Publish and Promote beside a picker of the pushed versions, reading

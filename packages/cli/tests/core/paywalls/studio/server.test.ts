@@ -15,16 +15,28 @@ import { recordingRenderer, type RendererCall } from "../../../helpers/renderer"
 const FAKE = {
   discover: "export const discoverProject = (root) => globalThis.__studio.discover(root);\n",
   preview:
-    "export const startPreviewServer = async (roots, options) => globalThis.__studio.start(roots, options);\n",
+    "export const startPreviewServer = async (roots, options) => globalThis.__studio.start(roots, options);\n" +
+    "export const buildStudioProject = async (root) => globalThis.__studio.payload(root);\n",
 };
+
+interface Payload {
+  surfaces: { kind: string; id: string; products: Record<string, string>; configFailed?: boolean }[];
+}
 
 interface Started {
   roots: string[];
-  options: { port: number; host?: string; platformStylesheet?: string; studio?: unknown };
+  options: {
+    port: number;
+    host?: string;
+    platformStylesheet?: string;
+    studio?: unknown;
+    onProjectChange?: (root: string) => Promise<void>;
+  };
 }
 
 interface Studio {
   projects: Map<string, Partial<FrameworkProject>>;
+  payloads: Map<string, Payload>;
   urls: { local: string[]; network: string[] } | null;
   started: Started[];
 }
@@ -50,7 +62,7 @@ const surfaceOf = (kind: "paywall" | "funnel", id: string): FrameworkSurface => 
 });
 
 function studio(urls: Studio["urls"] = { local: ["http://localhost:6100/"], network: [] }): Studio {
-  const state: Studio = { projects: new Map(), urls, started: [] };
+  const state: Studio = { projects: new Map(), payloads: new Map(), urls, started: [] };
   Reflect.set(globalThis, "__studio", {
     discover: (root: string): FrameworkProject => ({
       root,
@@ -59,6 +71,11 @@ function studio(urls: Studio["urls"] = { local: ["http://localhost:6100/"], netw
       diagnostics: [],
       ...state.projects.get(root),
     }),
+    payload: async (root: string): Promise<Payload> => {
+      const payload = state.payloads.get(root);
+      if (!payload) throw new Error(`no payload for ${root}`);
+      return payload;
+    },
     start: async (roots: string[], options: Started["options"]) => {
       state.started.push({ roots, options });
       return { resolvedUrls: state.urls };
@@ -373,4 +390,88 @@ test("no update in the cache adds nothing after the intro", async () => {
   await runStudio({ dirs: [root], port: 6100, host: "0.0.0.0", interactive: false });
   assert.deepEqual(said(calls, "info"), []);
   clearHomes();
+});
+
+const routed = (id: string, routes: string[]): FrameworkSurface => ({
+  ...surfaceOf("paywall", id),
+  routes: routes.map((name) => ({ name, file: `/tmp/${id}/app/${name}.tsx` })),
+});
+
+const paywallPayload = (products: Record<string, string>, configFailed = false): Payload => ({
+  surfaces: [{ kind: "paywall", id: "pro", products, ...(configFailed ? { configFailed } : {}) }],
+});
+
+const typesOf = (root: string): string => fs.readFileSync(path.join(root, "superwall", "superwall.d.ts"), "utf8");
+
+async function devWithProducts(products: Record<string, string>) {
+  const state = studio();
+  const root = project(state, { surfaces: [routed("pro", ["index"])] });
+  state.payloads.set(root, paywallPayload(products));
+  recording();
+  await runStudio({ dirs: [root], port: 6100, host: "0.0.0.0", interactive: false });
+  const onProjectChange = state.started[0]?.options.onProjectChange;
+  assert.ok(onProjectChange, "dev hands the preview server a change hook");
+  return { state, root, onProjectChange };
+}
+
+test("a project change while dev runs rewrites superwall.d.ts with the new products and routes", async () => {
+  const { state, root, onProjectChange } = await devWithProducts({ monthly: "pro_month" });
+  assert.match(typesOf(root), /"monthly": true;/);
+  assert.doesNotMatch(typesOf(root), /"offer"/);
+
+  state.payloads.set(root, paywallPayload({ monthly: "pro_month", offer: "test:price_1" }));
+  state.projects.set(root, { marker: "package.json", surfaces: [routed("pro", ["index", "plans"])] });
+  await onProjectChange(root);
+
+  const types = typesOf(root);
+  assert.match(types, /interface SuperwallProducts \{\n {4}"monthly": true;\n {4}"offer": true;\n {2}\}/);
+  assert.match(types, /interface SuperwallStripeProducts \{\n {4}"offer": true;\n {2}\}/);
+  assert.match(types, /interface SuperwallRoutes \{\n {4}"index": true;\n {4}"plans": true;\n {2}\}/);
+  assert.match(types, /`superwall dev`\n\/\/ rewrites it whenever your pages or products change\./);
+});
+
+test("a config that fails to load mid-edit keeps the last good superwall.d.ts", async () => {
+  const { state, root, onProjectChange } = await devWithProducts({ monthly: "pro_month" });
+  const before = typesOf(root);
+
+  state.payloads.set(root, paywallPayload({}, true));
+  await onProjectChange(root);
+  assert.equal(typesOf(root), before);
+
+  state.payloads.delete(root);
+  await onProjectChange(root);
+  assert.equal(typesOf(root), before);
+
+  state.payloads.set(root, paywallPayload({}));
+  await onProjectChange(root);
+  assert.doesNotMatch(typesOf(root), /SuperwallProducts/);
+});
+
+test("a project whose config fails at startup still gets a first superwall.d.ts", async () => {
+  const state = studio();
+  const root = project(state, { surfaces: [routed("pro", ["index"])] });
+  state.payloads.set(root, paywallPayload({}, true));
+  recording();
+
+  await runStudio({ dirs: [root], port: 6100, host: "0.0.0.0", interactive: false });
+
+  assert.match(typesOf(root), /"index": true;/);
+});
+
+test("changes run one after another, and a failed one rejects without stopping the next", async () => {
+  const { state, root, onProjectChange } = await devWithProducts({ monthly: "pro_month" });
+  const fake = Reflect.get(globalThis, "__studio");
+  const discover = fake.discover;
+  fake.discover = () => {
+    fake.discover = discover;
+    throw new Error("paywalls unreadable");
+  };
+  const failed = onProjectChange(root);
+  state.payloads.set(root, paywallPayload({ annual: "pro_year" }));
+  const next = onProjectChange(root);
+
+  await assert.rejects(failed, /paywalls unreadable/);
+  await next;
+  assert.match(typesOf(root), /"annual": true;/);
+  assert.doesNotMatch(typesOf(root), /"monthly"/);
 });

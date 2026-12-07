@@ -1,6 +1,6 @@
 import * as React from "react";
 import { toast, Toaster } from "sonner";
-import type { HostDelegate, TOutgoingMessage } from "@superwall/host";
+import type { HostDelegate, HostVariables, TOutgoingMessage } from "@superwall/host";
 import {
   AlertTriangleIcon,
   BellIcon,
@@ -364,8 +364,14 @@ const ask = <T,>(
 export const createStudioDelegate = (
   reminderTarget: () => ReminderTarget = () => DEFAULT_TARGET,
   tracker: TeleportTracker = createTeleportTracker(),
+  onUserAttributes: (attributes: HostVariables) => void = () => {},
 ): HostDelegate => ({
   event: (message) => {
+    if (message.event_name === "user_attribute_updated") {
+      onUserAttributes(
+        Object.fromEntries(message.attributes.map((entry) => [entry.key, entry.value])),
+      );
+    }
     const change = tracker.feed(message);
     if (change === "teleported") {
       const place = tracker.getSnapshot();
@@ -394,11 +400,17 @@ export const createStudioDelegate = (
 export const useStudioDelegate = (
   reminderTarget?: ReminderTarget,
   tracker?: TeleportTracker,
+  onUserAttributes?: (attributes: HostVariables) => void,
 ): HostDelegate => {
-  const latest = React.useRef(reminderTarget);
-  latest.current = reminderTarget;
+  const latest = React.useRef({ reminderTarget, onUserAttributes });
+  latest.current = { reminderTarget, onUserAttributes };
   return React.useMemo(
-    () => createStudioDelegate(() => latest.current ?? DEFAULT_TARGET, tracker),
+    () =>
+      createStudioDelegate(
+        () => latest.current.reminderTarget ?? DEFAULT_TARGET,
+        tracker,
+        (attributes) => latest.current.onUserAttributes?.(attributes),
+      ),
     [tracker],
   );
 };

@@ -72,6 +72,18 @@ describe("hostStateFor", () => {
     expect(edited.products[0]?.variables).toMatchObject({ price: "free" });
   });
 
+  it("layers what the paywall wrote over the samples and under an edit", () => {
+    const user = state(
+      inputs({
+        samples: { user: { firstName: "Ada", plan: "free" } },
+        written: { plan: "pro", onboarding_focus: "sleep" },
+        edited: { user: { onboarding_focus: "focus" } },
+      }),
+    ).user;
+
+    expect(user).toMatchObject({ firstName: "Ada", plan: "pro", onboarding_focus: "focus" });
+  });
+
   it("carries the frame's own device properties over the defaults", () => {
     expect(state(inputs({ frame: { deviceModel: "iPad14,1" } })).device).toMatchObject({
       deviceModel: "iPad14,1",

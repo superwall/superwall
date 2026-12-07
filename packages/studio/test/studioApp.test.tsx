@@ -276,15 +276,20 @@ describe("StudioApp", () => {
     expect(screen.queryByRole("textbox", { name: "user.subscriptionStatus" })).toBeNull();
   });
 
-  it("offers no way to invent a variable — the SDK decides what exists", () => {
+  it("adds keys only to user attributes — the SDK decides what else exists", () => {
     window.history.replaceState({}, "", "/paywall/plus-upgrade");
     render(<StudioApp source={source} />);
     fireEvent.click(screen.getByRole("button", { name: /Variables/ }));
 
     const panel = within(document.querySelector("aside") as HTMLElement);
-    fireEvent.click(panel.getByRole("button", { name: /^User/ }));
-    expect(panel.queryByRole("button", { name: "+ Add" })).toBeNull();
+    for (const group of ["Device", "Params"]) {
+      fireEvent.click(panel.getByRole("button", { name: new RegExp(`^${group}`) }));
+    }
     expect(panel.queryByRole("textbox", { name: /key$/ })).toBeNull();
+
+    fireEvent.click(panel.getByRole("button", { name: /^User/ }));
+    expect(panel.getAllByRole("textbox", { name: /key$/ })).toHaveLength(1);
+    expect(panel.getByRole("textbox", { name: "New attribute key" })).not.toBeNull();
   });
 
   it("opens with every group collapsed — the panel is a menu before it is a form", () => {

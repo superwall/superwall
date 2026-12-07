@@ -12,7 +12,7 @@ export const command = defineCommand({
       type: "list",
       value: "platform",
       describe:
-        "Build for these platforms (repeatable, or comma-separated) - ios, android, web. Default: one platform-neutral document",
+        "Build for these platforms (repeatable, or comma-separated) - ios, android, web. Each paywall is built only for the ones in its platforms. Default: one platform-neutral document",
     },
     out: { type: "string", value: "dir", describe: "Directory to write into (default: superwall/.superwall/build)" },
   },
