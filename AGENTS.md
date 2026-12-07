@@ -624,7 +624,12 @@ state, delegate })` answers the handshake, streams variables as a patch, and
     the **Payment fails** switch (per editor, both panes) makes pay fail; once
     a sheet has failed, closing it settles `failed`, as a Stripe decline keeps
     the sheet open for another card. A store reset (reload, device, surface)
-    settles an open sheet `abandoned`. For these sheets to open at all, the
+    settles an open sheet `abandoned`. A `completed` settle is kept as the
+    store's `getPurchased()` until `backToPaywall()`, the next purchase or a
+    reset: `DeviceFrame` then slides the page away (`.sw-dismiss`, the sheets'
+    spring) over `PurchaseComplete`, or in Safari lays that screen over the
+    page, since a device closes the paywall after a purchase. The delegate
+    toasts each outcome with the event the paywall got. For these sheets to open at all, the
     framework's `usePurchase` sends Stripe and custom store purchases to the
     host's `purchase` when `hostOf()` is `"studio"`, instead of running a real
     checkout inside the preview.

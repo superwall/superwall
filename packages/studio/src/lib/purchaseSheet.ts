@@ -37,9 +37,11 @@ export const sheetFor = (productId: string, context: PurchaseSheetContext): Purc
 
 export type PurchaseSheetStore = {
   getSnapshot: () => PurchaseSheet | undefined;
+  getPurchased: () => PurchaseSheet | undefined;
   subscribe: (listener: () => void) => () => void;
   open: (product: HostProduct) => Promise<PurchaseOutcome>;
   settle: (outcome: PurchaseOutcome) => void;
+  backToPaywall: () => void;
   reset: () => void;
 };
 
@@ -53,6 +55,7 @@ export const createPurchaseSheetStore = (
   context: () => PurchaseSheetContext = () => DEFAULT_CONTEXT,
 ): PurchaseSheetStore => {
   let sheet: PurchaseSheet | undefined;
+  let purchased: PurchaseSheet | undefined;
   let answer: ((outcome: PurchaseOutcome) => void) | undefined;
   let opened = 0;
   const listeners = new Set<() => void>();
@@ -62,6 +65,7 @@ export const createPurchaseSheetStore = (
   const settle = (outcome: PurchaseOutcome) => {
     const resolve = answer;
     if (resolve === undefined) return;
+    if (outcome === "completed") purchased = sheet;
     sheet = undefined;
     answer = undefined;
     notify();
@@ -69,6 +73,7 @@ export const createPurchaseSheetStore = (
   };
   return {
     getSnapshot: () => sheet,
+    getPurchased: () => purchased,
     subscribe: (listener) => {
       listeners.add(listener);
       return () => {
@@ -77,6 +82,7 @@ export const createPurchaseSheetStore = (
     },
     open: (product) => {
       settle("abandoned");
+      purchased = undefined;
       const current = context();
       opened += 1;
       sheet = {
@@ -92,7 +98,17 @@ export const createPurchaseSheetStore = (
       return outcome;
     },
     settle,
-    reset: () => settle("abandoned"),
+    backToPaywall: () => {
+      if (purchased === undefined) return;
+      purchased = undefined;
+      notify();
+    },
+    reset: () => {
+      settle("abandoned");
+      if (purchased === undefined) return;
+      purchased = undefined;
+      notify();
+    },
   };
 };
 

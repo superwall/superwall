@@ -564,6 +564,59 @@ describe("DeviceFrame purchase sheets", () => {
     window.matchMedia = original;
   });
 
+  it("dismisses the paywall after a completed purchase and brings it back from the app", async () => {
+    vi.useFakeTimers();
+    const sheets = createPurchaseSheetStore();
+    render(<DeviceFrame {...props} chrome={device.chrome} sheets={sheets} />);
+    const page = () => screen.getByTestId("presentation-page");
+    expect(page().dataset.dismissed).toBe("false");
+    expect(screen.queryByTestId("purchase-complete")).toBeNull();
+
+    await act(async () => {
+      void sheets.open(annual);
+    });
+    await act(async () => sheets.settle("completed"));
+    expect(page().dataset.dismissed).toBe("true");
+    const done = screen.getByTestId("purchase-complete");
+    expect(done.dataset.sheet).toBe("appStore");
+    expect(screen.getByText("annual · $59.99 / year")).toBeDefined();
+    const layers = [...screen.getByTestId("device-frame").children];
+    const at = (element: Element) =>
+      layers.findIndex((layer) => layer === element || layer.contains(element));
+    expect(at(done)).toBeLessThan(at(page()));
+
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Back to paywall" })));
+    expect(page().dataset.dismissed).toBe("false");
+    expect(screen.getByTestId("purchase-complete").dataset.state).toBe("closed");
+    await act(async () => vi.advanceTimersByTime(SHEET_CLOSE_MS));
+    expect(screen.queryByTestId("purchase-complete")).toBeNull();
+    vi.useRealTimers();
+  });
+
+  it("covers Safari with the purchase screen, since the page there is not the app's", async () => {
+    const sheets = createPurchaseSheetStore();
+    render(
+      <DeviceFrame
+        {...props}
+        chrome={device.chrome}
+        browser={{ kind: "phone", top: 0, bottom: 0, statusBar: 64, right: 0 }}
+        sheets={sheets}
+      />,
+    );
+    await act(async () => {
+      void sheets.open(monthly);
+    });
+    await act(async () => sheets.settle("completed"));
+    expect(screen.getByTestId("presentation-page").dataset.dismissed).toBe("false");
+    const done = screen.getByTestId("purchase-complete");
+    expect(done.parentElement?.dataset.over).toBe("true");
+    const layers = [...screen.getByTestId("device-frame").children];
+    const at = (element: Element) =>
+      layers.findIndex((layer) => layer === element || layer.contains(element));
+    expect(at(done)).toBeGreaterThan(at(screen.getByTestId("browser-bottom-bar")));
+    expect(at(done)).toBeLessThan(at(screen.getByTestId("device-chrome")));
+  });
+
   it("draws no sheet without a store", () => {
     render(<DeviceFrame {...props} />);
     expect(screen.queryByTestId("purchase-sheet")).toBeNull();

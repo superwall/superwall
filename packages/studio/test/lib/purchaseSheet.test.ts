@@ -123,6 +123,52 @@ describe("createPurchaseSheetStore", () => {
     expect(store.getSnapshot()).toBeUndefined();
   });
 
+  it("remembers a completed purchase until the shopper goes back to the paywall", async () => {
+    const store = createPurchaseSheetStore();
+    const listener = vi.fn();
+    store.subscribe(listener);
+    store.backToPaywall();
+    expect(listener).not.toHaveBeenCalled();
+
+    const outcome = store.open(product(STORE));
+    const sheet = store.getSnapshot();
+    store.settle("completed");
+    await expect(outcome).resolves.toBe("completed");
+    expect(store.getPurchased()).toBe(sheet);
+
+    listener.mockClear();
+    store.backToPaywall();
+    expect(store.getPurchased()).toBeUndefined();
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it("remembers no purchase that was abandoned or failed", () => {
+    const store = createPurchaseSheetStore();
+    void store.open(product(STORE));
+    store.settle("abandoned");
+    void store.open(product(STORE));
+    store.settle("failed");
+    expect(store.getPurchased()).toBeUndefined();
+  });
+
+  it("forgets a completed purchase on reset or on the next purchase", () => {
+    const store = createPurchaseSheetStore();
+    const listener = vi.fn();
+    store.subscribe(listener);
+    void store.open(product(STORE));
+    store.settle("completed");
+    listener.mockClear();
+    store.reset();
+    expect(store.getPurchased()).toBeUndefined();
+    expect(listener).toHaveBeenCalledTimes(1);
+
+    void store.open(product(STORE));
+    store.settle("completed");
+    void store.open(product(CUSTOM));
+    expect(store.getPurchased()).toBeUndefined();
+    expect(store.getSnapshot()?.kind).toBe("customStore");
+  });
+
   it("stops telling a listener once it unsubscribes", () => {
     const store = createPurchaseSheetStore();
     const listener = vi.fn();

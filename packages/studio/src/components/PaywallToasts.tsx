@@ -1,6 +1,6 @@
 import * as React from "react";
 import { toast, Toaster } from "sonner";
-import type { HostDelegate, TOutgoingMessage } from "@superwall/host";
+import type { HostDelegate, HostProduct, PurchaseOutcome, TOutgoingMessage } from "@superwall/host";
 import {
   AlertTriangleIcon,
   BellIcon,
@@ -309,6 +309,50 @@ const showReturned = () =>
     </ToastCard>
   ));
 
+const PURCHASE_OUTCOME: Record<
+  PurchaseOutcome,
+  { title: string; tone: EventNotice["tone"]; icon: IconComponent; sent: string; after: string }
+> = {
+  completed: {
+    title: "Purchase complete",
+    tone: "success",
+    icon: CheckCircleIcon,
+    sent: "transaction_complete",
+    after: "and closed, as a device closes it after a purchase.",
+  },
+  abandoned: {
+    title: "Purchase abandoned",
+    tone: "warning",
+    icon: AlertTriangleIcon,
+    sent: "transaction_abandon",
+    after: "and stays open.",
+  },
+  failed: {
+    title: "Purchase failed",
+    tone: "warning",
+    icon: AlertTriangleIcon,
+    sent: "transaction_fail",
+    after: "and stays open.",
+  },
+};
+
+const showPurchaseOutcome = (product: HostProduct, outcome: PurchaseOutcome) => {
+  const shown = PURCHASE_OUTCOME[outcome];
+  toast.custom(() => (
+    <ToastCard
+      icon={shown.icon}
+      tone={shown.tone}
+      description={
+        <>
+          The paywall got <InlineCode>{shown.sent}</InlineCode> {shown.after}
+        </>
+      }
+    >
+      {shown.title}: <InlineCode>{product.reference}</InlineCode>
+    </ToastCard>
+  ));
+};
+
 let asked = 0;
 
 const ask = <T,>(
@@ -357,7 +401,11 @@ export const createStudioDelegate = (
     const notice = noticeFor(message);
     if (notice) toast.custom(() => <Notice notice={notice} />);
   },
-  purchase: (product) => sheets.open(product),
+  purchase: (product) =>
+    sheets.open(product).then((outcome) => {
+      showPurchaseOutcome(product, outcome);
+      return outcome;
+    }),
   restore: () => ask("restore", "restore", "purchases", RESTORE),
   close: () => {},
   openUrl: () => {},

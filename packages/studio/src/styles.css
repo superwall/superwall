@@ -560,7 +560,9 @@
 }
 
 @layer components {
-  .sw-pay {
+  .sw-pay,
+  .sw-dismiss,
+  .sw-purchased {
     --sw-pay-spring-duration: 589.13ms;
     --sw-pay-spring: linear(
       0 0%,
@@ -723,18 +725,43 @@
     animation: sw-pay-turn 1s linear infinite;
   }
 
+  .sw-dismiss {
+    transition: transform var(--sw-pay-spring-duration) var(--sw-pay-spring);
+  }
+
+  .sw-dismiss[data-dismissed="true"] {
+    transform: translateY(calc(100% + 48px));
+    transition-delay: 450ms;
+    pointer-events: none;
+  }
+
+  .sw-purchased {
+    animation: sw-pay-fade-in var(--sw-pay-dim-duration) var(--sw-pay-dim-easing) both;
+  }
+
+  [data-over="true"] > .sw-purchased {
+    animation-delay: 450ms;
+  }
+
+  .sw-purchased[data-state="closed"] {
+    animation: sw-pay-fade-out 260ms var(--sw-pay-dim-easing) both;
+    pointer-events: none;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .sw-pay-sheet,
     .sw-pay-backdrop,
     .sw-pay-swap,
     .sw-pay-alert,
-    .sw-pay-ring {
+    .sw-pay-ring,
+    .sw-purchased {
       animation: none;
     }
 
     .sw-pay-resize,
     .sw-pay-morph,
-    .sw-pay-press {
+    .sw-pay-press,
+    .sw-dismiss {
       transition: none;
     }
   }
