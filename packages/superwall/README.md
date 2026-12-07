@@ -269,6 +269,14 @@ from `config.ts`, and `provider/insets.css` turns those into the floors.
 Every framework rule has bare-`:root` specificity and comes first, so a
 paywall's own `:root` declaration of any of the three variable layers wins.
 
+No host reports orientation, so the page reads it from its own viewport. On
+an iPhone the landscape floors (59px or 44px at the sides, 21px at the
+bottom) and `useDevice().orientation` need
+`(orientation: landscape) and (min-width: 500px)`: a portrait iPhone is at
+most 440px wide and a landscape one at least 568px, so a short drawer or
+modal that is wider than tall still reads as portrait. Other devices use
+plain `(orientation: landscape)`.
+
 iPhone Duo (`iPhone19,4`) gets `data-sw-cutout="strip"` and no floor: its
 camera strip sits on the right when closed or in landscape and on top when
 open in portrait, and a host app built with an older iOS SDK runs beside it
@@ -296,7 +304,8 @@ router.back();
 ```
 
 expo-router's API, method for method. Route names are generated into
-`superwall.d.ts` on every `dev` and `push`, so a typo is a compile error.
+`superwall.d.ts` on every `push`, and `dev` keeps it current while it runs, so a
+typo is a compile error.
 Routes are names, not paths — the whole flow ships as one HTML file — and
 `useQueryState` (nuqs's API) keeps web funnel state in the URL so hosted
 checkout and in-app browsers hand a flow back where it left off.

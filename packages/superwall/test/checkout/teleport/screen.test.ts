@@ -34,6 +34,7 @@ const phoneWindow = (width: number, height: number) => {
 };
 
 afterEach(() => {
+  if (vi.isFakeTimers()) vi.runOnlyPendingTimers();
   vi.useRealTimers();
   document.querySelectorAll(".sw-teleport, .sw-teleport-dim").forEach((node) => node.remove());
   document.getElementById("sw-teleport-style")?.remove();
@@ -87,6 +88,7 @@ describe("the teleport screen, as paywall.js draws it", () => {
   });
 
   it("shows one hint on the dim, mirrored by its direction, and none once the dim is leaving", () => {
+    vi.useFakeTimers();
     const dim = createReturnDim();
     phoneWindow(402, 874);
     dim.showHint("Tap to go back to the app", "rtl");
@@ -109,18 +111,40 @@ describe("the teleport screen, as paywall.js draws it", () => {
     leaving.remove();
     leaving.showHint("Late", "ltr");
     expect(leaving.root.querySelector(".sw-teleport-dim-hint")).toBeNull();
+    dim.remove();
+    vi.advanceTimersByTime(250);
+    expect(leaving.root.isConnected).toBe(false);
+    expect(dim.root.isConnected).toBe(false);
   });
 
-  it("detaches the dim when its own fade ends, not when a child's does", () => {
+  it("dims the page and the bars behind Safari's prompt, and detaches once its fade has ended", () => {
+    vi.useFakeTimers();
+    document.body.style.backgroundColor = "rgb(200, 200, 200)";
     const dim = createReturnDim();
-    phoneWindow(402, 874);
-    dim.showHint("Tap to go back to the app", "ltr");
-    document.body.append(dim.root);
+    expect(dim.root.dataset.state).toBe("open");
+    vi.advanceTimersByTime(400);
+    expect(dim.root.style.backgroundColor).toBe("rgba(0, 0, 0, 0.85)");
+    expect(document.documentElement.style.backgroundColor).toBe("rgb(18, 18, 18)");
+
     dim.remove();
-    dim.root.firstElementChild?.dispatchEvent(new Event("transitionend", { bubbles: true }));
+    dim.remove();
+    expect(dim.root.dataset.state).toBe("closing");
     expect(dim.root.isConnected).toBe(true);
-    dim.root.dispatchEvent(new Event("transitionend"));
+    vi.advanceTimersByTime(250);
     expect(dim.root.isConnected).toBe(false);
+    expect(document.documentElement.style.backgroundColor).toBe("");
+    document.body.removeAttribute("style");
+  });
+
+  it("shows and clears the dim at once when motion is reduced", () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    const dim = createReturnDim();
+    expect(dim.root.style.backgroundColor).toBe("rgba(0, 0, 0, 0.85)");
+    dim.remove();
+    expect(dim.root.style.backgroundColor).toBe("rgba(0, 0, 0, 0)");
+    vi.advanceTimersByTime(250);
+    vi.unstubAllGlobals();
   });
 
   it.each([

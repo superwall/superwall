@@ -1,13 +1,25 @@
 import * as React from "react";
 import type { SuperwallDeviceVariables } from "@superwall/runtime";
-import { cutoutOf, modelOf, platformOf, type DeviceCutout, type DevicePlatform } from "../device";
+import {
+  cutoutOf,
+  landscapeQueryOf,
+  modelOf,
+  platformOf,
+  type DeviceCutout,
+  type DevicePlatform,
+} from "../device";
 import { currentBrowser, type SuperwallBrowser } from "../browser";
 import { hostOf, type SuperwallHost } from "../host";
 import { useMediaQuery } from "./useMediaQuery";
 import { useSuperwallSnapshot } from "./useSuperwallSnapshot";
 
 export type UseDeviceResult = SuperwallDeviceVariables & {
-  /** Live viewport orientation, derived in the page rather than reported by the host. */
+  /**
+   * Live orientation, derived in the page rather than reported by the host.
+   * On an iPhone it is `"landscape"` only when the paywall is wider than tall
+   * and at least 500px wide, so a short drawer or modal on a portrait phone
+   * reads `"portrait"`. Elsewhere it follows the viewport's aspect ratio.
+   */
   orientation: "portrait" | "landscape";
   /**
    * The host SDK's platform, normalized: `"ios"` (also an iPad app on a Mac),
@@ -50,7 +62,7 @@ export type UseDeviceResult = SuperwallDeviceVariables & {
 /** The host's device variables (platform, locale, osVersion, …) plus live `orientation`, `hostPlatform`, `host` and `browser`. */
 export const useDevice = (): UseDeviceResult => {
   const { device } = useSuperwallSnapshot();
-  const landscape = useMediaQuery("(orientation: landscape)");
+  const landscape = useMediaQuery(landscapeQueryOf(device));
 
   return React.useMemo(
     () => ({

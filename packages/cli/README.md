@@ -206,7 +206,8 @@ router.back();
 ```
 
 expo-router's API, method for method. Route names are generated into
-`superwall.d.ts` on every `dev` and `push`, so a typo is a compile error.
+`superwall.d.ts` on every `push`, and `dev` keeps it current while it runs, so a
+typo is a compile error.
 Routes are names, not paths — the whole flow ships as one HTML file — and
 `useQueryState` (nuqs's API) keeps web funnel state in the URL so hosted
 checkout and in-app browsers hand a flow back where it left off.
@@ -561,6 +562,21 @@ superwall asc delete /v1/betaGroups/<id>/relationships/builds -d id=<buildA>
 
 `-d 'data:=…'` still sends `data` exactly as given, such as `data:=null` to
 clear a to-one relationship.
+
+A relationship takes an id, or a `{"type":…,"id":…}` object; a to-many one a
+list of them. Resources Apple creates inline go in `included:=[…]`, which stays
+at the top level beside `data`, under a local id such as `${p1}`. Every local id
+a relationship names needs its `included` entry, or the body is stopped before
+it is sent. A subscription offer code and its price, in one request:
+
+```bash
+superwall asc post /v1/subscriptionOfferCodes \
+  -d name=Winback -d 'customerEligibilities:=["EXPIRED"]' \
+  -d offerEligibility=STACK_WITH_INTRO_OFFERS -d duration=ONE_MONTH \
+  -d offerMode=PAY_AS_YOU_GO -d numberOfPeriods:=1 -d subscription=<subscriptionId> \
+  -d 'prices:=["${p1}"]' \
+  -d 'included:=[{"type":"subscriptionOfferCodePrices","id":"${p1}","relationships":{"territory":{"data":{"type":"territories","id":"USA"}},"subscriptionPricePoint":{"data":{"type":"subscriptionPricePoints","id":"<pricePointId>"}}}}]'
+```
 
 Anything the commands below don't cover is `asc get|post|patch|delete /v1/…`.
 

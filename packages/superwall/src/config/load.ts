@@ -9,7 +9,8 @@ export const importDefault = async <T>(file: string | undefined): Promise<T | un
   const url = pathToFileURL(file).href;
   try {
     const { mtimeMs } = fs.statSync(file);
-    const mod = (await import(`${url}?mtime=${mtimeMs}`)) as { default?: T };
+    const base = process.versions.bun === undefined ? url : file;
+    const mod = (await import(`${base}?mtime=${mtimeMs}`)) as { default?: T };
     return mod.default;
   } catch {
     try {

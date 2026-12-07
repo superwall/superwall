@@ -100,6 +100,11 @@ export function argLabel(resource: Resource, param: string): string {
   return `<${param.replace(/_id$/, "").replace(/_/g, "-")}>`;
 }
 
+export function formatArgDescription(owner: Resource, resource: Resource, param: string): string {
+  const label = argLabel(param === "id" ? owner : resource, param);
+  return `The ${label.slice(1, -1).replace(/-/g, " ")}'s ${param === "app_user_id" ? "app user ID" : "id"}`;
+}
+
 export function singular(name: string): string {
   return name.replace(/ies$/, "y").replace(/s$/, "");
 }

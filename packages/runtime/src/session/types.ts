@@ -8,11 +8,13 @@ import type {
   TOutgoingMessage,
   TPermissionStatus,
   TPermissionTypeMessage,
+  TPurchaseReplacementMode,
   TransportKind,
 } from "@superwall/protocol";
 import type {
   SuperwallCheckoutMode,
   SuperwallConfig,
+  SuperwallResolvedConfig,
   SuperwallPostPurchase,
   SuperwallPrepaidCards,
 } from "../config";
@@ -106,7 +108,7 @@ export type SuperwallIntroductoryOfferState = {
 
 export type SuperwallRuntimeSnapshot<out TProduct extends SuperwallProduct = SuperwallProduct> = {
   status: SuperwallRuntimeStatus;
-  config?: SuperwallConfig;
+  config?: SuperwallResolvedConfig;
   paywall?: SuperwallPaywallIdentity;
   products: readonly TProduct[];
   productsByReference: Readonly<Record<string, TProduct>>;
@@ -125,6 +127,22 @@ export type SuperwallRuntimeSnapshot<out TProduct extends SuperwallProduct = Sup
   pendingPurchase?: SuperwallPendingPurchase<TProduct>;
   lastTransaction?: SuperwallTransaction<TProduct>;
   lastPurchaseFailure?: SuperwallPurchaseFailure<TProduct>;
+};
+
+/**
+ * How Google Play charges when a purchase replaces the user's active
+ * subscription: `"default"` leaves it to the Android SDK, `"charge_prorated"`
+ * charges the prorated difference now, `"charge_full_price"` charges the new
+ * plan's full price now.
+ */
+export type SuperwallPurchaseReplacementMode = TPurchaseReplacementMode;
+
+/**
+ * A purchase that replaces the user's active Google Play subscription
+ * instead of adding a second one.
+ */
+export type SuperwallPurchaseReplacement = {
+  mode: SuperwallPurchaseReplacementMode;
 };
 
 export type SuperwallPurchaseOptions = {
@@ -158,6 +176,14 @@ export type SuperwallPurchaseOptions = {
    * Default: the config's `checkout.prepaidCards`, else `"allow"`.
    */
   prepaidCards?: SuperwallPrepaidCards;
+  /**
+   * Replace the user's active Google Play subscription with this product,
+   * charged as `mode` says, instead of buying a second subscription. Read by
+   * the Android SDK 2.9.0 and later with Superwall's purchase controller;
+   * ignored on iOS, by older Android SDKs and by web purchases.
+   * Default: no replacement, the purchase is a new subscription.
+   */
+  replacement?: SuperwallPurchaseReplacement;
 };
 
 export type SuperwallCallbackOptions = {

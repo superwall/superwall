@@ -46,11 +46,20 @@ const openPaymentSheet = z.object({
 
 const restore = z.object({ event_name: z.literal("restore") });
 
+export const PurchaseReplacementModeSchema = z.enum([
+  "default",
+  "charge_prorated",
+  "charge_full_price",
+]);
+
+export type TPurchaseReplacementMode = z.infer<typeof PurchaseReplacementModeSchema>;
+
 const purchase = z.object({
   event_name: z.literal("purchase"),
   product: z.string(),
   product_identifier: z.string().optional(),
   should_dismiss: z.boolean().optional(),
+  replacement: z.object({ mode: PurchaseReplacementModeSchema }).optional(),
 });
 
 const custom = z.object({
@@ -153,6 +162,13 @@ const customCheckoutStart = z.object({
   checkout_context_id: z.string(),
   product_identifier: z.string(),
   custom_transaction_id: z.string(),
+});
+
+const customCheckoutComplete = z.object({
+  event_name: z.literal("custom_checkout_complete"),
+  product_identifier: z.string(),
+  custom_transaction_id: z.string(),
+  should_dismiss: z.boolean().optional(),
 });
 
 const customCheckoutFail = z.object({
@@ -273,6 +289,7 @@ export const OutgoingMessageSchema = z.union([
   stripeCheckoutSubmit,
   stripeCheckoutDiagnostic,
   customCheckoutStart,
+  customCheckoutComplete,
   customCheckoutFail,
   postCheckoutComplete,
   discountRedemptionResult,

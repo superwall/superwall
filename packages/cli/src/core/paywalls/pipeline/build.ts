@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import pc from "picocolors";
 import { assetBaseUrl } from "@/core/paywalls/assets";
+import { surfaceKey, type DeclaredPlatforms } from "@/core/paywalls/binding/targets";
 import {
   resolveFramework,
   type Framework,
@@ -29,6 +30,18 @@ export interface BuildOutcome {
   teleportPages: string[];
 }
 
+export interface BuildSkip {
+  kind: FrameworkSurface["kind"];
+  id: string;
+  platform: string;
+}
+
+export interface SurfacePlan {
+  surface: FrameworkSurface;
+  platforms: Array<string | undefined>;
+  skipped: string[];
+}
+
 export interface BuildContext {
   output: CommandOutput;
   json: boolean;
@@ -50,6 +63,33 @@ export function parseBuildPlatforms(values: readonly string[]): Array<string | u
     }
   }
   return platforms.length === 0 ? [undefined] : platforms;
+}
+
+export function planSurfaceBuilds(
+  surfaces: readonly FrameworkSurface[],
+  platforms: Array<string | undefined>,
+  declared: DeclaredPlatforms,
+): SurfacePlan[] {
+  const plans = surfaces.map((surface) => {
+    const ships = declared[surfaceKey(surface)];
+    if (ships === undefined) return { surface, platforms, skipped: [] };
+    return {
+      surface,
+      platforms: platforms.filter((platform) => platform === undefined || ships.includes(platform)),
+      skipped: platforms.filter((platform): platform is string => platform !== undefined && !ships.includes(platform)),
+    };
+  });
+  if (plans.length > 0 && plans.every((plan) => plan.platforms.length === 0)) {
+    const requested = platforms.filter((platform) => platform !== undefined).join(", ");
+    const ships = plans.map((plan) => {
+      const listed = declared[surfaceKey(plan.surface)] ?? [];
+      return `${surfaceKey(plan.surface)} ships to ${listed.length === 0 ? "no platform" : listed.join(", ")}`;
+    });
+    throw new Error(
+      `Nothing to build for ${requested}: ${ships.join("; ")}. Build for one of those, or add ${requested} to platforms in config.ts.`,
+    );
+  }
+  return plans;
 }
 
 export function unbuiltTeleportPages(surface: Pick<FrameworkSurface, "kind" | "id">, route: string): string {
@@ -85,9 +125,10 @@ export async function runBuildPipeline(context: BuildContext, options: BuildInpu
   const dir = resolveProjectDir(options.dir);
   const framework = await (options.load ?? resolveFramework)(dir);
   const project = requireProject(framework.discoverProject(dir), dir);
-  writeProjectTypes(project, (await collectProjectDeclarations(framework, project.root)).products);
+  const declarations = await collectProjectDeclarations(framework, project.root);
+  writeProjectTypes(project, declarations.products);
   const surfaces = selectSurfaces(project, options.ids ?? []);
-  const platforms = parseBuildPlatforms(options.platforms ?? []);
+  const plans = planSurfaceBuilds(surfaces, parseBuildPlatforms(options.platforms ?? []), declarations.platforms);
   const out = path.resolve(options.out ?? path.join(project.superwallDir, ".superwall", "build"));
 
   context.output.render({ kind: "intro", text: `Superwall ${pc.dim(`v${VERSION}`)}` });
@@ -98,8 +139,16 @@ export async function runBuildPipeline(context: BuildContext, options: BuildInpu
   for (const finding of lintDesignTokens(project, surfaces)) ui.warn(formatTokenFinding(finding));
 
   const outcomes: BuildOutcome[] = [];
+  const skipped: BuildSkip[] = [];
   const at = Date.now();
-  for (const surface of surfaces) {
+  for (const { surface, platforms, skipped: unshipped } of plans) {
+    for (const platform of unshipped) {
+      skipped.push({ kind: surface.kind, id: surface.id, platform });
+      context.output.render({
+        kind: "step",
+        text: `${surface.kind}/${surface.id} skipped ${platform} ${pc.dim("· not in its platforms")}`,
+      });
+    }
     for (const platform of platforms) {
       const built = await framework.buildSnapshot(project, surface, {
         platform,
@@ -140,6 +189,6 @@ export async function runBuildPipeline(context: BuildContext, options: BuildInpu
     kind: "outro",
     text: `${outcomes.length} ${outcomes.length === 1 ? "snapshot" : "snapshots"} built ${took(at)}`,
   });
-  if (context.json) context.output.data({ builds: outcomes });
+  if (context.json) context.output.data({ builds: outcomes, skipped });
   return outcomes;
 }

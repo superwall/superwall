@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { vi } from "vitest";
-import type { SuperwallConfig } from "../../src/config";
+import type { SuperwallResolvedConfig as SuperwallConfig } from "../../src/config";
 import { createSuperwallProduct } from "../../src/products";
 import { trialReminderFor, type TrialReminderContext } from "../../src/session/reminders";
 

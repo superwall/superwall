@@ -7,7 +7,14 @@ import type {
 } from "@superwall/protocol";
 import { decodeIncomingMessages } from "../bridge/base64";
 import { createRuntimeTransport } from "../bridge/transport";
-import { dismissesOnPurchase, normalizePlatform, productIdFor } from "../config";
+import {
+  configFor,
+  dismissesOnPurchase,
+  platformOfDevice,
+  productIdFor,
+  type SuperwallConfig,
+  type SuperwallPlatform,
+} from "../config";
 import { createTranslator, languageCandidates, resolveLocale } from "../localization";
 import {
   createProductDeriver,
@@ -73,9 +80,22 @@ const createSession = (options: SuperwallSessionOptions): SuperwallSession => {
   );
   const seeded = derive(raw, languageCandidates(undefined));
 
+  let authored = options.config;
+  let resolvedFor: { config: SuperwallConfig | undefined; platform?: SuperwallPlatform } = {
+    config: authored,
+  };
+  let resolved = configFor(authored);
+  const resolveConfig = (platform: SuperwallPlatform | undefined) => {
+    if (resolvedFor.config !== authored || resolvedFor.platform !== platform) {
+      resolvedFor = { config: authored, platform };
+      resolved = configFor(authored, platform);
+    }
+    return resolved;
+  };
+
   let snapshot: SuperwallRuntimeSnapshot = {
     status: "idle",
-    config: options.config,
+    config: resolved,
     products: seeded,
     productsByReference: productsByReference(seeded),
     variables: {},
@@ -91,6 +111,7 @@ const createSession = (options: SuperwallSessionOptions): SuperwallSession => {
 
   const commit = (patch: Partial<SuperwallRuntimeSnapshot>) => {
     const next = { ...snapshot, ...patch };
+    next.config = resolveConfig(platformOfDevice(next.device));
     const deviceLocale = next.device.deviceLocale ?? next.device.deviceLanguageCode;
     const requested =
       localeOverride ?? (typeof deviceLocale === "string" ? deviceLocale : undefined);
@@ -159,10 +180,7 @@ const createSession = (options: SuperwallSessionOptions): SuperwallSession => {
     handlers[event]?.forEach((handler) => handler(payload));
   };
 
-  const devicePlatform = () =>
-    normalizePlatform(
-      typeof snapshot.device.platform === "string" ? snapshot.device.platform : undefined,
-    );
+  const devicePlatform = () => platformOfDevice(snapshot.device);
 
   const resolveProduct = (input: SuperwallProductInput): SuperwallProduct => {
     const reference = productReferenceFromInput(input);
@@ -322,7 +340,10 @@ const createSession = (options: SuperwallSessionOptions): SuperwallSession => {
       commit({});
     },
     configure: (config) => {
-      if (config !== snapshot.config) commit({ config });
+      if (config !== authored) {
+        authored = config;
+        commit({});
+      }
     },
     start: (startOptions = {}) => {
       if (snapshot.status !== "listening") {
@@ -388,6 +409,7 @@ const createSession = (options: SuperwallSessionOptions): SuperwallSession => {
         outgoing.purchase(
           product,
           dismissesOnPurchase(purchaseOptions.postPurchase ?? snapshot.config?.postPurchase),
+          purchaseOptions.replacement,
         ),
       );
       return result;

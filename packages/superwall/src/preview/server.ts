@@ -171,13 +171,35 @@ const refreshIdentifiers = (
   });
 };
 
+export const PROJECT_CHANGE_DEBOUNCE_MS = 150;
+
+const SURFACE_DIRS = new Set(["paywalls", "funnels"]);
+
+type WatchedProject = { superwallDir: string; root: string };
+
+type ProjectChange = { project: WatchedProject; configChanged: boolean };
+
+const projectChangeOf = (
+  watched: readonly WatchedProject[],
+  file: string,
+): ProjectChange | undefined => {
+  for (const project of watched) {
+    const segments = path.relative(project.superwallDir, file).split(path.sep);
+    if (segments[0] === undefined || !SURFACE_DIRS.has(segments[0])) continue;
+    return { project, configChanged: segments.length === 3 && segments[2] === "config.ts" };
+  }
+  return undefined;
+};
+
 const previewPlugin = (
   roots: readonly string[],
+  watched: readonly WatchedProject[],
   viteRoot: string,
   platformStylesheet: string,
   mount: string,
   studio: StudioActions | undefined,
   appScheme: Promise<AppScheme | undefined>,
+  onProjectChange: PreviewServerOptions["onProjectChange"],
 ): Plugin => ({
   name: "superwall:preview",
   resolveId(id) {
@@ -191,17 +213,45 @@ const previewPlugin = (
     return undefined;
   },
   configureServer(server) {
+    const pending = new Map<string, ReturnType<typeof setTimeout>>();
+    server.httpServer?.once("close", () => {
+      for (const timer of pending.values()) clearTimeout(timer);
+      pending.clear();
+    });
+    const notify = (root: string) => {
+      if (!onProjectChange) return;
+      clearTimeout(pending.get(root));
+      pending.set(
+        root,
+        setTimeout(() => {
+          pending.delete(root);
+          Promise.resolve()
+            .then(() => onProjectChange(root))
+            .catch((error: unknown) => {
+              server.config.logger.error(
+                `Couldn't update ${root} after a change: ${error instanceof Error ? error.message : String(error)}`,
+              );
+            });
+        }, PROJECT_CHANGE_DEBOUNCE_MS),
+      );
+    };
     const invalidate = (file: string) => {
-      if (roots.some((root) => path.relative(root, file).includes("paywalls"))) {
-        const mod = server.moduleGraph.getModuleById(RESOLVED_VIRTUAL_PROJECT_ID);
-        if (mod) server.moduleGraph.invalidateModule(mod);
-        server.ws.send({ type: "full-reload" });
-      }
+      const change = projectChangeOf(watched, file);
+      if (!change) return;
+      const mod = server.moduleGraph.getModuleById(RESOLVED_VIRTUAL_PROJECT_ID);
+      if (mod) server.moduleGraph.invalidateModule(mod);
+      server.ws.send({ type: "full-reload" });
+      notify(change.project.root);
+    };
+    const changed = (file: string) => {
+      const change = projectChangeOf(watched, file);
+      if (change?.configChanged) notify(change.project.root);
     };
     server.watcher.on("add", invalidate);
     server.watcher.on("unlink", invalidate);
     server.watcher.on("addDir", invalidate);
     server.watcher.on("unlinkDir", invalidate);
+    server.watcher.on("change", changed);
 
     return () => {
       server.middlewares.use((req, res, next) => {
@@ -444,6 +494,7 @@ export type PreviewServerOptions = {
   host?: string;
   platformStylesheet?: string;
   studio?: StudioActions;
+  onProjectChange?: (root: string) => void | Promise<void>;
 };
 
 export const startPreviewServer = async (
@@ -483,11 +534,16 @@ export const startPreviewServer = async (
       react(),
       previewPlugin(
         projects.map((one) => one.project.root),
+        projects.map((one, index) => ({
+          superwallDir: one.project.superwallDir,
+          root: requested[index] ?? one.project.root,
+        })),
         viteRoot,
         options.platformStylesheet ?? PLATFORM_STYLESHEET_URL,
         mount,
         options.studio,
         appScheme,
+        options.onProjectChange,
       ),
     ],
     resolve: {

@@ -10,6 +10,8 @@ import {
   type SuperwallConfig,
   type SuperwallIntroductoryOfferEligibility,
   type SuperwallPresentationConfig,
+  configFor,
+  type SuperwallPlatform,
 } from "@superwall/runtime";
 
 export type PaywallPresentationStyleWire =
@@ -145,7 +147,11 @@ export const allowedHostsWire = (
   return origins.length === 0 ? undefined : origins;
 };
 
-export const paywallSettingsOf = (config: SuperwallConfig | undefined): PaywallSettings => {
+export const paywallSettingsOf = (
+  authored: SuperwallConfig | undefined,
+  platform?: SuperwallPlatform,
+): PaywallSettings => {
+  const config = configFor(authored, platform);
   const background = backgroundOf(config?.background);
   const destination = webCheckoutDestinationOf(config?.checkout);
   const allowedHosts = allowedHostsWire(config?.allowedHosts);

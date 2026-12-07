@@ -11,15 +11,24 @@ import { isStripeProductIdentifier } from "../checkout/products";
 import type { DiscoveredSurface } from "../discover";
 
 export type ProductCatalogue = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+export type ProductStores = Readonly<Record<string, readonly string[]>>;
+
+const pricedByDashboard = (identifier: string, stores: ProductStores | undefined): boolean => {
+  if (isStripeProductIdentifier(identifier)) return true;
+  const known =
+    stores !== undefined && Object.hasOwn(stores, identifier) ? stores[identifier] : undefined;
+  return known !== undefined && known.length > 0 && known.every((store) => store === "custom");
+};
 
 export const inlineProductsOf = (
   products: Record<string, string>,
   catalogue: ProductCatalogue | undefined,
+  stores?: ProductStores,
 ): Record<string, Readonly<Record<string, unknown>>> => {
   const inline: Record<string, Readonly<Record<string, unknown>>> = {};
   for (const [reference, identifier] of Object.entries(products)) {
     const variables = catalogue?.[identifier];
-    if (variables?.price !== undefined && isStripeProductIdentifier(identifier)) {
+    if (variables?.price !== undefined && pricedByDashboard(identifier, stores)) {
       inline[reference] = variables;
     }
   }

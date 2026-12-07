@@ -21,6 +21,7 @@ import { appTeleport, teleportPage } from "./halves";
 const products = [
   { reference: "card", productId: "live:price_1:14days-free" },
   { reference: "annual", productId: "pro_year", variables: { price: "$39.99" } },
+  { reference: "paddle", productId: "custom|pri_paddle_1", variables: { price: "$9.99" } },
 ];
 
 const stubApi = () =>
@@ -466,18 +467,16 @@ describe("following a teleport from the paywall", () => {
 });
 
 describe("buying on the teleport page", () => {
-  it("refuses a store product, and a Stripe one once the presentation was paid elsewhere", async () => {
+  it("refuses a store product, and a Stripe or custom store one once the presentation was paid elsewhere", async () => {
     Reflect.set(window, "__SW_TELEPORT__", { id: "v1:tp", route: "checkout", shared: true });
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(
-        async () =>
-          new Response(JSON.stringify({ status: "completed", checkoutContextId: "elsewhere" })),
-      ),
+    const fetched = vi.fn(
+      async (_url: string, _init?: RequestInit) =>
+        new Response(JSON.stringify({ status: "completed", checkoutContextId: "elsewhere" })),
     );
+    vi.stubGlobal("fetch", fetched);
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const { purchase, teleport } = await mount({
-      products: { card: "live:price_1:14days-free", annual: "pro_year" },
+      products: { card: "live:price_1:14days-free", annual: "pro_year", paddle: "pri_paddle_1" },
       checkout: "sheet",
       teleport: { route: "checkout" },
     });
@@ -486,12 +485,93 @@ describe("buying on the teleport page", () => {
       await expect(purchase("annual")).resolves.toMatchObject({ status: "failed" });
     });
     expect(warn).toHaveBeenCalledWith(
-      'A teleport page sells only Stripe products, so "annual" can\'t be bought here.',
+      'A teleport page sells only Stripe and custom store products, so "annual" can\'t be bought here.',
     );
     await act(async () => {
       await expect(purchase("card")).resolves.toMatchObject({ status: "abandoned" });
     });
+    await act(async () => {
+      await expect(purchase("paddle")).resolves.toMatchObject({ status: "abandoned" });
+    });
+    expect(fetched.mock.calls.some(([url]) => String(url).includes("custom-store/session"))).toBe(
+      false,
+    );
     expect(teleport()).toMatchObject({ status: "completed", paidElsewhere: true });
+  });
+
+  it("redirects to a custom store checkout on the teleport page with teleportId attached", async () => {
+    Reflect.set(window, "__SW_TELEPORT__", { id: "v1:tp", route: "checkout", shared: true });
+    const assign = vi.fn();
+    const originalLocation = window.location;
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: Object.assign(new URL(originalLocation.href), { assign }),
+    });
+    const fetched = vi.fn(async (url: string, _init?: RequestInit) => {
+      if (url.includes("checkout/custom-store/session")) {
+        return new Response(
+          JSON.stringify({
+            checkoutUrl: "https://checkout.paddle.com/test",
+            checkoutContextId: "ctx_paddle",
+            customTransactionId: "ct_paddle",
+          }),
+        );
+      }
+      return new Response(JSON.stringify({ status: "pending" }));
+    });
+    vi.stubGlobal("fetch", fetched);
+    try {
+      const { purchase } = await mount({
+        products: { paddle: "pri_paddle_1" },
+        teleport: { route: "checkout" },
+      });
+
+      await act(async () => {
+        await purchase("paddle");
+      });
+
+      const sessionCall = fetched.mock.calls.find(([url]) =>
+        String(url).includes("checkout/custom-store/session"),
+      );
+      expect(sessionCall).toBeDefined();
+      const body = JSON.parse(String((sessionCall?.[1] as RequestInit | undefined)?.body ?? "{}"));
+      expect(body).toMatchObject({
+        productIdentifier: "pri_paddle_1",
+        surface: "web",
+        teleportId: "v1:tp",
+      });
+      expect(assign).toHaveBeenCalledWith("https://checkout.paddle.com/test");
+    } finally {
+      Object.defineProperty(window, "location", { configurable: true, value: originalLocation });
+    }
+  });
+
+  it("teleports a custom store product from the app without posting Stripe checkout events", async () => {
+    stubApi();
+    const { session, purchase, teleport, outgoing } = await mount({
+      products: { paddle: "pri_paddle_1" },
+      teleport: { route: "checkout" },
+    });
+
+    let pending: Promise<unknown> | undefined;
+    await act(async () => {
+      pending = purchase("paddle");
+      await flush();
+    });
+    await act(async () => {
+      await appTeleport(session).showWaitingScreen();
+    });
+
+    expect(teleport()).toMatchObject({ status: "waiting", productReference: "paddle" });
+    expect(outgoing).toContain("open_url_external");
+    expect(outgoing).not.toContain("stripe_checkout_start");
+
+    await act(async () => {
+      teleport()?.cancel();
+      await pending;
+    });
+
+    expect(outgoing).not.toContain("stripe_checkout_abandon");
   });
 });
 

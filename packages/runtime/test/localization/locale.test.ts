@@ -74,4 +74,101 @@ describe("resolveLocale", () => {
       "no",
     );
   });
+
+  it("infers the Chinese script for script-named catalogs", () => {
+    const catalogs = {
+      defaultLocale: "en",
+      messages: { en: {}, "zh-Hant": {}, "zh-Hans": {}, "pt-BR": {}, "pt-PT": {} },
+    };
+    for (const locale of ["zh_TW", "zh-TW", "zh_HK", "zh-MO"]) {
+      expect(resolveLocale(locale, catalogs)).toBe("zh-Hant");
+    }
+    for (const locale of ["zh_CN", "zh-SG", "zh"]) {
+      expect(resolveLocale(locale, catalogs)).toBe("zh-Hans");
+    }
+    for (const locale of ["zh-Hant-TW", "zh_Hant_TW", "zh-Hant_HK"]) {
+      expect(resolveLocale(locale, catalogs)).toBe("zh-Hant");
+    }
+    expect(resolveLocale("zh-Hans-CN", catalogs)).toBe("zh-Hans");
+    expect(resolveLocale("pt", catalogs)).toBe("pt-BR");
+    expect(resolveLocale("pt_PT", catalogs)).toBe("pt-PT");
+  });
+
+  it("reaches region-named Chinese catalogs from script-qualified locales", () => {
+    const catalogs = {
+      defaultLocale: "en",
+      messages: { en: {}, "zh-TW": {}, "zh-CN": {}, "pt-BR": {} },
+    };
+    expect(resolveLocale("zh-Hant-TW", catalogs)).toBe("zh-TW");
+    expect(resolveLocale("zh-Hant_HK", catalogs)).toBe("zh-TW");
+    expect(resolveLocale("zh_HK", catalogs)).toBe("zh-TW");
+    expect(resolveLocale("zh-Hans-CN", catalogs)).toBe("zh-CN");
+    expect(resolveLocale("zh-Hans_SG", catalogs)).toBe("zh-CN");
+    expect(resolveLocale("zh-Hant", catalogs)).toBe("zh-TW");
+    expect(resolveLocale("zh", catalogs)).toBe("zh-CN");
+    expect(resolveLocale("pt", catalogs)).toBe("pt-BR");
+    expect(resolveLocale("pt_PT", catalogs)).toBe("pt-BR");
+  });
+
+  it("never crosses Chinese scripts", () => {
+    expect(resolveLocale("zh_CN", { defaultLocale: "en", messages: { en: {}, "zh-TW": {} } })).toBe(
+      "en",
+    );
+    expect(
+      resolveLocale("zh_TW", { defaultLocale: "en", messages: { en: {}, "zh-Hans": {} } }),
+    ).toBe("en");
+  });
+
+  it("keeps an explicit script over the script its region implies", () => {
+    const catalogs = { defaultLocale: "en", messages: { en: {}, "zh-TW": {}, "zh-CN": {} } };
+    expect(resolveLocale("zh-Hant-CN", catalogs)).toBe("zh-TW");
+    expect(resolveLocale("zh-Hans-TW", catalogs)).toBe("zh-CN");
+    expect(resolveLocale("zh-Hans_HK", catalogs)).toBe("zh-CN");
+    expect(
+      resolveLocale("zh-Hant-CN", { defaultLocale: "en", messages: { en: {}, "zh-CN": {} } }),
+    ).toBe("en");
+  });
+
+  it("prefers the most specific catalog over inferred ones", () => {
+    const catalogs = {
+      defaultLocale: "en",
+      messages: { en: {}, zh: {}, "zh-TW": {}, "zh-Hant": {}, "zh-Hant-HK": {}, "zh-Hans": {} },
+    };
+    expect(resolveLocale("zh_TW", catalogs)).toBe("zh-TW");
+    expect(resolveLocale("zh_HK", catalogs)).toBe("zh-Hant-HK");
+    expect(resolveLocale("zh-Hant-TW", catalogs)).toBe("zh-Hant");
+    expect(resolveLocale("zh_MO", catalogs)).toBe("zh-Hant");
+    expect(resolveLocale("zh_CN", catalogs)).toBe("zh-Hans");
+    expect(resolveLocale("zh_CN", { defaultLocale: "en", messages: { en: {}, zh: {} } })).toBe(
+      "zh",
+    );
+    expect(resolveLocale("pt", { defaultLocale: "en", messages: { pt: {}, "pt-BR": {} } })).toBe(
+      "pt",
+    );
+  });
+
+  it("reaches a Traditional regional catalog before a bare zh catalog", () => {
+    const catalogs = { defaultLocale: "en", messages: { en: {}, zh: {}, "zh-TW": {} } };
+    expect(resolveLocale("zh_HK", catalogs)).toBe("zh-TW");
+    expect(resolveLocale("zh-MO", catalogs)).toBe("zh-TW");
+    expect(resolveLocale("zh-Hant", catalogs)).toBe("zh-TW");
+    expect(resolveLocale("zh-Hant_HK", catalogs)).toBe("zh-TW");
+    expect(resolveLocale("zh_TW", catalogs)).toBe("zh-TW");
+    expect(resolveLocale("zh", catalogs)).toBe("zh");
+    expect(resolveLocale("zh_CN", catalogs)).toBe("zh");
+    expect(resolveLocale("zh-Hans", catalogs)).toBe("zh");
+    expect(resolveLocale("zh_SG", { defaultLocale: "en", messages: { zh: {}, "zh-CN": {} } })).toBe(
+      "zh",
+    );
+    expect(resolveLocale("zh_HK", { defaultLocale: "en", messages: { en: {}, zh: {} } })).toBe(
+      "zh",
+    );
+  });
+
+  it("ignores subtags that are neither a script nor a region", () => {
+    expect(resolveLocale("de-1996", localization)).toBe("de");
+    expect(resolveLocale("de-419", { defaultLocale: "en", messages: { "de-419": {} } })).toBe(
+      "de-419",
+    );
+  });
 });
