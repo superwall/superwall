@@ -133,7 +133,13 @@ export interface Framework {
   ): Promise<BuiltSnapshot>;
   startPreviewServer(
     roots: string | readonly string[],
-    options: { port: number; host?: string; platformStylesheet?: string; studio?: StudioActions },
+    options: {
+      port: number;
+      host?: string;
+      platformStylesheet?: string;
+      studio?: StudioActions;
+      onProjectChange?: (root: string) => Promise<void>;
+    },
   ): Promise<PreviewServerHandle>;
   studioProject?(root: string): Promise<{
     surfaces: {
@@ -142,6 +148,7 @@ export interface Framework {
       products: Record<string, string>;
       productIds?: Record<string, string[]>;
       platforms?: string[];
+      configFailed?: boolean;
     }[];
   }>;
 }

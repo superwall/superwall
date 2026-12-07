@@ -167,7 +167,24 @@ describe("buildStudioProject", () => {
 
     const payload = await buildStudioProject(root);
     expect(payload.surfaces).toHaveLength(1);
-    expect(payload.surfaces[0]).toMatchObject({ id: "broken" });
+    expect(payload.surfaces[0]).toMatchObject({ id: "broken", configFailed: true });
+  });
+
+  it("marks only the surfaces whose config.ts loaded nothing as failed", async () => {
+    const root = scaffold({
+      "superwall/paywalls/good/app/index.tsx": "export default () => null\n",
+      "superwall/paywalls/good/config.ts": JSON.stringify({ products: { monthly: "m" } }),
+      "superwall/paywalls/empty/app/index.tsx": "export default () => null\n",
+      "superwall/paywalls/empty/config.ts": "",
+    });
+    const loader: ConfigLoader = (file) =>
+      fs.readFileSync(file, "utf8") === "" ? Promise.resolve(undefined) : jsonLoader(file);
+
+    const payload = await buildStudioProject(root, loader);
+    const byId = Object.fromEntries(payload.surfaces.map((surface) => [surface.id, surface]));
+    expect(byId.good?.configFailed).toBeUndefined();
+    expect(byId.good?.products).toEqual({ monthly: "m" });
+    expect(byId.empty?.configFailed).toBe(true);
   });
 });
 

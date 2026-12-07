@@ -52,6 +52,31 @@ describe("importDefault", () => {
     const dir = scaffold({ "broken.mjs": "this is not javascript {{{" });
     expect(await importDefault(path.join(dir, "broken.mjs"))).toBeUndefined();
   });
+
+  it("returns the edited module after the file is rewritten", async () => {
+    const dir = scaffold({ "config.mjs": 'export default { products: { monthly: "a" } };' });
+    const file = path.join(dir, "config.mjs");
+    expect(await importDefault(file)).toEqual({ products: { monthly: "a" } });
+
+    fs.writeFileSync(file, 'export default { products: { monthly: "a", offer: "b" } };');
+    const later = new Date(Date.now() + 5_000);
+    fs.utimesSync(file, later, later);
+
+    expect(await importDefault(file)).toEqual({ products: { monthly: "a", offer: "b" } });
+  });
+
+  it("imports the plain path under bun, where a file URL's query is ignored", async () => {
+    const dir = scaffold({ "config.mjs": 'export default { products: { monthly: "a" } };' });
+    Object.defineProperty(process.versions, "bun", { value: "1.4.4", configurable: true });
+    try {
+      expect(await importDefault(path.join(dir, "config.mjs"))).toEqual({
+        products: { monthly: "a" },
+      });
+    } finally {
+      Reflect.deleteProperty(process.versions, "bun");
+    }
+    expect(process.versions.bun).toBeUndefined();
+  });
 });
 
 describe("loadSurfaceConfig", () => {
