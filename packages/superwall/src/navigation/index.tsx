@@ -9,7 +9,7 @@ import {
 } from "@superwall/runtime";
 import { readTeleportBoot, seedTeleportUrl } from "../checkout/teleport/boot";
 import { teleportFor } from "../checkout/teleport/flow";
-import { restoreTeleportQuery } from "../checkout/teleport/page";
+import { restoreTeleportSession } from "../checkout/teleport/page";
 import { provideInlineRouter } from "../checkout/teleport/studio";
 import { flowQuery } from "../checkout/teleport/teleporter";
 import { useHostStateArrived, useSuperwallSession } from "../provider/context";
@@ -486,17 +486,24 @@ const Router = ({
     const boot = readTeleportBoot();
     if (!boot?.loadSession) return;
     let pending = true;
+    let mounted = true;
+    let stopFilling: (() => void) | undefined;
     const load = () => {
       const key = session.getSnapshot().device.publicApiKey;
       if (!pending || typeof key !== "string" || key === "") return;
       pending = false;
-      void restoreTeleportQuery(boot, key, store);
+      void restoreTeleportSession(boot, key, store, session).then((stop) => {
+        if (mounted) stopFilling = stop;
+        else stop();
+      });
     };
     const unsubscribe = session.subscribe(load);
     load();
     return () => {
       pending = false;
+      mounted = false;
       unsubscribe();
+      stopFilling?.();
     };
   }, [session, store]);
 

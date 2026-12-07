@@ -1,11 +1,16 @@
-import { dismissesOnPurchase, teleportOf, type SuperwallPostPurchase } from "@superwall/runtime";
+import {
+  dismissesOnPurchase,
+  teleportOf,
+  type SuperwallPostPurchase,
+  type SuperwallSession,
+} from "@superwall/runtime";
 import { asString } from "../api/decode";
 import { checkoutEvents } from "../events";
 import { isCustomStoreProductIdentifier } from "../products";
 import { startLoading, stopLoading } from "../loading";
 import {
   completeTeleportCheckout,
-  readTeleportQuery,
+  readTeleportSession,
   readTeleportStatus,
   RETURN_DATA_MAX_BYTES,
   saveTeleportReturn,
@@ -37,20 +42,37 @@ type QueryWriter = {
   set(patch: Record<string, string>, history: "replace"): void;
 };
 
-export const restoreTeleportQuery = async (
+export type TeleportUser = Pick<SuperwallSession, "getSnapshot" | "setUserAttributes" | "on">;
+
+const isUnset = (value: unknown): boolean => value === undefined || value === null || value === "";
+
+export const restoreTeleportSession = async (
   boot: TeleportBoot,
   publicApiKey: string,
   store: QueryWriter,
-): Promise<void> => {
-  let saved: Record<string, string>;
+  user: TeleportUser,
+): Promise<() => void> => {
+  let saved: Awaited<ReturnType<typeof readTeleportSession>>;
   try {
-    saved = await readTeleportQuery(publicApiKey, boot.id);
+    saved = await readTeleportSession(publicApiKey, boot.id);
   } catch (error) {
     console.warn("Reading the flow the app saved for this teleport failed:", error);
-    return;
+    return () => undefined;
   }
-  const missing = Object.entries(saved).filter(([key]) => store.get(key) === null);
+  const missing = Object.entries(saved.query).filter(([key]) => store.get(key) === null);
   if (missing.length > 0) store.set(Object.fromEntries(missing), "replace");
+  const identity = {
+    ...saved.userAttributes,
+    ...(saved.email === undefined ? {} : { email: saved.email }),
+  };
+  if (Object.keys(identity).length === 0) return () => undefined;
+  const fill = () => {
+    const current = user.getSnapshot().user;
+    const unset = Object.entries(identity).filter(([key]) => isUnset(current[key]));
+    if (unset.length > 0) user.setUserAttributes(Object.fromEntries(unset));
+  };
+  fill();
+  return user.on("template_variables", fill);
 };
 
 type ReturnQuery = Readonly<Record<string, string>>;
