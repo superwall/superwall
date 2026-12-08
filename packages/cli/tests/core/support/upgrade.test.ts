@@ -6,6 +6,7 @@ import * as path from "node:path";
 import {
   flushUpdateCheck,
   isGlobalInstall,
+  selectGlobalManager,
   isNewerVersion,
   maybeNotifyUpdate,
   printAutoUpdate,
@@ -31,6 +32,8 @@ const saved = {
   off: process.env.SUPERWALL_NO_UPDATE,
   ci: process.env.CI,
   target: process.env.SW_AUTO_UPDATE,
+  bun: process.env.BUN_INSTALL,
+  home: process.env.HOME,
 };
 const scratch: string[] = [];
 const startDir = process.cwd();
@@ -53,6 +56,8 @@ afterEach(() => {
   restoreEnv("SUPERWALL_NO_UPDATE", saved.off);
   restoreEnv("CI", saved.ci);
   restoreEnv("SW_AUTO_UPDATE", saved.target);
+  restoreEnv("BUN_INSTALL", saved.bun);
+  restoreEnv("HOME", saved.home);
   restoreFetch();
   restoreBin();
   clearHomes();
@@ -106,6 +111,23 @@ function readCheck(home: string, key = "updateCheck"): unknown {
   return (JSON.parse(fs.readFileSync(file, "utf8")) as Record<string, unknown>)[key];
 }
 
+function runningFromNpmGlobal(): string {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "sw-npm-root-"));
+  scratch.push(root);
+  const entry = path.join(root, "superwall", "bin", "superwall.js");
+  fs.mkdirSync(path.dirname(entry), { recursive: true });
+  fs.writeFileSync(entry, "");
+  process.argv[1] = entry;
+  return `if [ "$1" = root ]; then echo "${root}"; exit 0; fi`;
+}
+
+function runningFrom(file: string): string {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, "");
+  process.argv[1] = file;
+  return file;
+}
+
 const SYNC_SKILLS = `"${process.execPath}" -e 'const fs = require("fs"), file = process.env.SUPERWALL_HOME + "/config.json"; const config = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : {}; config.skillsSync = { cliVersion: process.env.SYNCED_VERSION || "99.0.0", syncedAt: new Date(Date.now() + Number(process.env.SYNCED_OFFSET || 0)).toISOString(), ref: "next" }; fs.writeFileSync(file, JSON.stringify(config))'`;
 
 function fakeGlobalInstall(
@@ -127,7 +149,7 @@ function fakeGlobalInstall(
   );
   fs.chmodSync(shim, 0o755);
   const bin = useBin({
-    npm: `if [ "$1" = prefix ]; then echo "${prefix}"; exit 0; fi\necho "$@" > "$(dirname "$0")/args"; echo "added 1 package"`,
+    npm: `${runningFromNpmGlobal()}\nif [ "$1" = prefix ]; then echo "${prefix}"; exit 0; fi\necho "$@" > "$(dirname "$0")/args"; echo "added 1 package"`,
   });
   const read = (dir: string) => fs.readFileSync(path.join(dir, "args"), "utf8").trim();
   return {
@@ -135,6 +157,38 @@ function fakeGlobalInstall(
     npmArgs: () => read(bin),
     cliArgs: () => read(prefix),
     cliCwd: () => fs.readFileSync(path.join(prefix, "cwd"), "utf8").trim(),
+  };
+}
+
+function fakeBunInstall(
+  cli = SYNC_SKILLS,
+  shimName = "superwall",
+): {
+  home: string;
+  bunArgs(): string;
+  npmCalled(): boolean;
+  cliArgs(): string;
+} {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "sw-bun-home-"));
+  scratch.push(home);
+  process.env.BUN_INSTALL = home;
+  const entry = path.join(home, "install", "global", "node_modules", "superwall", "bin", "superwall.js");
+  fs.mkdirSync(path.dirname(entry), { recursive: true });
+  fs.writeFileSync(entry, `#!/bin/sh\necho "$@" > "${home}/args"\n${cli}\n`);
+  fs.chmodSync(entry, 0o755);
+  fs.mkdirSync(path.join(home, "bin"));
+  fs.symlinkSync(entry, path.join(home, "bin", shimName));
+  if (shimName !== "superwall") fs.symlinkSync(entry, path.join(home, "bin", "superwall"));
+  process.argv[1] = path.join(home, "bin", "superwall");
+  const bin = useBin({
+    bun: `if [ "$1" = pm ]; then echo "${home}/bin"; exit 0; fi\necho "$@" > "$(dirname "$0")/bun-args"; echo "installed superwall"`,
+    npm: `echo "$@" >> "$(dirname "$0")/npm-calls"`,
+  });
+  return {
+    home,
+    bunArgs: () => fs.readFileSync(path.join(bin, "bun-args"), "utf8").trim(),
+    npmCalled: () => fs.existsSync(path.join(bin, "npm-calls")),
+    cliArgs: () => fs.readFileSync(path.join(home, "args"), "utf8").trim(),
   };
 }
 
@@ -435,7 +489,7 @@ test("an upgrade syncs the skills with the newly installed CLI, outside any proj
 
   useFetch([{ match: REGISTRY, body: { version: "99.0.0" } }]);
   const asJson = await runCommand(upgrade, { json: true });
-  assert.deepEqual(asJson.json, { upgraded: true, from: VERSION, to: "99.0.0", skills: "updated" });
+  assert.deepEqual(asJson.json, { upgraded: true, from: VERSION, to: "99.0.0", via: "npm", skills: "updated" });
 });
 
 test("on Windows, the upgrade runs npm through cmd and syncs skills with superwall.cmd under the prefix", async () => {
@@ -448,13 +502,14 @@ test("on Windows, the upgrade runs npm through cmd and syncs skills with superwa
   const result = await runCommand(upgrade, { json: true });
 
   assert.deepEqual(cmd(), [
+    '/d /s /c "npm root --global"',
     '/d /s /c "npm ^^^"install^^^" ^^^"--global^^^" ^^^"superwall@99.0.0^^^""',
     '/d /s /c "npm ^^^"prefix^^^" ^^^"--global^^^""',
     `/d /s /c "${install.prefix}/superwall.cmd ^^^"skills^^^" ^^^"--force^^^" ^^^"--yes^^^""`,
   ]);
   assert.equal(install.npmArgs(), "install --global superwall@99.0.0");
   assert.equal(install.cliArgs(), "skills --force --yes");
-  assert.deepEqual(result.json, { upgraded: true, from: VERSION, to: "99.0.0", skills: "updated" });
+  assert.deepEqual(result.json, { upgraded: true, from: VERSION, to: "99.0.0", via: "npm", skills: "updated" });
 });
 
 test("skills the new CLI can't sync are reported without failing the upgrade", async () => {
@@ -489,7 +544,7 @@ test("a sync the new CLI didn't record, for its own version, since it started, i
 
     assert.deepEqual(
       result.json,
-      { upgraded: true, from: VERSION, to: "99.0.0", skills: "failed" },
+      { upgraded: true, from: VERSION, to: "99.0.0", via: "npm", skills: "failed" },
       cli,
     );
     restoreBin();
@@ -512,13 +567,13 @@ test("skills are not updated when the newly installed CLI can't be found or run"
     `if [ "$1" = prefix ]; then echo "${unrunnable}"; fi`,
   ]) {
     useFetch([{ match: REGISTRY, body: { version: "99.0.0" } }]);
-    useBin({ npm });
+    useBin({ npm: `${runningFromNpmGlobal()}\n${npm}` });
 
     const result = await runCommand(upgrade, { json: true });
 
     assert.deepEqual(
       result.json,
-      { upgraded: true, from: VERSION, to: "99.0.0", skills: "failed" },
+      { upgraded: true, from: VERSION, to: "99.0.0", via: "npm", skills: "failed" },
       npm,
     );
     assert.notEqual(process.exitCode, 1);
@@ -656,22 +711,46 @@ test("an automatic update installs the version it was given, without asking the 
     upgraded: true,
     from: VERSION,
     to: MINOR_BUMP,
+    via: "npm",
     skills: "updated",
   });
   assert.equal((readCheck(home) as { latest: string }).latest, MINOR_BUMP);
 });
 
-test("only the CLI npm installed globally counts as a global install", () => {
+test("only the CLI npm installed globally counts as an npm global install", () => {
   const install = globalInstall();
 
+  assert.equal(selectGlobalManager(install.entry), "npm");
   assert.equal(isGlobalInstall(install.entry), true);
   assert.equal(
-    isGlobalInstall(
+    selectGlobalManager(
       path.join(os.tmpdir(), "project", "node_modules", "superwall", "bin", "superwall.js"),
     ),
-    false,
+    undefined,
   );
-  assert.equal(isGlobalInstall(), false);
+  assert.equal(selectGlobalManager(), undefined);
+});
+
+test("a CLI under bun's global node_modules is a bun global install, wherever BUN_INSTALL puts it", () => {
+  const bunHome = fs.mkdtempSync(path.join(os.tmpdir(), "sw-bun-home-"));
+  scratch.push(bunHome);
+  const entry = runningFrom(
+    path.join(bunHome, "install", "global", "node_modules", "superwall", "bin", "superwall.js"),
+  );
+  globalInstall();
+
+  process.env.BUN_INSTALL = bunHome;
+  assert.equal(selectGlobalManager(entry), "bun");
+  assert.equal(isGlobalInstall(entry), false);
+
+  delete process.env.BUN_INSTALL;
+  assert.equal(selectGlobalManager(entry), undefined);
+  process.env.HOME = bunHome;
+  fs.renameSync(path.join(bunHome, "install"), path.join(bunHome, ".bun-install"));
+  fs.mkdirSync(path.join(bunHome, ".bun"));
+  fs.renameSync(path.join(bunHome, ".bun-install"), path.join(bunHome, ".bun", "install"));
+  const atDefault = path.join(bunHome, ".bun", "install", "global", "node_modules", "superwall", "bin", "superwall.js");
+  assert.equal(selectGlobalManager(atDefault), "bun");
 });
 
 test("on Windows, npm is asked for its global root through cmd", () => {
@@ -708,6 +787,137 @@ test("an automatic update to a version that isn't newer does nothing", async () 
 
   assert.equal(fs.existsSync(path.join(install.bin, "args")), false);
   assert.deepEqual(result.json, { upgraded: false, version: VERSION, skills: "current" });
+});
+
+test("a bun global upgrades with bun, syncs skills with bun's superwall and never calls npm", async () => {
+  const home = useHome();
+  useFetch([{ match: REGISTRY, body: { version: "99.0.0" } }]);
+  const install = fakeBunInstall();
+
+  const result = await runCommand(upgrade);
+
+  assert.equal(install.bunArgs(), "add --global superwall@99.0.0");
+  assert.equal(install.cliArgs(), "skills --force --yes");
+  assert.equal(install.npmCalled(), false);
+  assert.deepEqual(result.said("spinner.stop").slice(-2), [
+    `Upgraded \`${VERSION}\` → \`99.0.0\``,
+    "Superwall skills updated",
+  ]);
+  assert.deepEqual(result.said("warn"), []);
+  assert.deepEqual(result.said("outro"), ["You're on the latest version."]);
+  assert.equal((readCheck(home) as { latest: string }).latest, "99.0.0");
+
+  useFetch([{ match: REGISTRY, body: { version: "99.0.0" } }]);
+  const asJson = await runCommand(upgrade, { json: true });
+  assert.deepEqual(asJson.json, { upgraded: true, from: VERSION, to: "99.0.0", via: "bun", skills: "updated" });
+});
+
+test("on Windows, a bun global upgrades through cmd and syncs skills with superwall.exe", async () => {
+  useHome();
+  useFetch([{ match: REGISTRY, body: { version: "99.0.0" } }]);
+  const install = fakeBunInstall(SYNC_SKILLS, "superwall.exe");
+
+  const cmd = onWindows();
+
+  const result = await runCommand(upgrade, { json: true });
+
+  assert.deepEqual(cmd(), [
+    '/d /s /c "bun ^^^"add^^^" ^^^"--global^^^" ^^^"superwall@99.0.0^^^""',
+    '/d /s /c "bun ^^^"pm^^^" ^^^"bin^^^" ^^^"--global^^^""',
+    `/d /s /c "${install.home}/bin/superwall.exe ^^^"skills^^^" ^^^"--force^^^" ^^^"--yes^^^""`,
+  ]);
+  assert.deepEqual(result.json, { upgraded: true, from: VERSION, to: "99.0.0", via: "bun", skills: "updated" });
+});
+
+test("a failed bun install names bun and its own retry command", async () => {
+  const home = useHome();
+  useFetch([{ match: REGISTRY, body: { version: "99.0.0" } }]);
+  fakeBunInstall();
+  useBin({ bun: "echo 'error: EACCES' >&2; exit 1" });
+
+  const result = await runCommand(upgrade);
+
+  assert.deepEqual(result.said("error"), [
+    "bun couldn't upgrade the package (error: EACCES). Try: bun add --global superwall@latest",
+  ]);
+  assert.equal(process.exitCode, 1);
+  assert.equal(readCheck(home), undefined);
+});
+
+test("a bun global with no bun on PATH fails with bun's retry command, not a crash", async () => {
+  useHome();
+  useFetch([{ match: REGISTRY, body: { version: "99.0.0" } }]);
+  fakeBunInstall();
+  process.env.PATH = useBin({});
+
+  const result = await runCommand(upgrade);
+
+  assert.match(result.said("error").join(), /^bun couldn't upgrade the package \(.*ENOENT.*\)\. Try: bun add --global superwall@latest$/);
+  assert.equal(process.exitCode, 1);
+});
+
+test("bun's superwall that can't be found leaves the skills not updated", async () => {
+  for (const bun of ['if [ "$1" = pm ]; then exit 1; fi', 'if [ "$1" = pm ]; then echo /nowhere; fi']) {
+    useHome();
+    useFetch([{ match: REGISTRY, body: { version: "99.0.0" } }]);
+    fakeBunInstall();
+    useBin({ bun });
+
+    const result = await runCommand(upgrade, { json: true });
+
+    assert.deepEqual(
+      result.json,
+      { upgraded: true, from: VERSION, to: "99.0.0", via: "bun", skills: "failed" },
+      bun,
+    );
+    restoreBin();
+  }
+});
+
+test("a CLI neither npm nor bun installed globally is upgraded with npm and warned that it still runs the old version", async () => {
+  useHome();
+  useFetch([{ match: REGISTRY, body: { version: "99.0.0" } }]);
+  const install = fakeGlobalInstall();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sw-pnpm-global-"));
+  scratch.push(dir);
+  const entry = runningFrom(path.join(dir, "superwall", "bin", "superwall.js"));
+
+  const result = await runCommand(upgrade);
+
+  assert.equal(install.npmArgs(), "install --global superwall@99.0.0");
+  assert.deepEqual(result.said("warn"), [
+    `npm installed superwall \`99.0.0\` globally, but the superwall you ran (${entry}) isn't a global npm or bun install, so it still runs \`${VERSION}\`. Update it the way you installed it, or run the global superwall instead.`,
+  ]);
+  assert.deepEqual(result.said("outro"), []);
+
+  useFetch([{ match: REGISTRY, body: { version: "99.0.0" } }]);
+  const asJson = await runCommand(upgrade, { json: true });
+  assert.deepEqual(asJson.json, {
+    upgraded: true,
+    from: VERSION,
+    to: "99.0.0",
+    via: "npm",
+    skills: "updated",
+    notUpdated: entry,
+  });
+});
+
+test("an unmanaged CLI in an outdated project gets both warnings and no outro", async () => {
+  useHome();
+  inPinnedProject("2.0.0");
+  useFetch([{ match: REGISTRY, body: { version: "99.0.0" } }]);
+  fakeGlobalInstall();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sw-pnpm-global-"));
+  scratch.push(dir);
+  runningFrom(path.join(dir, "superwall", "bin", "superwall.js"));
+
+  const result = await runCommand(upgrade);
+
+  const warned = result.said("warn");
+  assert.equal(warned.length, 2);
+  assert.match(warned[0] ?? "", /still runs/);
+  assert.match(warned[1] ?? "", /This project runs its own superwall `2\.0\.0`/);
+  assert.deepEqual(result.said("outro"), []);
 });
 
 const PIN_MANIFEST = path.join("superwall", "package.json");
