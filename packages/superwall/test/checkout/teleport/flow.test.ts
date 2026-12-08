@@ -1290,6 +1290,26 @@ describe("the user attributes a teleport stores", () => {
     expect(context.identity).toMatchObject({ appUserId: "user_1", email: "shopper@example.com" });
   });
 
+  it("stores the user's Stripe customer with the teleport, never in its flow", async () => {
+    const calls = api({
+      "checkout/teleport": created,
+      "checkout/teleport/status": { status: "pending" },
+    });
+    const teleporter = appTeleport(
+      fakeSession({ user: { appUserId: "user_1", stripe_customer_id: "cus_123" } }).session,
+    );
+    void teleporter.begin({ productReference: "card", query: { goal: "sleep" } });
+    await settle();
+    teleporter.cancel();
+    const body = calls.find((call) => call.path === "checkout/teleport")?.body as {
+      context: { userAttributes?: Record<string, unknown> };
+      session: unknown;
+    };
+    expect(body.context.userAttributes).toMatchObject({ stripe_customer_id: "cus_123" });
+    expect(body.session).toEqual({ query: { goal: "sleep" } });
+    expect(JSON.stringify(body.session)).not.toContain("cus_123");
+  });
+
   it("leaves out nested values, lists, null and numbers JSON can't carry", async () => {
     const context = await createBody({
       plan: "family",
