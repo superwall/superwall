@@ -87,8 +87,8 @@ export function describeSkipped(skipped: StoreKitSkipped[]): string[] {
     if (reason !== "no_price") continue;
     for (const product of skipped.filter((entry) => entry.reason === reason)) {
       lines.push(
-        `Price \`${product.identifier}\` in minor units (399 is 3.99) with ` +
-          `\`superwall products update ${product.id} --price '{"amount":<amount>,"currency":"USD"}'\`, then export again`,
+        `Price \`${product.identifier}\` with \`superwall products update ${product.id} --price <amount>\` ` +
+          `(such as 3.99), then export again`,
       );
     }
   }

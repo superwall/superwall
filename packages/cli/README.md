@@ -292,6 +292,7 @@ superwall apps update <app> --team-id <team-id>
 superwall apps create --name "My App" --platform ios --org <org-id>   # a new project in that organization
 superwall entitlements create --identifier pro --app <app>
 superwall products create --identifier pro_monthly --price 9.99 --period month --entitlement pro
+superwall products update <product-id> --price 19.99   # sent as {amount: 1999, currency: USD}
 superwall products storekit               # generate a local .storekit file
 superwall campaigns create --description "Onboarding upsell" --placement onboarding_complete
 superwall campaigns placements create <campaign-id> --event-name onboarding_complete

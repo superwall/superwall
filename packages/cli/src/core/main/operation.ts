@@ -18,7 +18,7 @@ import {
   type Resource,
   type ScopeKind,
 } from "./catalog";
-import { create } from "./create";
+import { create, minorUnits } from "./create";
 import { fieldName, type ResourceFlags } from "./input";
 import { list, useApp } from "./list";
 import { parseRevenueProvider, updateRevenueProvider } from "./revenue-provider";
@@ -75,10 +75,11 @@ const HANDLERS: Record<string, Handler> = {
     if (bound.json) bound.output.data({ application_id: app.id, revenue_provider: change });
   },
   "products.update": async (ctx, resource, op, args, flags) => {
-    const { period, periodCount, trialDays, ...fields } = flags.fields;
-    const given = { period, periodCount, trialDays };
-    const named = Object.entries(given).filter(([, value]) => value !== undefined);
-    if (named.length === 0 || !args[0]) return callOperation(ctx, resource, resource, op, args, flags);
+    const { period, periodCount, trialDays, currency, ...given } = flags.fields;
+    const fields = { ...given, ...priceField(given.price, currency) };
+    const subscriptionFlags = { period, periodCount, trialDays };
+    const named = Object.entries(subscriptionFlags).filter(([, value]) => value !== undefined);
+    if (named.length === 0 || !args[0]) return callOperation(ctx, resource, resource, op, args, { ...flags, fields });
     const used = named.map(([flag]) => toFlag(fieldName(flag))).join(", ");
     if (fields.subscription !== undefined) {
       throw new Error(`Pass --subscription or ${used}, not both.`);
@@ -154,6 +155,17 @@ export function assertOperations(owner: Resource): void {
 
 function isResourceName(name: string): name is ResourceName {
   return name === "apps" || name in RESOURCES;
+}
+
+function priceField(price: unknown, currency: unknown): Record<string, unknown> {
+  const text = typeof price === "string" || typeof price === "number" ? String(price).trim() : undefined;
+  const plain = text !== undefined && text !== "null" && !/^[[{]/.test(text);
+  if (!plain) {
+    if (currency !== undefined) throw new Error("--currency goes with a plain --price amount, such as --price 9.99 --currency EUR.");
+    return {};
+  }
+  const code = String(currency ?? "USD").toUpperCase();
+  return { price: { amount: minorUnits(text, code), currency: code } };
 }
 
 const CREATE_FLAGS: Record<string, string[]> = {
