@@ -42,7 +42,9 @@ There are no organizations to pick: `superwall apps list` shows every app you
 can open, grouped by organization, and commands take `--app <id|dashboard link>`.
 `apps create` adds a new project: when you belong to several organizations, pass
 `--org <id>` to say which, or `--project <id>` to add the app to one you have.
-Upgrade any time with `superwall upgrade`. When a newer release is out, the CLI
+Upgrade any time with `superwall upgrade`. It upgrades with the manager that
+installed the CLI: `bun add --global` for a bun global, `npm install --global`
+otherwise. When a newer release is out, the CLI
 says so on stderr after each command (and when `superwall dev` starts), with
 the exact command to run: `superwall upgrade`, or the project's own bump such as
 `cd superwall && pnpm add superwall@latest` when the project pins `superwall`.

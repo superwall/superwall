@@ -1,6 +1,6 @@
 import { execSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import pc from "picocolors";
@@ -189,17 +189,53 @@ export function printAutoUpdate(stream: Pick<NodeJS.WriteStream, "write">, versi
   stream.write(`${pc.dim(`Updating ${VERSION} → ${version} in the background`)}\n`);
 }
 
-export function isGlobalInstall(file: string = fileURLToPath(import.meta.url)): boolean {
+export type GlobalManager = "bun" | "npm";
+
+const INSTALL_ARGS: Record<GlobalManager, (spec: string) => string[]> = {
+  bun: (spec) => ["add", "--global", spec],
+  npm: (spec) => ["install", "--global", spec],
+};
+
+const BIN_DIR_ARGS: Record<GlobalManager, string[]> = {
+  bun: ["pm", "bin", "--global"],
+  npm: ["prefix", "--global"],
+};
+
+function selectRunningFile(): string {
+  return process.argv[1] || fileURLToPath(import.meta.url);
+}
+
+function isInside(file: string, root: string): boolean {
+  try {
+    return realpathSync(file).startsWith(`${realpathSync(root)}${sep}`);
+  } catch {
+    return false;
+  }
+}
+
+function selectNpmRoot(): string | undefined {
   try {
     const root = execSync("npm root --global", {
       encoding: "utf8",
       timeout: 3000,
       stdio: ["ignore", "pipe", "ignore"],
     }).trim();
-    return root !== "" && realpathSync(file).startsWith(`${realpathSync(root)}${sep}`);
+    return root || undefined;
   } catch {
-    return false;
+    return undefined;
   }
+}
+
+export function selectGlobalManager(file: string = selectRunningFile()): GlobalManager | undefined {
+  const bunHome = process.env.BUN_INSTALL || join(homedir(), ".bun");
+  if (isInside(file, join(bunHome, "install", "global", "node_modules"))) return "bun";
+  const npmRoot = selectNpmRoot();
+  if (npmRoot && isInside(file, npmRoot)) return "npm";
+  return undefined;
+}
+
+export function isGlobalInstall(file?: string): boolean {
+  return selectGlobalManager(file) !== undefined;
 }
 
 const SKILLS_OUTCOME: Record<SkillsUpdate, string> = {
@@ -227,21 +263,28 @@ async function updateSkillsInProcess(): Promise<SkillsUpdate> {
   return updateSkills();
 }
 
-async function updateSkillsWithInstalledCli(version: string): Promise<SkillsUpdate> {
-  const prefix: string[] = [];
+async function selectInstalledCli(manager: GlobalManager): Promise<string | undefined> {
+  const lines: string[] = [];
   const { code } = await spawnStream({
-    bin: "npm",
+    bin: manager,
     cmdShim: true,
-    args: ["prefix", "--global"],
+    args: BIN_DIR_ARGS[manager],
     cwd: process.cwd(),
-    onStdoutLine: (line) => prefix.push(line.trim()),
+    onStdoutLine: (line) => lines.push(line.trim()),
   });
-  const bin = prefix[0]
-    ? process.platform === "win32"
-      ? join(prefix[0], "superwall.cmd")
-      : join(prefix[0], "bin", "superwall")
-    : undefined;
-  if (code !== 0 || !bin || !existsSync(bin)) return "failed";
+  const dir = lines[0];
+  if (code !== 0 || !dir) return undefined;
+  const windows = process.platform === "win32";
+  if (manager === "bun") return join(dir, windows ? "superwall.exe" : "superwall");
+  return windows ? join(dir, "superwall.cmd") : join(dir, "bin", "superwall");
+}
+
+async function updateSkillsWithInstalledCli(
+  manager: GlobalManager,
+  version: string,
+): Promise<SkillsUpdate> {
+  const bin = await selectInstalledCli(manager);
+  if (!bin || !existsSync(bin)) return "failed";
   const startedAt = Date.now();
   const result = await spawnStream({
     bin,
@@ -298,42 +341,57 @@ export async function runUpgrade(ctx: CommandContext<"none">, pinned?: string): 
     return;
   }
 
+  const running = selectGlobalManager();
+  const manager = running ?? "npm";
   spin.message(`Upgrading \`${VERSION}\` → \`${latest}\``);
   const errors: string[] = [];
   const { code } = await spawnStream({
-    bin: "npm",
+    bin: manager,
     cmdShim: true,
-    args: ["install", "--global", `superwall@${latest}`],
+    args: INSTALL_ARGS[manager](`superwall@${latest}`),
     cwd: process.cwd(),
     onStdoutLine: () => {},
     onStderrLine: (line) => errors.push(line),
+  }).catch((error: unknown) => {
+    errors.push(error instanceof Error ? error.message : String(error));
+    return { code: null };
   });
   if (code !== 0) {
     spin.stop("Upgrade failed");
     const detail = errors.slice(-3).join(" ").trim();
+    const retry = [manager, ...INSTALL_ARGS[manager](`superwall@${resolveUpdateTag()}`)].join(" ");
     throw new Error(
-      `npm couldn't upgrade the package${detail ? ` (${detail.slice(0, 200)})` : ""}. Try: npm install --global superwall@${resolveUpdateTag()}`,
+      `${manager} couldn't upgrade the package${detail ? ` (${detail.slice(0, 200)})` : ""}. Try: ${retry}`,
     );
   }
   recordLatest(latest);
   spin.stop(`Upgraded \`${VERSION}\` → \`${latest}\``);
-  const skills = await updateAgentSkills(ctx, () => updateSkillsWithInstalledCli(latest));
+  const skills = await updateAgentSkills(ctx, () => updateSkillsWithInstalledCli(manager, latest));
   const project = selectProjectInstall(process.cwd(), resolveUpdateTag());
   const outdated = project ? isOutdated(project, latest) : false;
+  const stale = running ? undefined : selectRunningFile();
   if (ctx.json) {
     return ctx.output.data({
       upgraded: true,
       from: VERSION,
       to: latest,
+      via: manager,
       skills,
+      ...(stale ? { notUpdated: stale } : {}),
       ...projectData(project, outdated),
     });
   }
-  if (project && outdated) {
-    ui.warn(renderProjectPin(project, latest));
-    return;
-  }
+  if (stale) ui.warn(renderStaleCopy(stale, latest));
+  if (project && outdated) ui.warn(renderProjectPin(project, latest));
+  if (stale || (project && outdated)) return;
   ui.outro("You're on the latest version.");
+}
+
+function renderStaleCopy(path: string, latest: string): string {
+  return [
+    `npm installed superwall \`${latest}\` globally, but the superwall you ran (${path}) isn't a global npm or bun install, so it still runs \`${VERSION}\`.`,
+    "Update it the way you installed it, or run the global superwall instead.",
+  ].join(" ");
 }
 
 function isOutdated(project: ProjectInstall, latest: string | null): boolean | null {
