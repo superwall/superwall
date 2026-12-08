@@ -741,7 +741,7 @@ test("a CLI under bun's global node_modules is a bun global install, wherever BU
 
   process.env.BUN_INSTALL = bunHome;
   assert.equal(selectGlobalManager(entry), "bun");
-  assert.equal(isGlobalInstall(entry), false);
+  assert.equal(isGlobalInstall(entry), true);
 
   delete process.env.BUN_INSTALL;
   assert.equal(selectGlobalManager(entry), undefined);

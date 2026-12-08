@@ -235,7 +235,7 @@ export function selectGlobalManager(file: string = selectRunningFile()): GlobalM
 }
 
 export function isGlobalInstall(file?: string): boolean {
-  return selectGlobalManager(file) === "npm";
+  return selectGlobalManager(file) !== undefined;
 }
 
 const SKILLS_OUTCOME: Record<SkillsUpdate, string> = {
