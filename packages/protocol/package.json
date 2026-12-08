@@ -1,6 +1,6 @@
 {
   "name": "@superwall/protocol",
-  "version": "2.8.1",
+  "version": "2.8.2",
   "description": "The Superwall SDK ↔ paywall message protocol: message schemas, transports, initialization params.",
   "keywords": [
     "paywall",
