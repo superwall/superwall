@@ -98,8 +98,10 @@ skill.
   `products create|storekit`, ...); a handler may also carry `method` + `path`
   to reuse the generic call (`apps update` checks a new `--bundle-id` for
   test-mode builds, then sends the settings PATCH; `apps get` shows what the
-  SDK reported). Every resource and nested resource uses the same verbs:
-  `list`, `get`, `create`, `update`, `delete`, plus actions the API names
+  SDK reported; `campaigns placements update|delete` take a placement's id or
+  event name and resolve a name to its id before the dry run and the request).
+  `argHelp` overrides an argument's help text. Every resource and nested
+  resource uses the same verbs: `list`, `get`, `create`, `update`, `delete`, plus actions the API names
   (`archive`, `publish`, `readout`). Operations have no aliases. `list` is the
   default; an id in the operation slot means `get`. Destructive operations
   confirm (`--yes` outside a TTY); every operation takes `--dry-run` and

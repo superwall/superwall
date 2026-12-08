@@ -31,6 +31,7 @@ type Handler = (
   op: Operation,
   args: string[],
   flags: ResourceFlags,
+  owner: Resource,
 ) => Promise<void>;
 
 function withApp(ctx: Context, app: string | undefined): Context {
@@ -104,12 +105,39 @@ const HANDLERS: Record<string, Handler> = {
     };
     return callOperation(ctx, resource, resource, op, args, { ...flags, fields: { ...fields, subscription } });
   },
+  "campaigns.placement": async (ctx, resource, op, args, flags, owner) => {
+    const [campaign, placement, ...rest] = args;
+    if (campaign === undefined || placement === undefined || /^\d+$/.test(placement)) {
+      return callOperation(ctx, owner, resource, op, args, flags);
+    }
+    const id = await placementId(ctx, campaign, placement);
+    return callOperation(ctx, owner, resource, op, [campaign, id, ...rest], flags);
+  },
   resource: async (ctx, resource, op, args, flags) => {
     const [value, value2] = op.name === "create" ? createValues(resource, op, args, flags) : args;
     if (!isResourceName(resource.name)) throw new Error(`Unknown resource "${resource.name}".`);
     await runResource(ctx, resource.name, op.name, value, value2, flags);
   },
 };
+
+async function placementId(ctx: Context, campaign: string, eventName: string): Promise<string> {
+  const path = `/v2/campaigns/${encodeURIComponent(campaign)}`;
+  const found = await apiCall(ctx, `GET ${path}`, () => ctx.api.get(path));
+  const listed = Reflect.get(Object(found), "placements");
+  const placements = (Array.isArray(listed) ? listed : []).flatMap((entry: unknown) => {
+    const id = Reflect.get(Object(entry), "id");
+    const name = Reflect.get(Object(entry), "event_name");
+    return (typeof id === "number" || typeof id === "string") && typeof name === "string"
+      ? [{ id: String(id), name }]
+      : [];
+  });
+  const match = placements.find((entry) => entry.name === eventName);
+  if (match) return match.id;
+  const known = placements.map((entry) => `${entry.name} (${entry.id})`).join(", ");
+  throw new Error(
+    `Campaign ${campaign} has no placement "${eventName}". ${known ? `Its placements: ${known}.` : "It has no placements."}`,
+  );
+}
 
 export function assertOperations(owner: Resource): void {
   for (const resource of [owner, ...(owner.nested ?? [])]) {
@@ -182,7 +210,7 @@ export async function runOperation(
       ? `${resource.name} ${op.name}`
       : `${owner.name} ${resource.name} ${op.name}`;
   if (!handler) throw new Error(`${name} has no handler "${op.handler}".`);
-  return handler(ctx, resource, op, args, flags);
+  return handler(ctx, resource, op, args, flags, owner);
 }
 
 function count(value: unknown, flag: string, least: number): number {
