@@ -1310,6 +1310,12 @@ describe("the user attributes a teleport stores", () => {
     expect(JSON.stringify(body.session)).not.toContain("cus_123");
   });
 
+  it("stores no Stripe customer when the user has none", async () => {
+    const context = await createBody({ appUserId: "user_1", plan: "family" });
+    expect(context.userAttributes).toEqual({ appUserId: "user_1", plan: "family" });
+    expect(context).not.toHaveProperty("stripeCustomerId");
+  });
+
   it("leaves out nested values, lists, null and numbers JSON can't carry", async () => {
     const context = await createBody({
       plan: "family",
