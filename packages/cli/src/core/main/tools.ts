@@ -1,6 +1,6 @@
 import type { DocField } from "@/core/api/reference";
 import type { CatalogTool, FlagSpec, JsonSchema } from "@/program/command";
-import { findSpec, formatArgDescription, positionalParams, SCOPE_PARAMS, scopeFields, scopeParams, type Operation, type Resource } from "./catalog";
+import { findSpec, formatArgDescription, handlesScope, positionalParams, SCOPE_PARAMS, scopeFields, scopeParams, type Operation, type Resource } from "./catalog";
 
 const APP: JsonSchema = { type: "string", description: "The app: its id, name, or a dashboard link" };
 const SKIPPED = new Set(["yes", "dry_run", "d"]);
@@ -53,12 +53,12 @@ async function toolOf(owner: Resource, resource: Resource, op: Operation, flags:
   const properties: Record<string, JsonSchema> = {};
   const required: string[] = [];
   for (const param of positionals) {
-    properties[param] = { type: "string", description: formatArgDescription(owner, resource, param) };
+    properties[param] = { type: "string", description: formatArgDescription(owner, resource, op, param) };
     required.push(param);
   }
   const spec = op.method && op.path ? await findSpec(op) : undefined;
   const scoped = [...scopeParams(op).values(), ...scopeFields(op, spec).map((field) => field.kind)];
-  if (owner.appArg || scoped.length > 0 || op.handler) properties.app = APP;
+  if (owner.appArg || scoped.length > 0 || handlesScope(op)) properties.app = APP;
   if (scoped.includes("project") && !scoped.includes("app")) {
     properties.project = { type: "string", description: "The project id, when --app doesn't settle it" };
   }

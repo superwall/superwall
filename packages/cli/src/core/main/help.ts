@@ -4,6 +4,7 @@ import { cmd, detailLines, exampleLines, renderPage, table, visible } from "@/ui
 import {
   argLabel,
   formatArgDescription,
+  handlesScope,
   findNested,
   findSpec,
   findOperation,
@@ -108,11 +109,11 @@ async function operationHelp(owner: Resource, resource: Resource, op: Operation)
       ? [[cmd("<app>"), "The app: an id, a name or a dashboard link"]]
       : args.map((param): [string, string] => [
           cmd(argLabel(param === "id" ? owner : resource, param)),
-          formatArgDescription(owner, resource, param),
+          formatArgDescription(owner, resource, op, param),
         ]);
 
   const common: [string, string][] = [];
-  const needsApp = !owner.appArg && (op.handler ? op.name !== "get" : scopeParams(op).size > 0 || op.list);
+  const needsApp = !owner.appArg && (handlesScope(op) ? op.name !== "get" : scopeParams(op).size > 0 || op.list);
   if (needsApp) common.push([cmd("--app <app>"), "The app it's about (id, name or link); asked when left out"]);
   if (op.path && op.method !== "GET") common.push([cmd("-d key=value"), "Any other field, Stripe-style; key:=json for numbers and objects"]);
   if (op.path && op.method !== "GET") common.push([cmd("--dry-run"), "Print the request; send nothing"]);

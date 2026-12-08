@@ -15,6 +15,7 @@ export interface Operation {
   list?: boolean;
   destructive?: boolean;
   handler?: string;
+  argHelp?: Record<string, string>;
   usage?: string;
   flags?: [string, string][];
   details?: string;
@@ -42,6 +43,12 @@ export const SCOPE_PARAMS: Record<string, ScopeKind> = {
   project_id: "project",
   organization_id: "organization",
 };
+
+const ARGUMENT_HANDLERS = new Set(["campaigns.placement"]);
+
+export function handlesScope(op: Operation): boolean {
+  return op.handler !== undefined && !ARGUMENT_HANDLERS.has(op.handler);
+}
 
 export function findOperation(resource: Resource, name: string): Operation | undefined {
   return resource.operations.find((op) => op.name === name);
@@ -100,7 +107,9 @@ export function argLabel(resource: Resource, param: string): string {
   return `<${param.replace(/_id$/, "").replace(/_/g, "-")}>`;
 }
 
-export function formatArgDescription(owner: Resource, resource: Resource, param: string): string {
+export function formatArgDescription(owner: Resource, resource: Resource, op: Operation, param: string): string {
+  const described = op.argHelp?.[param];
+  if (described) return described;
   const label = argLabel(param === "id" ? owner : resource, param);
   return `The ${label.slice(1, -1).replace(/-/g, " ")}'s ${param === "app_user_id" ? "app user ID" : "id"}`;
 }
