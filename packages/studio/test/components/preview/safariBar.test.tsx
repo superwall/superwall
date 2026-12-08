@@ -22,7 +22,7 @@ describe("SafariBottomBar", () => {
     expect(bar.style.bottom).toBe("34px");
     expect(bar.style.height).toBe("48px");
     expect(bar.style.paddingLeft).toBe("34px");
-    expect(bar.style.gap).toBe("8px");
+    expect(bar.style.gap).toBe("7px");
     expect(bar.style.color).toBe("rgb(0, 0, 0)");
     expect(screen.getByText(SAFARI_HOST)).toBeTruthy();
     expect(screen.queryByTestId("safari-progress")).toBeNull();

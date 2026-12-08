@@ -34,9 +34,9 @@ const HOME_INDICATOR_INSET = 34;
 
 export const SHEET_CLOSE_MS = 590;
 
-export const SWITCH_MS = 400;
+export const SWITCH_MS = 680;
 
-const GHOST_MS = SAFARI_LOAD_MS + 240;
+const GHOST_MS = SWITCH_MS + SAFARI_LOAD_MS;
 
 const ALERT_CLOSE_MS = 200;
 
@@ -214,7 +214,7 @@ const DrawnSafari = ({
   const loaded = useLoaded(SAFARI_LOAD_MS);
   return (
     <div
-      className={`pointer-events-none absolute inset-0 ${leaving ? "sw-switch-away" : "sw-switch-arrive"}`}
+      className={`pointer-events-none absolute inset-0 ${leaving ? "sw-switch-away sw-switch-back" : "sw-switch-arrive"}`}
       data-testid={leaving ? "leaving-safari" : "arriving-safari"}
       style={{ "--sw-switch-radius": `${radius}px` } as React.CSSProperties}
     >
@@ -231,6 +231,44 @@ const DrawnSafari = ({
       )}
     </div>
   );
+};
+
+const TRANSPARENT = new Set(["", "transparent", "rgba(0, 0, 0, 0)"]);
+
+export const pageColorOf = (frame: HTMLIFrameElement | null | undefined): string | undefined => {
+  try {
+    const doc = frame?.contentDocument;
+    const view = doc?.defaultView;
+    if (!doc || !view) return undefined;
+    for (const element of [doc.body, doc.documentElement]) {
+      if (!element) continue;
+      const color = view.getComputedStyle(element).backgroundColor;
+      if (!TRANSPARENT.has(color)) return color;
+    }
+    return undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+const PAGE_COLOR_MS = 400;
+
+const usePageColor = (
+  page: React.RefObject<HTMLDivElement | null>,
+  active: boolean,
+): string | undefined => {
+  const [color, setColor] = React.useState<string | undefined>(undefined);
+  React.useEffect(() => {
+    if (!active) return;
+    const sample = () => {
+      const frames = page.current?.querySelectorAll("iframe");
+      setColor(pageColorOf(frames?.[frames.length - 1]));
+    };
+    sample();
+    const timer = setInterval(sample, PAGE_COLOR_MS);
+    return () => clearInterval(timer);
+  }, [page, active]);
+  return active ? color : undefined;
 };
 
 type Frame = {
@@ -314,6 +352,8 @@ export const DeviceFrame = ({
   const visible = frames.findLast((frame) => frame.ready);
 
   const layout = shownBrowser.layout;
+  const pageRef = React.useRef<HTMLDivElement>(null);
+  const pageColor = usePageColor(pageRef, layout !== undefined);
   const sheet = layout ? undefined : presentationRect(presentation, { width, height });
   const navigationBar = landscape || layout ? 0 : (chrome?.navigationBarHeight ?? 0);
   const page = sheet ?? {
@@ -354,13 +394,13 @@ export const DeviceFrame = ({
           shownBrowser.motion === "away" || hostedOpen
             ? "sw-switch-away"
             : shownBrowser.motion === "arrive" || hostedBack
-              ? "sw-switch-arrive"
+              ? "sw-switch-arrive sw-switch-back"
               : ""
         }`}
         data-testid="device-screen"
         style={
           {
-            background: layout ? (dark ? "#000000" : "#ffffff") : undefined,
+            background: layout ? (pageColor ?? (dark ? "#000000" : "#ffffff")) : undefined,
             "--sw-switch-radius": `${switchRadius}px`,
           } as React.CSSProperties
         }
@@ -390,6 +430,7 @@ export const DeviceFrame = ({
           </div>
         )}
         <div
+          ref={pageRef}
           className="absolute overflow-hidden"
           data-testid="presentation-page"
           style={{

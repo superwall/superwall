@@ -4,6 +4,7 @@ import { createHostState, recordingDelegate, type HostState } from "@superwall/h
 import {
   DeviceFrame,
   DevicePlaceholder,
+  pageColorOf,
   SHEET_CLOSE_MS,
   SWITCH_MS,
 } from "../../../src/components/preview/DeviceFrame";
@@ -350,15 +351,43 @@ describe("DeviceFrame in a browser", () => {
     vi.useRealTimers();
   });
 
+  it("paints the screen around a Safari page in the page's own background", () => {
+    vi.useFakeTimers();
+    render(
+      <DeviceFrame
+        {...props}
+        browser={{ kind: "phone", top: 64, bottom: 98, statusBar: 64, right: 0 }}
+      />,
+    );
+    const page = document.createElement("div");
+    page.style.backgroundColor = "rgb(253, 253, 247)";
+    Object.defineProperty(frames()[0], "contentDocument", {
+      value: { body: page, documentElement: null, defaultView: window },
+    });
+    act(() => vi.advanceTimersByTime(400));
+    expect(screen.getByTestId("device-screen").style.background).toBe("rgb(253, 253, 247)");
+    vi.useRealTimers();
+  });
+
+  it("falls back to white around a Safari page it cannot read", () => {
+    render(
+      <DeviceFrame
+        {...props}
+        browser={{ kind: "phone", top: 64, bottom: 98, statusBar: 64, right: 0 }}
+      />,
+    );
+    expect(screen.getByTestId("device-screen").style.background).toBe("rgb(255, 255, 255)");
+  });
+
   it("fits the page between the bars the browser reserves", () => {
     render(
       <DeviceFrame
         {...props}
-        browser={{ kind: "phone", top: 64, bottom: 84, statusBar: 64, right: 0 }}
+        browser={{ kind: "phone", top: 64, bottom: 98, statusBar: 64, right: 0 }}
       />,
     );
     expect(screen.getByTestId("presentation-page").style.top).toBe("64px");
-    expect(frames()[0].getAttribute("height")).toBe(String(device.height - 64 - 84));
+    expect(frames()[0].getAttribute("height")).toBe(String(device.height - 64 - 98));
   });
 
   it("draws the tablet bar under the status bar, and the desktop bar with traffic lights", () => {
@@ -687,6 +716,8 @@ describe("DeviceFrame switching to Safari", () => {
     const view = render(<DeviceFrame {...props} />);
     view.rerender(<DeviceFrame {...props} browser={phone} backTo="Headless SW" />);
     expect(screenClass()).toContain("sw-switch-away");
+    expect(screenClass()).not.toContain("sw-switch-back");
+    expect(screen.getByTestId("arriving-safari").className).not.toContain("sw-switch-back");
     expect(screen.queryByTestId("status-breadcrumb")).toBeNull();
     act(() => vi.advanceTimersByTime(SWITCH_MS));
     expect(screen.getByTestId("status-breadcrumb").textContent).toBe("Headless SW");
@@ -698,8 +729,10 @@ describe("DeviceFrame switching to Safari", () => {
     view.rerender(<DeviceFrame {...props} />);
     expect(browserOf()).toBeNull();
     expect(screenClass()).toContain("sw-switch-arrive");
+    expect(screenClass()).toContain("sw-switch-back");
     const leaving = screen.getByTestId("leaving-safari");
     expect(leaving.className).toContain("sw-switch-away");
+    expect(leaving.className).toContain("sw-switch-back");
     expect(screen.queryByTestId("safari-progress")).toBeNull();
     expect(screen.queryByTestId("status-breadcrumb")).toBeNull();
     act(() => vi.advanceTimersByTime(SWITCH_MS));
@@ -768,5 +801,41 @@ describe("DeviceFrame switching to Safari", () => {
     expect(screen.getByTestId("purchased-alert").dataset.sheet).toBe("hosted");
     await act(async () => vi.advanceTimersByTime(SHEET_CLOSE_MS));
     expect(screen.queryByTestId("hosted-checkout")).toBeNull();
+  });
+});
+
+const frameWith = (body: string, html: string): HTMLIFrameElement => {
+  const frame = document.createElement("iframe");
+  document.body.append(frame);
+  const doc = frame.contentDocument;
+  if (!doc) throw new Error("iframe without a document");
+  doc.body.style.backgroundColor = body;
+  doc.documentElement.style.backgroundColor = html;
+  return frame;
+};
+
+describe("pageColorOf", () => {
+  afterEach(() => {
+    for (const frame of document.querySelectorAll("iframe")) frame.remove();
+  });
+
+  it("reads the body's background, then the document's", () => {
+    expect(pageColorOf(frameWith("rgb(1, 2, 3)", "rgb(4, 5, 6)"))).toBe("rgb(1, 2, 3)");
+    expect(pageColorOf(frameWith("transparent", "rgb(4, 5, 6)"))).toBe("rgb(4, 5, 6)");
+    expect(pageColorOf(frameWith("transparent", "transparent"))).toBeUndefined();
+  });
+
+  it("reads nothing from a missing or cross-origin page", () => {
+    expect(pageColorOf(undefined)).toBeUndefined();
+    expect(pageColorOf(null)).toBeUndefined();
+    const sealed = document.createElement("iframe");
+    Object.defineProperty(sealed, "contentDocument", {
+      get: () => {
+        throw new Error("cross-origin");
+      },
+    });
+    expect(pageColorOf(sealed)).toBeUndefined();
+    const detached = document.createElement("iframe");
+    expect(pageColorOf(detached)).toBeUndefined();
   });
 });

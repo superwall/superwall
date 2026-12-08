@@ -44,7 +44,7 @@ export const HostedCheckout = ({
   const leave = () => onSettle(pay.dismissed);
   return (
     <div
-      className={`absolute inset-0 ${closing ? "sw-switch-away" : "sw-switch-arrive"}`}
+      className={`absolute inset-0 ${closing ? "sw-switch-away sw-switch-back" : "sw-switch-arrive"}`}
       data-testid="hosted-checkout"
       data-step={pay.step}
       data-state={closing ? "closed" : "open"}

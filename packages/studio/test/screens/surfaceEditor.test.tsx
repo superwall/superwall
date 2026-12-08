@@ -602,7 +602,7 @@ describe("SurfaceEditor's smaller states", () => {
     expect(screen.getByTestId("device-chrome")).toBeDefined();
     expect(screen.getByTestId("browser-bottom-bar")).toBeDefined();
     expect(preview().getAttribute("width")).toBe("402");
-    expect(preview().getAttribute("height")).toBe(String(874 - 64 - 84));
+    expect(preview().getAttribute("height")).toBe(String(874 - 64 - 98));
     expect(screen.getByTestId("presentation-page").style.top).toBe("64px");
     expect(screen.queryByRole("status", { name: /In (app|browser)/ })).toBeNull();
     const host = hostOf(preview());
@@ -721,7 +721,7 @@ describe("SurfaceEditor's smaller states", () => {
     expect(screen.getByTestId("device-frame").getAttribute("data-browser")).toBe("phone");
     expect(screen.getByTestId("browser-bottom-bar")).toBeDefined();
     expect(screen.getAllByTitle("plus-upgrade preview")).toEqual([frame]);
-    expect(frame.getAttribute("height")).toBe(String(874 - 64 - 84));
+    expect(frame.getAttribute("height")).toBe(String(874 - 64 - 98));
 
     await send([view("index", 0, "back")]);
     expect(await screen.findByText("Back in the app")).toBeDefined();

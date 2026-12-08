@@ -4,32 +4,91 @@ export const SAFARI_HOST = "superwall.com";
 
 export const SAFARI_LOAD_MS = 800;
 
-const BAR = { inset: 34, button: 48, gap: 8, bottom: 34 } as const;
+const BAR = { inset: 34, button: 48, gap: 7, bottom: 34 } as const;
 
-const LIGHT_GLASS: React.CSSProperties = {
-  background: "rgba(246, 246, 246, 0.62)",
-  backdropFilter: "blur(24px) saturate(180%)",
-  WebkitBackdropFilter: "blur(24px) saturate(180%)",
-  boxShadow:
-    "inset 0 1px 0.5px rgba(255, 255, 255, 0.95), inset 0 -1px 0.5px rgba(255, 255, 255, 0.85), 0 0 0 0.5px rgba(0, 0, 0, 0.07), 0 2px 8px rgba(0, 0, 0, 0.05)",
+type GlassTone = {
+  base: string;
+  rim: string;
+  shadow: string;
 };
 
-const DARK_GLASS: React.CSSProperties = {
-  background: "rgba(44, 44, 46, 0.62)",
-  backdropFilter: "blur(24px) saturate(180%)",
-  WebkitBackdropFilter: "blur(24px) saturate(180%)",
-  boxShadow:
-    "inset 0 1px 0.5px rgba(255, 255, 255, 0.22), inset 0 -1px 0.5px rgba(255, 255, 255, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.4), 0 2px 8px rgba(0, 0, 0, 0.2)",
+const GLASS: Record<"light" | "dark", GlassTone> = {
+  light: {
+    base: "rgba(255, 255, 255, 0.02)",
+    rim: "linear-gradient(to bottom, rgba(0, 0, 0, 0.06), rgba(0, 0, 0, 0.19) 32%, rgba(0, 0, 0, 0.19) 68%, rgba(0, 0, 0, 0.08))",
+    shadow:
+      "inset 0 1px 0 rgba(255, 255, 255, 1), inset 0 -1px 0 rgba(255, 255, 255, 0.95), inset 0 0 16px 2px rgba(0, 0, 0, 0.032), 0 4px 9px -3px rgba(0, 0, 0, 0.035)",
+  },
+  dark: {
+    base: "rgba(255, 255, 255, 0.07)",
+    rim: "linear-gradient(to bottom, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.1) 32%, rgba(255, 255, 255, 0.1) 68%, rgba(255, 255, 255, 0.16))",
+    shadow:
+      "inset 0 0.67px 0 rgba(255, 255, 255, 0.28), inset 0 -1px 0 rgba(255, 255, 255, 0.14), inset 0 0 18px 1px rgba(255, 255, 255, 0.03), 0 5px 14px -3px rgba(0, 0, 0, 0.4)",
+  },
 };
 
-const Svg = ({ size, children }: React.PropsWithChildren<{ size: number }>) => (
+const RIM_MASK = "linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)";
+
+const Glass = ({
+  tone,
+  className,
+  style,
+  children,
+}: React.PropsWithChildren<{
+  tone: GlassTone;
+  className?: string;
+  style?: React.CSSProperties;
+}>) => (
+  <div
+    className={`relative ${className ?? ""}`}
+    data-glass=""
+    style={{
+      borderRadius: BAR.button / 2,
+      height: BAR.button,
+      background: tone.base,
+      backdropFilter: "blur(2px)",
+      WebkitBackdropFilter: "blur(2px)",
+      boxShadow: tone.shadow,
+      ...style,
+    }}
+  >
+    <span
+      aria-hidden="true"
+      className="pointer-events-none absolute"
+      style={{
+        inset: -0.67,
+        borderRadius: BAR.button / 2 + 0.67,
+        padding: 0.67,
+        background: tone.rim,
+        WebkitMask: RIM_MASK,
+        WebkitMaskComposite: "xor",
+        mask: RIM_MASK,
+        maskComposite: "exclude",
+      }}
+    />
+    {children}
+  </div>
+);
+
+const Glyph = ({
+  width,
+  height,
+  viewBox,
+  weight = 1.7,
+  children,
+}: React.PropsWithChildren<{
+  width: number;
+  height: number;
+  viewBox: string;
+  weight?: number;
+}>) => (
   <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
+    width={width}
+    height={height}
+    viewBox={viewBox}
     fill="none"
     stroke="currentColor"
-    strokeWidth={2}
+    strokeWidth={weight}
     strokeLinecap="round"
     strokeLinejoin="round"
     className="shrink-0"
@@ -40,46 +99,47 @@ const Svg = ({ size, children }: React.PropsWithChildren<{ size: number }>) => (
 );
 
 const PageMenu = () => (
-  <Svg size={20}>
-    <path d="M3.5 6.5h17" />
-    <path d="M3.5 12h17" />
-    <path d="M3.5 17.5h11" />
-  </Svg>
+  <Glyph width={16.4} height={12.2} viewBox="0 0 16.4 12.2">
+    <path d="M0.85 0.85H15.55" />
+    <path d="M0.85 6.05H15.55" />
+    <path d="M0.85 11.25H9.45" />
+  </Glyph>
 );
 
 const Reload = () => (
-  <Svg size={21}>
-    <path d="M19.5 12.5a7.5 7.5 0 1 1-2.6-6.2" />
-    <path d="M17.5 2.5v4.2h-4.2" />
-  </Svg>
+  <Glyph width={18} height={20} viewBox="-9 -11 18 20">
+    <path d="M7.2 1.2A7.3 7.3 0 1 1 0 -7.3" />
+    <path d="M-2.6 -10.2L1 -7.1L-2.2 -3.6" />
+  </Glyph>
 );
 
 const Stop = () => (
-  <Svg size={20}>
-    <path d="M6 6l12 12M18 6 6 18" />
-  </Svg>
+  <Glyph width={16} height={16} viewBox="-8 -8 16 16">
+    <path d="M-5.5 -5.5L5.5 5.5M5.5 -5.5L-5.5 5.5" />
+  </Glyph>
 );
 
 const Back = () => (
-  <Svg size={26}>
-    <path d="m14.5 5.5-6.5 6.5 6.5 6.5" />
-  </Svg>
+  <Glyph width={20} height={20} viewBox="-10 -10 20 20" weight={2.1}>
+    <path d="M3.3 -8.5L-5.8 0L3.3 8.5" />
+  </Glyph>
 );
 
 const TabsGlyph = () => (
-  <Svg size={24}>
-    <rect x="7.5" y="7.5" width="13" height="13" rx="3" />
-    <path d="M16.5 4.5c-.4-1-1.3-1.5-2.5-1.5H6c-1.7 0-3 1.3-3 3v8c0 1.2.6 2.1 1.5 2.5" />
-  </Svg>
+  <Glyph width={26} height={26} viewBox="-12 -12 26 26">
+    <path d="M6.2 -5.4V-7.6A2.9 2.9 0 0 0 3.3 -10.5H-7.6A2.9 2.9 0 0 0 -10.5 -7.6V3.1A2.9 2.9 0 0 0 -7.6 6H-5.2" />
+    <rect x="-5.2" y="-5.5" width="16.7" height="16" rx="2.9" />
+  </Glyph>
 );
 
-const Circle = ({ glass, children }: React.PropsWithChildren<{ glass: React.CSSProperties }>) => (
-  <div
-    className="flex shrink-0 items-center justify-center rounded-full"
-    style={{ width: BAR.button, height: BAR.button, ...glass }}
+const Circle = ({ tone, children }: React.PropsWithChildren<{ tone: GlassTone }>) => (
+  <Glass
+    tone={tone}
+    className="flex shrink-0 items-center justify-center"
+    style={{ width: BAR.button }}
   >
     {children}
-  </div>
+  </Glass>
 );
 
 export const SafariBottomBar = ({
@@ -92,7 +152,7 @@ export const SafariBottomBar = ({
   theme?: "light" | "dark";
 }) => {
   const dark = theme === "dark";
-  const glass = dark ? DARK_GLASS : LIGHT_GLASS;
+  const tone = GLASS[theme];
   const ink = dark ? "#ffffff" : "#000000";
   return (
     <div
@@ -110,44 +170,44 @@ export const SafariBottomBar = ({
           '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif',
       }}
     >
-      <Circle glass={glass}>
-        <span style={{ color: dark ? "rgba(255,255,255,0.3)" : "rgba(0,0,0,0.22)" }}>
+      <Circle tone={tone}>
+        <span className="flex" style={{ color: dark ? "#5b5b5e" : "#cdcdcc" }}>
           <Back />
         </span>
       </Circle>
-      <div
-        className="relative flex min-w-0 flex-1 items-center overflow-hidden"
-        style={{
-          height: BAR.button,
-          borderRadius: BAR.button / 2,
-          paddingLeft: 18,
-          paddingRight: 16,
-          ...glass,
-        }}
+      <Glass
+        tone={tone}
+        className="flex min-w-0 flex-1 items-center"
+        style={{ paddingLeft: 17.4, paddingRight: 13.4 }}
       >
         <PageMenu />
         <span
           className="min-w-0 flex-1 truncate text-center"
-          style={{ fontSize: 17, letterSpacing: -0.43, fontWeight: 400 }}
+          style={{ fontSize: 17, letterSpacing: -0.43, fontWeight: 500 }}
         >
           {host}
         </span>
-        {loading ? <Stop /> : <Reload />}
+        <span className="flex w-[18px] justify-center">{loading ? <Stop /> : <Reload />}</span>
         {loading && (
           <span
-            className="sw-safari-progress absolute bottom-0 left-0"
-            data-testid="safari-progress"
-            style={
-              {
-                height: 2.5,
-                background: "#0a84ff",
-                "--sw-safari-load": `${SAFARI_LOAD_MS}ms`,
-              } as React.CSSProperties
-            }
-          />
+            className="pointer-events-none absolute inset-0 overflow-hidden"
+            style={{ borderRadius: "inherit" }}
+          >
+            <span
+              className="sw-safari-progress absolute bottom-0 left-0"
+              data-testid="safari-progress"
+              style={
+                {
+                  height: 2.5,
+                  background: "#0a84ff",
+                  "--sw-safari-load": `${SAFARI_LOAD_MS}ms`,
+                } as React.CSSProperties
+              }
+            />
+          </span>
         )}
-      </div>
-      <Circle glass={glass}>
+      </Glass>
+      <Circle tone={tone}>
         <TabsGlyph />
       </Circle>
     </div>
