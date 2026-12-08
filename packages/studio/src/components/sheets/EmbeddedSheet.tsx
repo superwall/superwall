@@ -245,15 +245,11 @@ const Summary = ({ sheet, now }: { sheet: PurchaseSheet; now: Date | undefined }
 const Compact = ({
   sheet,
   now,
-  busy,
-  onApplePay,
-  onOtherWay,
+  onPay,
 }: {
   sheet: PurchaseSheet;
   now: Date | undefined;
-  busy: boolean;
-  onApplePay: () => void;
-  onOtherWay: () => void;
+  onPay: () => void;
 }) => {
   const quote = React.useMemo(() => quoteFor(sheet.product, now), [sheet.product, now]);
   const subscription = quote.period !== undefined;
@@ -298,32 +294,28 @@ const Compact = ({
         type="button"
         aria-label="Pay with Apple Pay"
         data-testid="express-apple-pay"
-        disabled={busy}
-        onClick={onApplePay}
-        className="flex items-center justify-center"
+        onClick={onPay}
+        className="flex cursor-pointer items-center justify-center"
         style={{
           marginTop: 32,
           height: 54,
           borderRadius: 5,
           background: "#000000",
           color: "#ffffff",
-          cursor: busy ? "default" : "pointer",
         }}
       >
         <ApplePayMark height={26} />
       </button>
       <button
         type="button"
-        disabled={busy}
-        onClick={onOtherWay}
-        className="flex items-center justify-center"
+        onClick={onPay}
+        className="flex cursor-pointer items-center justify-center"
         style={{
           marginTop: 10,
           height: 54,
           borderRadius: 5,
           background: "rgba(26, 26, 26, 0.05)",
           ...type(16, 400, 20.8, INK_SOLID),
-          cursor: busy ? "default" : "pointer",
         }}
       >
         Pay another way
@@ -352,7 +344,6 @@ export const EmbeddedSheet = ({
   cornerRadius = 54,
   appName = "Your App",
   wallet = false,
-  onApplePay,
   now,
   onBackdrop,
   onSettle,
@@ -362,7 +353,6 @@ export const EmbeddedSheet = ({
   cornerRadius?: number;
   appName?: string;
   wallet?: boolean;
-  onApplePay?: () => void;
   now?: Date;
   onBackdrop?: (outcome: PurchaseOutcome | null) => void;
   onSettle: (outcome: PurchaseOutcome) => void;
@@ -379,8 +369,6 @@ export const EmbeddedSheet = ({
   const busy = step === "processing" || step === "paid";
   const subscription = quote.period !== undefined;
   const ios = sheet.platform === "iOS";
-  const [expanded, setExpanded] = React.useState(!wallet);
-  const applePay = onApplePay ?? (() => {});
 
   const switchCard = () => {
     setFailing((value) => !value);
@@ -462,14 +450,8 @@ export const EmbeddedSheet = ({
             </svg>
           </button>
         </div>
-        {!expanded ? (
-          <Compact
-            sheet={sheet}
-            now={now}
-            busy={busy}
-            onApplePay={applePay}
-            onOtherWay={() => setExpanded(true)}
-          />
+        {wallet ? (
+          <Compact sheet={sheet} now={now} onPay={() => onSettle("completed")} />
         ) : (
           <div
             className="min-h-0 overflow-y-auto"
@@ -485,42 +467,6 @@ export const EmbeddedSheet = ({
                 borderTop: `1px solid ${HAIRLINE}`,
               }}
             >
-              {wallet && (
-                <>
-                  <button
-                    type="button"
-                    aria-label="Pay with Apple Pay"
-                    data-testid="express-apple-pay"
-                    disabled={busy}
-                    onClick={applePay}
-                    className="flex w-full items-center justify-center"
-                    style={{
-                      height: 54,
-                      borderRadius: 6,
-                      background: "#000000",
-                      color: "#ffffff",
-                      cursor: busy ? "default" : "pointer",
-                    }}
-                  >
-                    <ApplePayMark height={24} />
-                  </button>
-                  <div
-                    className="relative flex items-center justify-center"
-                    style={{ marginTop: 17, height: 49 }}
-                  >
-                    <span
-                      className="absolute inset-x-0"
-                      style={{ top: 24, height: 1, background: "rgba(26, 26, 26, 0.1)" }}
-                    />
-                    <span
-                      className="relative bg-white"
-                      style={{ padding: "0 8px", ...type(14, 400, 18.2, INK_MUTED) }}
-                    >
-                      OR
-                    </span>
-                  </div>
-                </>
-              )}
               <div style={type(16, 500, 20.8, INK)}>Contact information</div>
               <div style={{ marginTop: 19 }}>
                 <Label>Email</Label>
@@ -592,35 +538,6 @@ export const EmbeddedSheet = ({
                     <Input value="94103" radius="0 0 6px 6px" />
                   </div>
                 </div>
-                {wallet && (
-                  <div
-                    className="flex items-center"
-                    style={{
-                      height: 51,
-                      padding: "0 16px",
-                      gap: 16,
-                      borderTop: `1px solid ${HAIRLINE}`,
-                    }}
-                  >
-                    <Radio checked={false} />
-                    <span className="flex items-center" style={{ gap: 8 }}>
-                      <span
-                        className="inline-flex items-center justify-center"
-                        aria-hidden="true"
-                        style={{
-                          width: 24,
-                          height: 16,
-                          borderRadius: 3,
-                          boxShadow: `${INK_MUTED} 0 0 0 1px inset`,
-                          color: INK_SOLID,
-                        }}
-                      >
-                        <ApplePayMark height={8} />
-                      </span>
-                      <span style={type(14, 400, 18.2, INK_SOLID)}>Apple Pay</span>
-                    </span>
-                  </div>
-                )}
               </div>
               <div
                 className="flex items-start"

@@ -617,7 +617,9 @@ describe("DeviceFrame purchase sheets", () => {
     });
     await act(async () => sheets.settle("completed"));
     expect(screen.getByRole("alertdialog", { name: "You’re all set." })).toBeDefined();
-    expect(screen.getByTestId("purchased-alert").style.background).toBe("rgba(0, 0, 0, 0.32)");
+    expect(
+      (screen.getByTestId("purchased-alert").firstElementChild as HTMLElement).style.background,
+    ).toBe("rgba(0, 0, 0, 0.32)");
   });
 
   it("draws no sheet without a store", () => {

@@ -91,8 +91,11 @@ Stripe product in Safari (teleported or on the web) when the surface's
 `checkout` is `applePay` and the Variables panel leaves Apple Pay on, Stripe's
 embedded card sheet for any other Stripe product, the App Store sheet for a
 store product on iOS, the Google Play sheet on Android, and a plain checkout
-for a `custom|` product. Paying sends `transaction_complete` (and
-`freeTrial_start` with a trial), closing the sheet `transaction_abandon`.
+for a `custom|` product. On iOS with Apple Pay on, Stripe's sheet opens on
+its Apple Pay and **Pay another way** buttons, and either one buys at once;
+otherwise it opens on the card form. Paying sends `transaction_complete` (and
+`freeTrial_start` with a trial), closing the sheet `transaction_abandon`. An
+abandoned or failed purchase also shows a toast naming the product.
 Failure is chosen inside the sheet, the way a tester does it on a device:
 tap the card number in Stripe's sheet for the declining test card, the
 payment method in Google Play's for the declining test card, or tick the

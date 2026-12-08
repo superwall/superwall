@@ -32,7 +32,7 @@ const HOME_INDICATOR_INSET = 34;
 
 export const SHEET_CLOSE_MS = 590;
 
-const ALERT_CLOSE_MS = 260;
+const ALERT_CLOSE_MS = 200;
 
 const reducedMotion = (): boolean =>
   typeof window !== "undefined" &&

@@ -757,13 +757,7 @@ describe("SurfaceEditor's smaller states", () => {
     await send([buy]);
     expect(screen.getByTestId("purchase-sheet").dataset.sheet).toBe("embedded");
     expect(screen.queryByRole("button", { name: "Complete" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Pay another way" }));
-    vi.useFakeTimers();
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Pay" })));
-    await act(async () =>
-      vi.advanceTimersByTime(EMBEDDED_TIMING.processing + EMBEDDED_TIMING.paid),
-    );
-    vi.useRealTimers();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Pay another way" })));
     expect(screen.getByTestId("purchase-sheet").dataset.state).toBe("closed");
     expect(replies()).toContain("transaction_complete");
 
@@ -851,9 +845,11 @@ describe("SurfaceEditor's smaller states", () => {
       />,
     );
     await act(async () => {});
+    expect(screen.queryByRole("switch", { name: "Payment fails" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Device"), { target: { value: "pixel-10" } });
+    await act(async () => {});
     const frame = preview();
     const host = hostOf(frame);
-    expect(screen.queryByRole("switch", { name: "Payment fails" })).toBeNull();
 
     await act(async () => {
       window.dispatchEvent(
@@ -875,7 +871,6 @@ describe("SurfaceEditor's smaller states", () => {
         }),
       );
     });
-    fireEvent.click(screen.getByRole("button", { name: "Pay another way" }));
     vi.useFakeTimers();
     fireEvent.click(screen.getByRole("button", { name: "Card number" }));
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Pay" })));

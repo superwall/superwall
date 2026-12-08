@@ -734,7 +734,7 @@
     pointer-events: none;
   }
 
-  .sw-purchased {
+  .sw-purchased-dim {
     animation: sw-pay-fade-in 260ms var(--sw-pay-dim-easing) 300ms both;
   }
 
@@ -744,8 +744,12 @@
   }
 
   .sw-purchased[data-state="closed"] {
-    animation: sw-pay-fade-out 260ms var(--sw-pay-dim-easing) both;
     pointer-events: none;
+  }
+
+  .sw-purchased[data-state="closed"] .sw-purchased-dim,
+  .sw-purchased[data-state="closed"] .sw-pay-alert {
+    animation: sw-pay-fade-out 200ms var(--sw-pay-dim-easing) both;
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -754,8 +758,10 @@
     .sw-pay-swap,
     .sw-pay-alert,
     .sw-pay-ring,
-    .sw-purchased,
-    .sw-purchased .sw-pay-alert {
+    .sw-purchased-dim,
+    .sw-purchased .sw-pay-alert,
+    .sw-purchased[data-state="closed"] .sw-purchased-dim,
+    .sw-purchased[data-state="closed"] .sw-pay-alert {
       animation: none;
     }
 

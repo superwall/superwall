@@ -309,6 +309,20 @@ const showReturned = () =>
     </ToastCard>
   ));
 
+const PURCHASE_OUTCOME = {
+  abandoned: { action: "transaction_abandon", done: "purchase abandoned." },
+  failed: { action: "transaction_fail", done: "purchase failed." },
+} as const;
+
+const showPurchaseOutcome = (outcome: keyof typeof PURCHASE_OUTCOME, productId: string) => {
+  const { action, done } = PURCHASE_OUTCOME[outcome];
+  toast.custom(() => (
+    <Toast action={action} tone="warning">
+      <InlineCode>{productId}</InlineCode> {done}
+    </Toast>
+  ));
+};
+
 let asked = 0;
 
 const ask = <T,>(
@@ -357,7 +371,11 @@ export const createStudioDelegate = (
     const notice = noticeFor(message);
     if (notice) toast.custom(() => <Notice notice={notice} />);
   },
-  purchase: (product) => sheets.open(product),
+  purchase: (product) =>
+    sheets.open(product).then((outcome) => {
+      if (outcome !== "completed") showPurchaseOutcome(outcome, product.productId);
+      return outcome;
+    }),
   restore: () => ask("restore", "restore", "purchases", RESTORE),
   close: () => {},
   openUrl: () => {},

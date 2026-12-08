@@ -121,8 +121,11 @@ export const PurchasedAlert = ({
     data-sheet={purchase.kind}
     aria-hidden={closing || undefined}
     onPointerDown={(event) => event.stopPropagation()}
-    style={{ background: DIM[purchase.platform][theme] }}
   >
+    <div
+      className="sw-purchased-dim absolute inset-0"
+      style={{ background: DIM[purchase.platform][theme] }}
+    />
     {purchase.platform === "Android" ? (
       <AndroidPurchasedAlert theme={theme} onOk={onOk} />
     ) : (

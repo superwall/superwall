@@ -29,42 +29,12 @@ describe("PurchaseSheet", () => {
     expect(screen.getByText("Acme")).toBeTruthy();
   });
 
-  it("opens Apple Pay over the Stripe sheet, returns to it when closed, and completes from it", () => {
-    vi.useFakeTimers();
+  it("buys from the Stripe sheet's Apple Pay button in one tap, with no second sheet", () => {
     const onSettle = vi.fn();
-    render(
-      <PurchaseSheet
-        sheet={{ ...sheetOf("embedded"), wallet: true }}
-        appName="Acme"
-        onSettle={onSettle}
-      />,
-    );
-    const applePay = () =>
-      fireEvent.click(screen.getByRole("button", { name: "Pay with Apple Pay" }));
-
-    applePay();
-    expect(screen.getByText("Pay Acme")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    render(<PurchaseSheet sheet={{ ...sheetOf("embedded"), wallet: true }} onSettle={onSettle} />);
+    fireEvent.click(screen.getByRole("button", { name: "Pay with Apple Pay" }));
     expect(screen.queryByTestId("apple-pay-sheet")).toBeNull();
-    expect(screen.getByTestId("embedded-wallet")).toBeTruthy();
-
-    applePay();
-    fireEvent.click(screen.getByTestId("wallet-backdrop"));
-    expect(screen.queryByTestId("apple-pay-sheet")).toBeNull();
-
-    applePay();
-    fireEvent.click(screen.getByRole("button", { name: "Cancel purchase" }));
-    expect(screen.queryByTestId("apple-pay-sheet")).toBeNull();
-    expect(onSettle).not.toHaveBeenCalled();
-
-    applePay();
-    fireEvent.click(screen.getByRole("button", { name: "Pay with Passcode" }));
-    act(() => vi.advanceTimersByTime(APPLE_PAY_TIMING.processing));
-    fireEvent.click(screen.getByTestId("wallet-backdrop"));
-    expect(screen.getByTestId("apple-pay-sheet")).toBeTruthy();
-    act(() => vi.advanceTimersByTime(APPLE_PAY_TIMING.finishing + APPLE_PAY_TIMING.done));
     expect(onSettle).toHaveBeenCalledExactlyOnceWith("completed");
-    vi.useRealTimers();
   });
 
   it("draws the App Store sheet with the app's name", () => {

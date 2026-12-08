@@ -86,19 +86,26 @@ describe("PaywallToasts", () => {
     expect(outcome).toBe("failed");
   });
 
-  it("adds no toast for how a purchase ended, since the sheet and its alert show it", async () => {
+  it("tells you when a purchase is abandoned or fails, and leaves a completed one to its alert", async () => {
     const sheets = createPurchaseSheetStore();
     const delegate = createStudioDelegate(undefined, undefined, sheets);
     render(<PaywallToasts surfaceKey="a/pro" />);
-    for (const outcome of ["completed", "abandoned", "failed"] as const) {
+    const settle = async (outcome: "completed" | "abandoned" | "failed") => {
       await act(async () => {
         void delegate.purchase(product);
       });
       await act(async () => sheets.settle(outcome));
-    }
-    await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
-    expect(screen.queryByText(/Purchase (complete|abandoned|failed)/)).toBeNull();
-    expect(screen.queryByText(/transaction_/)).toBeNull();
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+    };
+
+    await settle("completed");
+    expect(screen.queryByText(/purchase (abandoned|failed)/)).toBeNull();
+
+    await settle("abandoned");
+    expect(await screen.findByText(/purchase abandoned\./)).toBeTruthy();
+
+    await settle("failed");
+    expect(await screen.findByText(/purchase failed\./)).toBeTruthy();
   });
 
   it("asks you whether a restore finds anything", async () => {

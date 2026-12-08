@@ -623,6 +623,10 @@ state, delegate })` answers the handshake, streams variables as a patch, and
     the framework's sheet shell, Google Play follows Play's billing sheet
     (not captured), and the custom store sheet is a studio-styled stand-in
     since every vendor's checkout differs. Pay completes and closing abandons.
+    With the wallet on (iOS, Apple Pay on), Stripe's sheet opens on its
+    compact Apple Pay / Pay another way view and either button completes at
+    once, so a test purchase is one tap; the card form is the view without
+    the wallet.
     Failure is chosen inside a sheet, never by a studio switch: Stripe's card
     number toggles to the declining test card, Google Play's payment method
     to its declining test card, and the custom store sheet has a decline box;
@@ -633,8 +637,9 @@ state, delegate })` answers the handshake, streams variables as a patch, and
     settle of any sheet but the App Store's (which ends in the alert itself)
     is kept as `getPurchased()` until `acknowledge()`, the next purchase or a
     reset, and `DeviceFrame` draws `PurchasedAlert` over it: iOS's "You’re all
-    set." alert, or Android's dialog. The paywall stays put and no toast names
-    the outcome. For these sheets to open at all, the
+    set." alert, or Android's dialog. The paywall stays put. An `abandoned`
+    or `failed` outcome is also named in a toast by `createStudioDelegate`,
+    since the paywall shows nothing for it. For these sheets to open at all, the
     framework's `usePurchase` sends Stripe and custom store purchases to the
     host's `purchase` when `hostOf()` is `"studio"`, instead of running a real
     checkout inside the preview.
