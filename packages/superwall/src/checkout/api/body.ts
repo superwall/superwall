@@ -117,6 +117,29 @@ export const attributionOf = (
   };
 };
 
+export const USER_ATTRIBUTES_MAX_BYTES = 64 * 1024;
+
+export const teleportUserAttributesOf = (
+  user: Record<string, unknown>,
+): Record<string, string | number | boolean> | undefined => {
+  const entries = Object.entries(user).filter(
+    (entry): entry is [string, string | number | boolean] =>
+      typeof entry[1] === "string" ||
+      typeof entry[1] === "boolean" ||
+      (typeof entry[1] === "number" && Number.isFinite(entry[1])),
+  );
+  if (entries.length === 0) return undefined;
+  const attributes = Object.fromEntries(entries);
+  const bytes = new TextEncoder().encode(JSON.stringify(attributes)).length;
+  if (bytes > USER_ATTRIBUTES_MAX_BYTES) {
+    console.warn(
+      `The user attributes are ${bytes} bytes, over the ${USER_ATTRIBUTES_MAX_BYTES}-byte limit; creating the teleport without them.`,
+    );
+    return undefined;
+  }
+  return attributes;
+};
+
 export const productContextOf = (product: SuperwallProduct, productIdentifier: string) => {
   const variables = product.variables;
   return {

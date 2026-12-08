@@ -29,6 +29,7 @@ type Fixture = {
   device?: Record<string, unknown>;
   postPurchase?: "dismiss" | "stay";
   fallbackPrice?: string;
+  user?: Record<string, unknown>;
 };
 
 const products = (fallbackPrice: string | undefined) => {
@@ -53,6 +54,7 @@ const fakeSession = ({
   postPurchase,
   fallbackPrice = "$39.99",
   trial = { eligible: false },
+  user = { appUserId: "user_1" },
 }: Fixture = {}) => {
   const posted: Record<string, unknown>[] = [];
   const handlers = new Map<string, Set<() => void>>();
@@ -67,7 +69,7 @@ const fakeSession = ({
           sdkVersionPadded: "004.018.000",
           ...device,
         },
-        user: { appUserId: "user_1" },
+        user,
         params: {},
         ...products(fallbackPrice),
         introductoryOffer: trial,
@@ -1255,6 +1257,72 @@ const patchOf = (message: Record<string, unknown> | undefined): unknown => {
   const binary = atob(encoded.replaceAll("-", "+").replaceAll("_", "/"));
   return JSON.parse(new TextDecoder().decode(Uint8Array.from(binary, (c) => c.charCodeAt(0))));
 };
+
+describe("the user attributes a teleport stores", () => {
+  const createBody = async (user: Record<string, unknown>) => {
+    const calls = api({
+      "checkout/teleport": created,
+      "checkout/teleport/status": { status: "pending" },
+    });
+    const teleporter = appTeleport(fakeSession({ user }).session);
+    void teleporter.begin({ productReference: "card", query: {} });
+    await settle();
+    teleporter.cancel();
+    const create = calls.find((call) => call.path === "checkout/teleport");
+    return (create?.body as { context: Record<string, unknown> } | undefined)?.context ?? {};
+  };
+
+  it("sends the user's flat values beside the identity", async () => {
+    const context = await createBody({
+      appUserId: "user_1",
+      email: "shopper@example.com",
+      plan: "family",
+      kids: 2,
+      premium: false,
+    });
+    expect(context.userAttributes).toEqual({
+      appUserId: "user_1",
+      email: "shopper@example.com",
+      plan: "family",
+      kids: 2,
+      premium: false,
+    });
+    expect(context.identity).toMatchObject({ appUserId: "user_1", email: "shopper@example.com" });
+  });
+
+  it("leaves out nested values, lists, null and numbers JSON can't carry", async () => {
+    const context = await createBody({
+      plan: "family",
+      address: { city: "Lisbon" },
+      kids: ["a", "b"],
+      nickname: null,
+      score: Number.NaN,
+      limit: Number.POSITIVE_INFINITY,
+      missing: undefined,
+    });
+    expect(context.userAttributes).toEqual({ plan: "family" });
+  });
+
+  it("sends no attributes when the user has no flat values", async () => {
+    const context = await createBody({ address: { city: "Lisbon" }, nickname: null });
+    expect(context).not.toHaveProperty("userAttributes");
+    expect(context).toHaveProperty("identity");
+  });
+
+  it("drops the whole snapshot when it is over 64 KiB, and still creates the teleport", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const context = await createBody({ plan: "family", notes: "x".repeat(64 * 1024) });
+    expect(context).not.toHaveProperty("userAttributes");
+    expect(context).toHaveProperty("identity");
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("over the 65536-byte limit"));
+  });
+
+  it("keeps a snapshot right at the limit", async () => {
+    const padding = 64 * 1024 - JSON.stringify({ notes: "" }).length;
+    const context = await createBody({ notes: "x".repeat(padding) });
+    expect(JSON.stringify(context.userAttributes)).toHaveLength(64 * 1024);
+  });
+});
 
 describe("a prepared teleport", () => {
   const second = { teleportId: "v1:tp2", url: "https://acme.superwall.app/sw-teleport/v1:tp2" };

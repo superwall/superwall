@@ -7,7 +7,7 @@ import {
   type SuperwallRuntimeSnapshot,
 } from "@superwall/runtime";
 import { platformOf } from "../../device";
-import { attributionOf } from "../api/body";
+import { attributionOf, teleportUserAttributesOf } from "../api/body";
 import { attachCheckoutMetadata } from "../api/metadata";
 import { asString } from "../api/decode";
 import { joinAttempt, leadOf, reportWebFailure, type PurchaseAttempt } from "../events";
@@ -665,11 +665,15 @@ export const createAppTeleporter = (paywall: TeleportSession): AppTeleport => {
     const snapshot = paywall.getSnapshot();
     const freeTrial = freeTrialFor(resolved, snapshot);
     presentationId ??= uuid();
+    const userAttributes = teleportUserAttributesOf(snapshot.user);
     const created = await createTeleport(publicApiKey(), {
       route: target,
       ...(productReference === undefined ? {} : { productReference }),
       presentationId,
-      context: attributionOf(snapshot, { freeTrial }),
+      context: {
+        ...attributionOf(snapshot, { freeTrial }),
+        ...(userAttributes === undefined ? {} : { userAttributes }),
+      },
       session: { query },
     });
     return { ...created, route: target, freeTrial, queryBase: query };

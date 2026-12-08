@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import * as fs from "node:fs";
+import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, test } from "node:test";
 import { command as upgrade } from "@/commands/support/upgrade";
@@ -71,7 +72,13 @@ test("an unreachable registry is an error, not a silent no-op", async () => {
 test("installs the newer version globally, then its skills", async () => {
   useHome();
   useFetch([{ match: REGISTRY, body: { version: "99.0.0" } }]);
-  const bin = useBin({ npm: 'if [ "$1" = prefix ]; then dirname "$0"; fi' });
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "sw-npm-root-"));
+  fs.mkdirSync(path.join(root, "superwall"));
+  fs.writeFileSync(path.join(root, "superwall", "cli.js"), "");
+  runningVia(path.join(root, "superwall", "cli.js"));
+  const bin = useBin({
+    npm: `if [ "$1" = root ]; then echo "${root}"; exit 0; fi\nif [ "$1" = prefix ]; then dirname "$0"; fi`,
+  });
   fs.mkdirSync(path.join(bin, "bin"));
   fs.writeFileSync(
     path.join(bin, "bin", "superwall"),
@@ -81,7 +88,8 @@ test("installs the newer version globally, then its skills", async () => {
 
   const result = await runCommand(upgrade, { json: true });
 
-  assert.deepEqual(result.json, { upgraded: true, from: VERSION, to: "99.0.0", skills: "updated" });
+  assert.deepEqual(result.json, { upgraded: true, from: VERSION, to: "99.0.0", via: "npm", skills: "updated" });
+  fs.rmSync(root, { recursive: true, force: true });
 });
 
 test("a failed install reports what npm said", async () => {
