@@ -257,6 +257,15 @@ export const IosRing = ({ color, size = 26 }: { color: string; size?: number }) 
     className="sw-pay-ring"
     style={{ color }}
   >
-    <circle cx="13" cy="13" r="11.5" stroke="currentColor" strokeWidth="1.2" fill="none" />
+    <circle
+      cx="13"
+      cy="13"
+      r="11.5"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeDasharray="54 18.3"
+      fill="none"
+    />
   </svg>
 );

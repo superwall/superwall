@@ -726,7 +726,12 @@ test("the studio relays the API's private-beta refusal verbatim", async () => {
 });
 
 const PROJECTS = {
-  data: [{ id: "9", applications: [{ id: 42, platform: "ios", apple_url_scheme: "acme" }] }],
+  data: [
+    {
+      id: "9",
+      applications: [{ id: 42, name: "Acme", platform: "ios", apple_url_scheme: "acme" }],
+    },
+  ],
   has_more: false,
 };
 
@@ -756,7 +761,7 @@ test("appScheme names the Info.plist whose App Transport Security blocks the dev
   assert.deepEqual(scheme, { scheme: "acme", source: "app", blocksLocalNetworking: plist });
 });
 
-test("samples carry the app's live properties and the products its project sells", async () => {
+test("samples carry the app's name, live properties and the products its project sells", async () => {
   const api = await startApi();
   api.gate = (url) =>
     url.startsWith("/v2/users/device-properties-sample?application_id=42")
@@ -796,6 +801,7 @@ test("samples carry the app's live properties and the products its project sells
     pro_annual: { name: "Pro Annual", stores: ["app-store"] },
     grant: {},
   });
+  assert.equal(samples?.appName, "Acme");
   assert.equal(samples?.unreachable, undefined);
 });
 
@@ -816,6 +822,7 @@ test("samples say why the products could not be read, and keep the properties", 
   assert.deepEqual(samples?.user, { plan: "free" });
   assert.deepEqual(samples?.live, { device: false, user: true });
   assert.equal(samples?.products, undefined);
+  assert.equal(samples?.appName, "Acme");
   assert.match(samples?.unreachable ?? "", /500/);
 });
 

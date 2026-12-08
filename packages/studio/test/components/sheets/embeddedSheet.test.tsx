@@ -140,15 +140,62 @@ describe("EmbeddedSheet", () => {
     expect(onSettle).toHaveBeenCalledExactlyOnceWith("failed");
   });
 
-  it("shows the Apple Pay button and row only on iOS", () => {
-    const { unmount } = render(<EmbeddedSheet sheet={sheetOf(ANNUAL)} onSettle={vi.fn()} />);
-    expect(screen.getByTestId("express-apple-pay")).toBeTruthy();
-    expect(screen.getByText("Apple Pay")).toBeTruthy();
+  it("opens on Apple Pay and Pay another way when the wallet is available, like Stripe", () => {
+    const onApplePay = vi.fn();
+    render(
+      <EmbeddedSheet
+        sheet={sheetOf(TRIAL)}
+        wallet
+        now={NOW}
+        onApplePay={onApplePay}
+        onSettle={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId("embedded-wallet")).toBeTruthy();
+    expect(screen.getByText("Try Pro Annual")).toBeTruthy();
+    expect(screen.getByText("7 days free")).toBeTruthy();
+    expect(screen.queryByText("4242 4242 4242 4242")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Pay with Apple Pay" }));
+    expect(onApplePay).toHaveBeenCalledOnce();
+
+    fireEvent.click(screen.getByRole("button", { name: "Pay another way" }));
+    expect(screen.queryByTestId("embedded-wallet")).toBeNull();
+    expect(screen.getByText("4242 4242 4242 4242")).toBeTruthy();
     expect(screen.getByText("OR")).toBeTruthy();
+    expect(screen.getByText("Apple Pay")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Pay with Apple Pay" }));
+    expect(onApplePay).toHaveBeenCalledTimes(2);
+  });
+
+  it("names the price on the wallet view for a plain subscription and a one-time product", () => {
+    const { unmount } = render(<EmbeddedSheet sheet={sheetOf(ANNUAL)} wallet onSettle={vi.fn()} />);
+    expect(screen.getByText("Subscribe to Pro Annual")).toBeTruthy();
+    expect(screen.getByText("per year", { exact: false })).toBeTruthy();
     unmount();
     render(
-      <EmbeddedSheet sheet={{ ...sheetOf(ANNUAL), platform: "Android" }} onSettle={vi.fn()} />,
+      <EmbeddedSheet
+        sheet={sheetOf({ price: "$4.99", localizedName: "Coins" })}
+        wallet
+        onSettle={vi.fn()}
+      />,
     );
+    expect(screen.getByText("$4.99")).toBeTruthy();
+    expect(screen.getByText("Coins")).toBeTruthy();
+  });
+
+  it("names an unpriced product once, on both views", () => {
+    const { unmount } = render(
+      <EmbeddedSheet sheet={sheetOf({ localizedName: "Monthly" })} wallet onSettle={vi.fn()} />,
+    );
+    expect(screen.getAllByText("Monthly")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Pay another way" }));
+    expect(screen.getAllByText("Monthly")).toHaveLength(1);
+    unmount();
+  });
+
+  it("shows the card form alone, with no Apple Pay, when the wallet is not available", () => {
+    render(<EmbeddedSheet sheet={sheetOf(ANNUAL)} onSettle={vi.fn()} />);
+    expect(screen.getByText("4242 4242 4242 4242")).toBeTruthy();
     expect(screen.queryByTestId("express-apple-pay")).toBeNull();
     expect(screen.queryByText("Apple Pay")).toBeNull();
     expect(screen.queryByText("OR")).toBeNull();

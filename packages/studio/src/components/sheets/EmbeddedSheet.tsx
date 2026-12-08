@@ -191,9 +191,11 @@ const Summary = ({ sheet, now }: { sheet: PurchaseSheet; now: Date | undefined }
   const big = { ...type(28, 600, 36.4, INK), letterSpacing: -0.48 };
   return (
     <div style={{ paddingTop: 16 }}>
-      <div style={type(14, 500, 18.2, INK_SOFT)}>
-        {subscription ? `Subscribe to ${quote.name}` : quote.name}
-      </div>
+      {(quote.trial || quote.price) && (
+        <div style={type(14, 500, 18.2, INK_SOFT)}>
+          {subscription ? `Subscribe to ${quote.name}` : quote.name}
+        </div>
+      )}
       {quote.trial ? (
         <>
           <div style={{ ...big, marginTop: 1 }}>
@@ -240,11 +242,117 @@ const Summary = ({ sheet, now }: { sheet: PurchaseSheet; now: Date | undefined }
   );
 };
 
+const Compact = ({
+  sheet,
+  now,
+  busy,
+  onApplePay,
+  onOtherWay,
+}: {
+  sheet: PurchaseSheet;
+  now: Date | undefined;
+  busy: boolean;
+  onApplePay: () => void;
+  onOtherWay: () => void;
+}) => {
+  const quote = React.useMemo(() => quoteFor(sheet.product, now), [sheet.product, now]);
+  const subscription = quote.period !== undefined;
+  const big = { ...type(28, 600, 36.4, INK_SOLID), letterSpacing: -0.48 };
+  return (
+    <div data-testid="embedded-wallet" className="flex flex-col" style={{ padding: "0 24px" }}>
+      <div className="flex flex-col items-center text-center" style={{ paddingTop: 12 }}>
+        {(quote.trial || quote.price) && (
+          <div style={type(16, 400, 20.8, INK_SOFT)}>
+            {quote.trial
+              ? `Try ${quote.name}`
+              : subscription
+                ? `Subscribe to ${quote.name}`
+                : quote.name}
+          </div>
+        )}
+        {quote.trial ? (
+          <>
+            <div style={{ ...big, marginTop: 4 }}>
+              {quote.trial.free
+                ? `${trialDays(quote.trial.days)} free`
+                : `${quote.trial.price} for ${trialDays(quote.trial.days)}`}
+            </div>
+            {quote.price && (
+              <div style={{ ...type(14, 400, 18.2, INK_MUTED), marginTop: 4 }}>
+                Then <span style={{ fontWeight: 600, color: INK_SOFT }}>{quote.price}</span>
+                {quote.period ? ` per ${quote.period}` : ""}
+                {quote.renewsOn ? ` starting ${longDate(quote.renewsOn)}` : ""}
+              </div>
+            )}
+          </>
+        ) : (
+          <div style={{ ...big, marginTop: 4 }}>
+            {quote.price ?? quote.name}
+            {quote.price && quote.period && (
+              <span style={type(16, 500, 20.8, INK_MUTED)}> per {quote.period}</span>
+            )}
+          </div>
+        )}
+      </div>
+      <button
+        type="button"
+        aria-label="Pay with Apple Pay"
+        data-testid="express-apple-pay"
+        disabled={busy}
+        onClick={onApplePay}
+        className="flex items-center justify-center"
+        style={{
+          marginTop: 32,
+          height: 54,
+          borderRadius: 5,
+          background: "#000000",
+          color: "#ffffff",
+          cursor: busy ? "default" : "pointer",
+        }}
+      >
+        <ApplePayMark height={26} />
+      </button>
+      <button
+        type="button"
+        disabled={busy}
+        onClick={onOtherWay}
+        className="flex items-center justify-center"
+        style={{
+          marginTop: 10,
+          height: 54,
+          borderRadius: 5,
+          background: "rgba(26, 26, 26, 0.05)",
+          ...type(16, 400, 20.8, INK_SOLID),
+          cursor: busy ? "default" : "pointer",
+        }}
+      >
+        Pay another way
+      </button>
+      <Footer style={{ marginTop: 22, paddingBottom: 18 }} />
+    </div>
+  );
+};
+
+const Footer = ({ style }: { style?: React.CSSProperties }) => (
+  <div
+    className="flex items-center justify-center"
+    style={{ gap: 16, ...type(12, 400, 15.6, "rgba(26, 26, 26, 0.8)"), ...style }}
+  >
+    <span style={{ paddingRight: 16, borderRight: "1px solid rgba(26, 26, 26, 0.15)" }}>
+      Powered by <span style={{ fontWeight: 700, letterSpacing: -0.2 }}>stripe</span>
+    </span>
+    <span>Terms</span>
+    <span>Privacy</span>
+  </div>
+);
+
 export const EmbeddedSheet = ({
   sheet,
   bottomInset = 0,
   cornerRadius = 54,
   appName = "Your App",
+  wallet = false,
+  onApplePay,
   now,
   onBackdrop,
   onSettle,
@@ -253,6 +361,8 @@ export const EmbeddedSheet = ({
   bottomInset?: number;
   cornerRadius?: number;
   appName?: string;
+  wallet?: boolean;
+  onApplePay?: () => void;
   now?: Date;
   onBackdrop?: (outcome: PurchaseOutcome | null) => void;
   onSettle: (outcome: PurchaseOutcome) => void;
@@ -269,6 +379,8 @@ export const EmbeddedSheet = ({
   const busy = step === "processing" || step === "paid";
   const subscription = quote.period !== undefined;
   const ios = sheet.platform === "iOS";
+  const [expanded, setExpanded] = React.useState(!wallet);
+  const applePay = onApplePay ?? (() => {});
 
   const switchCard = () => {
     setFailing((value) => !value);
@@ -350,218 +462,231 @@ export const EmbeddedSheet = ({
             </svg>
           </button>
         </div>
-        <div
-          className="min-h-0 overflow-y-auto"
-          style={{ padding: "0 24px", scrollbarWidth: "none", overscrollBehavior: "contain" }}
-        >
-          <Summary sheet={sheet} now={now} />
+        {!expanded ? (
+          <Compact
+            sheet={sheet}
+            now={now}
+            busy={busy}
+            onApplePay={applePay}
+            onOtherWay={() => setExpanded(true)}
+          />
+        ) : (
           <div
-            style={{
-              marginTop: 29,
-              marginLeft: -24,
-              marginRight: -24,
-              padding: "16px 24px 3px",
-              borderTop: `1px solid ${HAIRLINE}`,
-            }}
+            className="min-h-0 overflow-y-auto"
+            style={{ padding: "0 24px", scrollbarWidth: "none", overscrollBehavior: "contain" }}
           >
-            {ios && (
-              <>
-                <div
-                  className="flex items-center justify-center"
-                  aria-hidden="true"
-                  data-testid="express-apple-pay"
-                  style={{ height: 54, borderRadius: 6, background: "#000000", color: "#ffffff" }}
-                >
-                  <ApplePayMark height={24} />
-                </div>
-                <div
-                  className="relative flex items-center justify-center"
-                  style={{ marginTop: 17, height: 49 }}
-                >
-                  <span
-                    className="absolute inset-x-0"
-                    style={{ top: 24, height: 1, background: "rgba(26, 26, 26, 0.1)" }}
-                  />
-                  <span
-                    className="relative bg-white"
-                    style={{ padding: "0 8px", ...type(14, 400, 18.2, INK_MUTED) }}
-                  >
-                    OR
-                  </span>
-                </div>
-              </>
-            )}
-            <div style={type(16, 500, 20.8, INK)}>Contact information</div>
-            <div style={{ marginTop: 19 }}>
-              <Label>Email</Label>
-              <Input value="shopper@example.com" />
-            </div>
-            <div style={{ marginTop: 32, ...type(16, 500, 20.8, INK) }}>Payment method</div>
+            <Summary sheet={sheet} now={now} />
             <div
               style={{
-                marginTop: 16,
-                borderRadius: 6,
-                background: "#ffffff",
-                boxShadow: fieldShadow(false),
+                marginTop: 29,
+                marginLeft: -24,
+                marginRight: -24,
+                padding: "16px 24px 3px",
+                borderTop: `1px solid ${HAIRLINE}`,
               }}
             >
-              <div className="flex items-center" style={{ height: 50, padding: "0 16px", gap: 16 }}>
-                <Radio checked />
-                <span className="flex items-center" style={{ gap: 8 }}>
-                  <CardGlyph />
-                  <span style={type(14, 500, 18.2, INK_SOLID)}>Card</span>
-                </span>
-              </div>
-              <div style={{ padding: "3px 16px 16px" }}>
-                <Label>Card information</Label>
-                <button
-                  type="button"
-                  aria-label="Card number"
-                  disabled={busy}
-                  onClick={switchCard}
-                  className="block w-full text-left"
-                  style={{ cursor: busy ? "default" : "pointer" }}
-                >
-                  <Input
-                    value={failing ? TEST_CARDS.declines : TEST_CARDS.approves}
-                    radius="6px 6px 0 0"
-                    invalid={declined}
-                    trailing={<CardBrands />}
-                  />
-                </button>
-                <div className="flex">
-                  <Input
-                    value="12 / 34"
-                    radius="0 0 0 6px"
-                    invalid={declined}
-                    style={{ flex: 1 }}
-                  />
-                  <Input
-                    value="123"
-                    radius="0 0 6px 0"
-                    invalid={declined}
-                    trailing={<CvcGlyph />}
-                    style={{ flex: 1 }}
-                  />
-                </div>
-                {declined && (
-                  <div role="alert" style={{ marginTop: 6, ...type(13, 400, 16.9, STRIPE_RED) }}>
-                    {DECLINE_MESSAGE}
+              {wallet && (
+                <>
+                  <button
+                    type="button"
+                    aria-label="Pay with Apple Pay"
+                    data-testid="express-apple-pay"
+                    disabled={busy}
+                    onClick={applePay}
+                    className="flex w-full items-center justify-center"
+                    style={{
+                      height: 54,
+                      borderRadius: 6,
+                      background: "#000000",
+                      color: "#ffffff",
+                      cursor: busy ? "default" : "pointer",
+                    }}
+                  >
+                    <ApplePayMark height={24} />
+                  </button>
+                  <div
+                    className="relative flex items-center justify-center"
+                    style={{ marginTop: 17, height: 49 }}
+                  >
+                    <span
+                      className="absolute inset-x-0"
+                      style={{ top: 24, height: 1, background: "rgba(26, 26, 26, 0.1)" }}
+                    />
+                    <span
+                      className="relative bg-white"
+                      style={{ padding: "0 8px", ...type(14, 400, 18.2, INK_MUTED) }}
+                    >
+                      OR
+                    </span>
                   </div>
-                )}
-                <div style={{ marginTop: 16 }}>
-                  <Label>Cardholder name</Label>
-                  <Input value="Simulated Shopper" />
-                </div>
-                <div style={{ marginTop: 16 }}>
-                  <Label>Country or region</Label>
-                  <Input value="United States" radius="6px 6px 0 0" trailing={<Chevron />} />
-                  <Input value="94103" radius="0 0 6px 6px" />
-                </div>
+                </>
+              )}
+              <div style={type(16, 500, 20.8, INK)}>Contact information</div>
+              <div style={{ marginTop: 19 }}>
+                <Label>Email</Label>
+                <Input value="shopper@example.com" />
               </div>
-              {ios && (
+              <div style={{ marginTop: 32, ...type(16, 500, 20.8, INK) }}>Payment method</div>
+              <div
+                style={{
+                  marginTop: 16,
+                  borderRadius: 6,
+                  background: "#ffffff",
+                  boxShadow: fieldShadow(false),
+                }}
+              >
                 <div
                   className="flex items-center"
-                  style={{
-                    height: 51,
-                    padding: "0 16px",
-                    gap: 16,
-                    borderTop: `1px solid ${HAIRLINE}`,
-                  }}
+                  style={{ height: 50, padding: "0 16px", gap: 16 }}
                 >
-                  <Radio checked={false} />
+                  <Radio checked />
                   <span className="flex items-center" style={{ gap: 8 }}>
-                    <span
-                      className="inline-flex items-center justify-center"
-                      aria-hidden="true"
-                      style={{
-                        width: 24,
-                        height: 16,
-                        borderRadius: 3,
-                        boxShadow: `${INK_MUTED} 0 0 0 1px inset`,
-                        color: INK_SOLID,
-                      }}
-                    >
-                      <ApplePayMark height={8} />
-                    </span>
-                    <span style={type(14, 400, 18.2, INK_SOLID)}>Apple Pay</span>
+                    <CardGlyph />
+                    <span style={type(14, 500, 18.2, INK_SOLID)}>Card</span>
                   </span>
                 </div>
-              )}
-            </div>
-            <div
-              className="flex items-start"
-              style={{
-                marginTop: 37,
-                padding: 16,
-                gap: 12,
-                borderRadius: 6,
-                boxShadow: fieldShadow(false),
-              }}
-            >
-              <span
-                aria-hidden="true"
-                className="flex-none"
+                <div style={{ padding: "3px 16px 16px" }}>
+                  <Label>Card information</Label>
+                  <button
+                    type="button"
+                    aria-label="Card number"
+                    disabled={busy}
+                    onClick={switchCard}
+                    className="block w-full text-left"
+                    style={{ cursor: busy ? "default" : "pointer" }}
+                  >
+                    <Input
+                      value={failing ? TEST_CARDS.declines : TEST_CARDS.approves}
+                      radius="6px 6px 0 0"
+                      invalid={declined}
+                      trailing={<CardBrands />}
+                    />
+                  </button>
+                  <div className="flex">
+                    <Input
+                      value="12 / 34"
+                      radius="0 0 0 6px"
+                      invalid={declined}
+                      style={{ flex: 1 }}
+                    />
+                    <Input
+                      value="123"
+                      radius="0 0 6px 0"
+                      invalid={declined}
+                      trailing={<CvcGlyph />}
+                      style={{ flex: 1 }}
+                    />
+                  </div>
+                  {declined && (
+                    <div role="alert" style={{ marginTop: 6, ...type(13, 400, 16.9, STRIPE_RED) }}>
+                      {DECLINE_MESSAGE}
+                    </div>
+                  )}
+                  <div style={{ marginTop: 16 }}>
+                    <Label>Cardholder name</Label>
+                    <Input value="Simulated Shopper" />
+                  </div>
+                  <div style={{ marginTop: 16 }}>
+                    <Label>Country or region</Label>
+                    <Input value="United States" radius="6px 6px 0 0" trailing={<Chevron />} />
+                    <Input value="94103" radius="0 0 6px 6px" />
+                  </div>
+                </div>
+                {wallet && (
+                  <div
+                    className="flex items-center"
+                    style={{
+                      height: 51,
+                      padding: "0 16px",
+                      gap: 16,
+                      borderTop: `1px solid ${HAIRLINE}`,
+                    }}
+                  >
+                    <Radio checked={false} />
+                    <span className="flex items-center" style={{ gap: 8 }}>
+                      <span
+                        className="inline-flex items-center justify-center"
+                        aria-hidden="true"
+                        style={{
+                          width: 24,
+                          height: 16,
+                          borderRadius: 3,
+                          boxShadow: `${INK_MUTED} 0 0 0 1px inset`,
+                          color: INK_SOLID,
+                        }}
+                      >
+                        <ApplePayMark height={8} />
+                      </span>
+                      <span style={type(14, 400, 18.2, INK_SOLID)}>Apple Pay</span>
+                    </span>
+                  </div>
+                )}
+              </div>
+              <div
+                className="flex items-start"
                 style={{
-                  marginTop: 1,
-                  width: 16,
-                  height: 16,
-                  borderRadius: 4,
-                  boxShadow: `${INK_MUTED} 0 0 0 1px inset`,
+                  marginTop: 37,
+                  padding: 16,
+                  gap: 12,
+                  borderRadius: 6,
+                  boxShadow: fieldShadow(false),
                 }}
-              />
-              <span className="flex flex-col" style={{ gap: 4 }}>
-                <span style={type(14, 500, 18.2, INK)}>
-                  Save my information for faster checkout
+              >
+                <span
+                  aria-hidden="true"
+                  className="flex-none"
+                  style={{
+                    marginTop: 1,
+                    width: 16,
+                    height: 16,
+                    borderRadius: 4,
+                    boxShadow: `${INK_MUTED} 0 0 0 1px inset`,
+                  }}
+                />
+                <span className="flex flex-col" style={{ gap: 4 }}>
+                  <span style={type(14, 500, 18.2, INK)}>
+                    Save my information for faster checkout
+                  </span>
+                  <span style={type(13, 400, 16.9, INK_LABEL)}>
+                    Pay securely at {appName} and everywhere{" "}
+                    <span style={{ textDecoration: "underline dotted" }}>Link</span> is accepted.
+                  </span>
                 </span>
-                <span style={type(13, 400, 16.9, INK_LABEL)}>
-                  Pay securely at {appName} and everywhere{" "}
-                  <span style={{ textDecoration: "underline dotted" }}>Link</span> is accepted.
-                </span>
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={pay}
-              disabled={busy}
-              aria-label={subscription ? "Subscribe" : "Pay"}
-              className="flex w-full items-center justify-center"
-              style={{
-                marginTop: 26,
-                height: 54,
-                borderRadius: 6,
-                background: step === "paid" ? STRIPE_GREEN : STRIPE_BLUE,
-                ...type(16, 500, 20.8, "#ffffff"),
-                cursor: busy ? "default" : "pointer",
-                transition: "background 200ms ease",
-              }}
-            >
-              {step === "processing" ? (
-                <span role="status" aria-label="Processing" className="flex">
-                  <Spinner />
-                </span>
-              ) : step === "paid" ? (
-                <span role="status" aria-label="Paid" className="flex">
-                  <SheetCheckGlyph />
-                </span>
-              ) : subscription ? (
-                "Subscribe"
-              ) : (
-                "Pay"
-              )}
-            </button>
-            <div
-              className="flex items-center justify-center"
-              style={{ marginTop: 20, gap: 16, ...type(12, 400, 15.6, "rgba(26, 26, 26, 0.8)") }}
-            >
-              <span style={{ paddingRight: 16, borderRight: "1px solid rgba(26, 26, 26, 0.15)" }}>
-                Powered by <span style={{ fontWeight: 700, letterSpacing: -0.2 }}>stripe</span>
-              </span>
-              <span>Terms</span>
-              <span>Privacy</span>
+              </div>
+              <button
+                type="button"
+                onClick={pay}
+                disabled={busy}
+                aria-label={subscription ? "Subscribe" : "Pay"}
+                className="flex w-full items-center justify-center"
+                style={{
+                  marginTop: 26,
+                  height: 54,
+                  borderRadius: 6,
+                  background: step === "paid" ? STRIPE_GREEN : STRIPE_BLUE,
+                  ...type(16, 500, 20.8, "#ffffff"),
+                  cursor: busy ? "default" : "pointer",
+                  transition: "background 200ms ease",
+                }}
+              >
+                {step === "processing" ? (
+                  <span role="status" aria-label="Processing" className="flex">
+                    <Spinner />
+                  </span>
+                ) : step === "paid" ? (
+                  <span role="status" aria-label="Paid" className="flex">
+                    <SheetCheckGlyph />
+                  </span>
+                ) : subscription ? (
+                  "Subscribe"
+                ) : (
+                  "Pay"
+                )}
+              </button>
+              <Footer style={{ marginTop: 20 }} />
             </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );

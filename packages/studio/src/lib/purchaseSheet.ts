@@ -11,6 +11,7 @@ export type PurchaseSheetContext = {
   place: PreviewPlace;
   checkout?: StudioCheckout;
   applePayOff?: boolean;
+  appName?: string;
 };
 
 export type PurchaseSheet = {
@@ -18,6 +19,8 @@ export type PurchaseSheet = {
   kind: PurchaseSheetKind;
   product: HostProduct;
   platform: "iOS" | "Android";
+  appName?: string;
+  wallet?: boolean;
 };
 
 const STRIPE_PRODUCT = /^(stripe\|)?(test|live):price_[^:]+/;
@@ -90,6 +93,8 @@ export const createPurchaseSheetStore = (
         kind: sheetFor(product.productId, current),
         product,
         platform: current.platform,
+        wallet: current.platform === "iOS" && current.applePayOff !== true,
+        ...(current.appName === undefined ? {} : { appName: current.appName }),
       };
       const outcome = new Promise<PurchaseOutcome>((resolve) => {
         answer = resolve;

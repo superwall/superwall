@@ -24,8 +24,16 @@ export const PurchaseSheet = ({
   appName?: string;
   closing?: boolean;
 }) => {
-  const [backdrop, setBackdrop] = React.useState<PurchaseOutcome | null>("abandoned");
-  const named = appName === undefined ? {} : { appName };
+  const [sheetBackdrop, setBackdrop] = React.useState<PurchaseOutcome | null>("abandoned");
+  const [paying, setPaying] = React.useState(false);
+  const [walletBackdrop, setWalletBackdrop] = React.useState<PurchaseOutcome | null>("abandoned");
+  const backdrop = paying ? walletBackdrop : sheetBackdrop;
+  const fromWallet = (outcome: PurchaseOutcome) => {
+    if (outcome === "abandoned") setPaying(false);
+    else onSettle(outcome);
+  };
+  const name = appName ?? sheet.appName;
+  const named = name === undefined ? {} : { appName: name };
   return (
     <div
       className="sw-pay absolute inset-0 flex flex-col justify-end"
@@ -41,7 +49,7 @@ export const PurchaseSheet = ({
         className="sw-pay-backdrop absolute inset-0 cursor-default bg-black/35"
         disabled={closing || backdrop === null}
         onClick={() => {
-          if (backdrop !== null) onSettle(backdrop);
+          if (backdrop !== null) (paying ? fromWallet : onSettle)(backdrop);
         }}
       />
       {sheet.kind === "applePay" ? (
@@ -51,7 +59,7 @@ export const PurchaseSheet = ({
           onBackdrop={setBackdrop}
           onSettle={onSettle}
           screenRadius={cornerRadius}
-          {...(appName === undefined ? {} : { merchant: appName })}
+          {...(name === undefined ? {} : { merchant: name })}
         />
       ) : sheet.kind === "appStore" ? (
         <AppStoreSheet
@@ -72,14 +80,43 @@ export const PurchaseSheet = ({
           {...named}
         />
       ) : sheet.kind === "embedded" ? (
-        <EmbeddedSheet
-          sheet={sheet}
-          bottomInset={bottomInset}
-          onBackdrop={setBackdrop}
-          onSettle={onSettle}
-          {...named}
-          {...(cornerRadius === undefined ? {} : { cornerRadius })}
-        />
+        <>
+          <div className="contents" inert={paying} aria-hidden={paying || undefined}>
+            <EmbeddedSheet
+              sheet={sheet}
+              bottomInset={bottomInset}
+              wallet={sheet.wallet === true}
+              onApplePay={() => {
+                setWalletBackdrop("abandoned");
+                setPaying(true);
+              }}
+              onBackdrop={setBackdrop}
+              onSettle={onSettle}
+              {...named}
+              {...(cornerRadius === undefined ? {} : { cornerRadius })}
+            />
+          </div>
+          {paying && (
+            <>
+              <div
+                aria-hidden="true"
+                data-testid="wallet-backdrop"
+                className="sw-pay-backdrop absolute inset-0 bg-black/20"
+                onClick={() => {
+                  if (walletBackdrop !== null) fromWallet(walletBackdrop);
+                }}
+              />
+              <ApplePaySheet
+                sheet={sheet}
+                theme={theme}
+                onBackdrop={setWalletBackdrop}
+                onSettle={fromWallet}
+                screenRadius={cornerRadius}
+                {...(name === undefined ? {} : { merchant: name })}
+              />
+            </>
+          )}
+        </>
       ) : (
         <CustomStoreSheet
           sheet={sheet}

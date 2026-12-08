@@ -36,6 +36,7 @@ export type Samples = {
   user?: Record<string, unknown>;
   products?: Record<string, Record<string, unknown>>;
   catalog?: Record<string, ProductListing>;
+  appName?: string;
   live?: { device: boolean; user: boolean };
   unreachable?: string;
 };

@@ -389,6 +389,7 @@ export const SurfaceEditor = ({
     web,
     applePayOff,
     ...(surface.checkout === undefined ? {} : { checkout: surface.checkout }),
+    ...(samples.appName === undefined ? {} : { appName: samples.appName }),
   });
   const compareCheckout =
     compareWith?.type === "surface" ? compareWith.surface.checkout : surface.checkout;
@@ -400,6 +401,7 @@ export const SurfaceEditor = ({
       web: compareWeb,
       applePayOff,
       ...(compareCheckout === undefined ? {} : { checkout: compareCheckout }),
+      ...(samples.appName === undefined ? {} : { appName: samples.appName }),
     },
   );
   const delegate = useStudioDelegate(reminder, local.tracker, localSheets);
