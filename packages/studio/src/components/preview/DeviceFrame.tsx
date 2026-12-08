@@ -147,14 +147,6 @@ const layoutKeyOf = (browser: BrowserLayout | undefined): string =>
     ? "app"
     : `${browser.kind}:${browser.top}:${browser.bottom}:${browser.statusBar}:${browser.right}`;
 
-/**
- * Moves the preview between the app and Safari as iOS switches apps,
- * captured from the iOS 27.2 simulator: both shrink, the app coming forward
- * slides in from the right over the one leaving, which drifts left behind
- * it, and the new one grows back. The page and the app are one iframe, so
- * Safari is drawn for the half it is not: loading as it arrives, behind the
- * app as it leaves.
- */
 export const useAppSwitch = (
   browser: BrowserLayout | undefined,
   width: number,

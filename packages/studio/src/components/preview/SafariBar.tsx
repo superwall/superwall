@@ -82,7 +82,6 @@ const Circle = ({ glass, children }: React.PropsWithChildren<{ glass: React.CSSP
   </div>
 );
 
-/** Safari's compact bottom bar on an iPhone, measured from the iOS 27.2 simulator. */
 export const SafariBottomBar = ({
   host = SAFARI_HOST,
   loading = false,
@@ -155,7 +154,6 @@ export const SafariBottomBar = ({
   );
 };
 
-/** A page in Safari on an iPhone: the page under the bar, blank until it has loaded. */
 export const SafariScreen = ({
   host = SAFARI_HOST,
   theme = "light",

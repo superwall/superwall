@@ -724,16 +724,6 @@
     animation: sw-pay-turn 1s linear infinite;
   }
 
-  .sw-dismiss {
-    transition: transform var(--sw-pay-spring-duration) var(--sw-pay-spring);
-  }
-
-  .sw-dismiss[data-dismissed="true"] {
-    transform: translateY(calc(100% + 48px));
-    transition-delay: 450ms;
-    pointer-events: none;
-  }
-
   .sw-purchased-dim {
     animation: sw-pay-fade-in 260ms var(--sw-pay-dim-easing) 300ms both;
   }

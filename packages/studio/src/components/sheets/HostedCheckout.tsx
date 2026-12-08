@@ -22,11 +22,6 @@ const BackArrow = () => (
   </svg>
 );
 
-/**
- * Stripe's hosted checkout, which the SDK opens in Safari for a Stripe
- * product bought inside an iOS app. The app slides away, Safari slides in and
- * loads the page; the status bar's breadcrumb or the page's back arrow go back.
- */
 export const HostedCheckout = ({
   sheet,
   onSettle,
