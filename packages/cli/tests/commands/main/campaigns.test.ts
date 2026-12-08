@@ -15,6 +15,7 @@ beforeEach(() => {
     op("PATCH", "/v2/campaigns/{id}/placements/{placement_id}", {
       body: [{ name: "event_name", type: "string", required: false, description: "Event name" }],
     }),
+    op("DELETE", "/v2/campaigns/{id}/placements/{placement_id}"),
   ]);
 });
 
@@ -110,3 +111,94 @@ test("campaigns create --help says the new audience is a holdout until a treatme
   assert.match(help, /--paywall <id> +The paywall its audience shows to 100% of users; without it, a 100% holdout/);
 });
 
+
+const CAMPAIGN = {
+  id: 120052,
+  placements: [
+    { id: 157849, event_name: "gift_last_chance" },
+    { id: 157850, event_name: "onboarding" },
+  ],
+};
+
+test("placements delete resolves an event name to its id before the dry run", async () => {
+  const calls: ApiCall[] = [];
+  const api = fakeResourceApi(calls, { "GET /v2/campaigns/120052": CAMPAIGN });
+
+  const result = await runLine("campaigns placements delete 120052 gift_last_chance --dry-run --json", { api });
+
+  assert.deepEqual(calls, [{ method: "GET", path: "/v2/campaigns/120052" }]);
+  assert.deepEqual(result.json, { method: "DELETE", path: "/v2/campaigns/120052/placements/157849" });
+});
+
+test("placements delete asks with the resolved id, then deletes it with --yes", async () => {
+  const calls: ApiCall[] = [];
+  const api = fakeResourceApi(calls, { "GET /v2/campaigns/120052": CAMPAIGN });
+
+  const refused = await runLine("campaigns placements delete 120052 gift_last_chance --json", { api });
+  assert.match(
+    (refused.json as { error: { message: string } }).error.message,
+    /DELETE \/v2\/campaigns\/120052\/placements\/157849/,
+  );
+  assert.deepEqual(calls, [{ method: "GET", path: "/v2/campaigns/120052" }]);
+
+  calls.length = 0;
+  await runLine("campaigns placements delete 120052 gift_last_chance --yes --json", { api });
+  assert.deepEqual(calls, [
+    { method: "GET", path: "/v2/campaigns/120052" },
+    { method: "DELETE", path: "/v2/campaigns/120052/placements/157849" },
+  ]);
+});
+
+test("placements update resolves an event name the same way", async () => {
+  const calls: ApiCall[] = [];
+  const api = fakeResourceApi(calls, { "GET /v2/campaigns/120052": CAMPAIGN });
+
+  await runLine("campaigns placements update 120052 onboarding --event-name welcome --yes --json", { api });
+
+  assert.deepEqual(calls, [
+    { method: "GET", path: "/v2/campaigns/120052" },
+    { method: "PATCH", path: "/v2/campaigns/120052/placements/157850", body: { event_name: "welcome" } },
+  ]);
+});
+
+test("an event name the campaign doesn't have is refused before any write, listing its placements", async () => {
+  const calls: ApiCall[] = [];
+  const api = fakeResourceApi(calls, { "GET /v2/campaigns/120052": CAMPAIGN });
+
+  const result = await runLine("campaigns placements delete 120052 gift_first_chance --yes --json", { api });
+
+  assert.equal(
+    (result.json as { error: { message: string } }).error.message,
+    'Campaign 120052 has no placement "gift_first_chance". Its placements: gift_last_chance (157849), onboarding (157850).',
+  );
+  assert.deepEqual(calls, [{ method: "GET", path: "/v2/campaigns/120052" }]);
+});
+
+test("a campaign without placements says so when the event name isn't found", async () => {
+  const calls: ApiCall[] = [];
+  const api = fakeResourceApi(calls, { "GET /v2/campaigns/120052": { id: 120052, placements: [] } });
+
+  const result = await runLine("campaigns placements delete 120052 gift_last_chance --yes --json", { api });
+
+  assert.equal(
+    (result.json as { error: { message: string } }).error.message,
+    'Campaign 120052 has no placement "gift_last_chance". It has no placements.',
+  );
+  assert.deepEqual(calls, [{ method: "GET", path: "/v2/campaigns/120052" }]);
+});
+
+test("a numeric placement id is sent as it is, with no lookup", async () => {
+  const calls: ApiCall[] = [];
+  const api = fakeResourceApi(calls, { "GET /v2/campaigns/120052": CAMPAIGN });
+
+  await runLine("campaigns placements delete 120052 157849 --yes --json", { api });
+
+  assert.deepEqual(calls, [{ method: "DELETE", path: "/v2/campaigns/120052/placements/157849" }]);
+});
+
+test("placements delete and update --help say the placement is an id or an event name", async () => {
+  for (const name of ["delete", "update"]) {
+    const help = await helpLine(`campaigns placements ${name} --help`);
+    assert.match(help, /<placement> +The placement's id or event name, as `campaigns get` lists them/, name);
+  }
+});
