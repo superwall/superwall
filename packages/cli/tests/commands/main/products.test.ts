@@ -210,7 +210,81 @@ test("the command storekit prints for a product with no price sends the price as
   const command = hint?.match(/`superwall (products update [^`]+)`/)?.[1];
   assert.ok(command, `no command in ${hint}`);
 
-  await runLine(`${command.replace("<amount>", "399").replaceAll("'", "")} --yes --json`, { api: fakeResourceApi(calls) });
+  await runLine(`${command.replace("<amount>", "3.99")} --yes --json`, { api: fakeResourceApi(calls) });
 
   assert.deepEqual(calls, [{ method: "PATCH", path: "/v2/products/n1", body: { price: { amount: 399, currency: "USD" } } }]);
+});
+
+const errorOf = (result: { json?: unknown }) => (result.json as { error: { message: string } }).error.message;
+
+test("products update --price sends the amount in minor units with USD", async () => {
+  const calls: ApiCall[] = [];
+
+  await runLine("products update 12 --price 19.99 --yes --json", { api: fakeResourceApi(calls) });
+
+  assert.deepEqual(calls, [{ method: "PATCH", path: "/v2/products/12", body: { price: { amount: 1999, currency: "USD" } } }]);
+});
+
+test("products update --currency converts by that currency's decimals", async () => {
+  const calls: ApiCall[] = [];
+
+  await runLine("products update 12 --price 9.5 --currency eur --yes --json", { api: fakeResourceApi(calls) });
+  await runLine("products update 12 --price 1200 --currency JPY --yes --json", { api: fakeResourceApi(calls) });
+
+  assert.deepEqual(
+    calls.map((call) => call.body),
+    [{ price: { amount: 950, currency: "EUR" } }, { price: { amount: 1200, currency: "JPY" } }],
+  );
+});
+
+test("products update refuses a bad --price or --currency before any request", async () => {
+  const cases: [string, string][] = [
+    ["--price abc", '--price is an amount in USD, such as 9.99, not "abc".'],
+    ["--price 19.999", "--price 19.999 has more decimals than USD allows (2)."],
+    ["--price 9.99 --currency NOPE", '--currency is an ISO 4217 code, such as USD, not "NOPE".'],
+    ["--currency EUR --name Pro", "--currency goes with a plain --price amount, such as --price 9.99 --currency EUR."],
+    [`--price {"amount":999,"currency":"USD"} --currency EUR`, "--currency goes with a plain --price amount, such as --price 9.99 --currency EUR."],
+  ];
+  for (const [flags, message] of cases) {
+    const calls: ApiCall[] = [];
+    const result = await runLine(`products update 12 ${flags} --yes --json`, { api: fakeResourceApi(calls) });
+    assert.equal(errorOf(result), message, flags);
+    assert.deepEqual(calls, [], flags);
+  }
+});
+
+test("products update still sends a JSON --price object and --price null as they are", async () => {
+  const calls: ApiCall[] = [];
+
+  await runLine(`products update 12 --price {"amount":1999,"currency":"GBP"} --yes --json`, { api: fakeResourceApi(calls) });
+  await runLine("products update 12 --price null --yes --json", { api: fakeResourceApi(calls) });
+
+  assert.deepEqual(
+    calls.map((call) => call.body),
+    [{ price: { amount: 1999, currency: "GBP" } }, { price: null }],
+  );
+});
+
+test("products update --price --dry-run prints the converted body, alongside --trial-days", async () => {
+  const calls: ApiCall[] = [];
+  const api = fakeResourceApi(calls, { "GET /v2/products/12": YEARLY });
+
+  const result = await runLine("products update 12 --price 19.99 --trial-days 7 --dry-run --json", { api });
+
+  assert.deepEqual(calls, [{ method: "GET", path: "/v2/products/12" }]);
+  assert.deepEqual(result.json, {
+    method: "PATCH",
+    path: "/v2/products/12",
+    body: {
+      price: { amount: 1999, currency: "USD" },
+      subscription: { period: "year", period_count: 1, trial_period_days: 7 },
+    },
+  });
+});
+
+test("products update --help lists --price and --currency", async () => {
+  const help = await helpLine("products update --help");
+
+  assert.match(help, /--price <amount> +Price in the currency's main unit/);
+  assert.match(help, /--currency <code> +ISO currency of --price, default USD/);
 });

@@ -37,6 +37,8 @@ export const command = defineResource({
       path: "/v2/products/{id}",
       destructive: true,
       flags: [
+        ["--price <amount>", "Price in the currency's main unit, e.g. 9.99 (sent to the API as 999 cents)"],
+        ["--currency <code>", "ISO currency of --price, default USD"],
         ["--period <p>", "day | week | month | year; merged into its current subscription"],
         ["--period-count <n>", "Periods per cycle; merged into its current subscription"],
         ["--trial-days <n>", "Free-trial length in days; merged into its current subscription"],
@@ -69,6 +71,7 @@ export const command = defineResource({
   examples: [
     ["products list --app <app>", "Products of an app's project"],
     ["products create --identifier <id> --price 9.99 --period month", "A monthly subscription"],
+    ["products update <id> --price 19.99", "Change a product's price to 19.99 USD"],
     ["products update <id> --trial-days 3", "Give a subscription a 3-day free trial"],
     ["products create --identifier <id> --price 9.99 --period month --entitlement pro", "One that grants pro"],
     ["products create --identifier <id> --app <custom store> --price 9.99 --period month", "One in a custom store"],
