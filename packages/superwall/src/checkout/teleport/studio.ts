@@ -1,8 +1,11 @@
 import { teleportOf } from "@superwall/runtime";
+import { asString } from "../api/decode";
 import { platformOf } from "../../device";
 import { joinAttempt, type PurchaseAttempt } from "../events";
 import type { PurchaseOutcome } from "../types";
 import { NAV_QUERY_KEY, TAPPED_PRODUCT_QUERY_KEY } from "./boot";
+import { teleportCopyFor } from "./copy";
+import { createTeleportScreen, poweredByHref, type TeleportScreen } from "./screen";
 import {
   createStatusStore,
   type AppTeleport,
@@ -12,9 +15,12 @@ import {
 } from "./teleporter";
 
 export type InlineRouter = {
+  check: (route: string) => void;
   push: (route: string) => void;
   back: (count: number) => void;
 };
+
+export const STUDIO_APP_SWITCH_MS = 400;
 
 const inlineRouters = new WeakMap<object, InlineRouter>();
 
@@ -47,11 +53,18 @@ export const createStudioTeleporter = (paywall: TeleportSession): AppTeleport =>
   let route: string | undefined;
   let depth = 0;
   let web: WebHalf | undefined;
+  let success: TeleportScreen | undefined;
+
+  const clearSuccess = () => {
+    success?.remove({ instant: true });
+    success = undefined;
+  };
 
   const backInApp = () => {
     const left = web;
     if (left === undefined) return;
     web = undefined;
+    clearSuccess();
     store.setStatus({ status: "idle" });
     store.emit("return");
     if (left.data !== undefined) store.emit("data", left.data);
@@ -65,7 +78,30 @@ export const createStudioTeleporter = (paywall: TeleportSession): AppTeleport =>
       ...(half.productReference === undefined ? {} : { productReference: half.productReference }),
     });
     store.emit("complete");
+    if (settings()?.completion === "direct") {
+      goBack(half);
+      return;
+    }
+    const copy = teleportCopyFor(asString(paywall.getSnapshot().device.deviceLocale) || undefined);
+    clearSuccess();
+    success = createTeleportScreen({
+      surface: "page",
+      role: "status",
+      title: copy.success.title,
+      body: copy.success.body,
+      dir: copy.dir ?? "ltr",
+      status: "success",
+      footer: { label: copy.success.poweredBy, href: poweredByHref() },
+      actions: [{ label: copy.success.action, kind: "primary", onClick: () => goBack(half) }],
+    });
   };
+
+  function goBack(half: WebHalf, data?: TeleportData) {
+    const router = inlineRouters.get(paywall);
+    if (web !== half || router === undefined) return;
+    if (data !== undefined) half.data = data;
+    router.back(depth - half.depth + 1);
+  }
 
   const available = () =>
     web === undefined &&
@@ -90,8 +126,10 @@ export const createStudioTeleporter = (paywall: TeleportSession): AppTeleport =>
       if (!available() || router === undefined || target === undefined) {
         return Promise.resolve("failed");
       }
+      router.check(target);
+      let half: WebHalf | undefined;
       const outcome = new Promise<TeleportOutcome>((resolve) => {
-        web = {
+        half = web = {
           depth: depth + 1,
           settle: resolve,
           ...(request.attempt === undefined ? {} : { attempt: request.attempt }),
@@ -100,17 +138,14 @@ export const createStudioTeleporter = (paywall: TeleportSession): AppTeleport =>
             : { productReference: request.productReference }),
         };
       });
-      try {
-        router.push(target);
-      } catch (error) {
-        web = undefined;
-        throw error;
-      }
       paywall.postMessage({
         event_name: "open_url_external",
         url: studioTeleportUrl(target, request.productReference),
         teleport: true,
       });
+      setTimeout(() => {
+        if (web === half) router.push(target);
+      }, STUDIO_APP_SWITCH_MS);
       store.setStatus(
         request.productReference === undefined
           ? { status: "arrived" }
@@ -143,11 +178,7 @@ export const createStudioTeleporter = (paywall: TeleportSession): AppTeleport =>
       return result;
     },
     returnToApp: (data) => {
-      const half = web;
-      const router = inlineRouters.get(paywall);
-      if (half === undefined || router === undefined) return;
-      if (data !== undefined) half.data = data;
-      router.back(depth - half.depth + 1);
+      if (web !== undefined) goBack(web, data);
     },
     open: () => {},
     cancel: () => {},

@@ -765,36 +765,54 @@
 
 @keyframes sw-switch-away {
   0% {
-    transform: translateX(0) scale(1);
+    transform: translateX(0%) scale(1);
     border-radius: 0;
-    animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+  }
+  8% {
+    transform: translateX(-2%) scale(0.93);
+    border-radius: var(--sw-switch-radius);
   }
   20% {
-    transform: translateX(0) scale(0.93);
+    transform: translateX(-33%) scale(0.93);
     border-radius: var(--sw-switch-radius);
-    animation-timing-function: cubic-bezier(0.45, 0, 0.2, 1);
   }
-  66%,
+  31% {
+    transform: translateX(-50%) scale(0.93);
+    border-radius: var(--sw-switch-radius);
+  }
+  43% {
+    transform: translateX(-66%) scale(0.93);
+    border-radius: var(--sw-switch-radius);
+  }
+  54% {
+    transform: translateX(-76%) scale(0.93);
+    border-radius: var(--sw-switch-radius);
+  }
+  66% {
+    transform: translateX(-83%) scale(0.93);
+    border-radius: var(--sw-switch-radius);
+  }
+  77% {
+    transform: translateX(-89%) scale(0.93);
+    border-radius: var(--sw-switch-radius);
+  }
+  89% {
+    transform: translateX(-95%) scale(0.93);
+    border-radius: var(--sw-switch-radius);
+  }
   100% {
-    transform: translateX(-10%) scale(0.93);
+    transform: translateX(-102%) scale(0.93);
     border-radius: var(--sw-switch-radius);
   }
 }
 
 @keyframes sw-switch-arrive {
-  0%,
-  20% {
-    transform: translateX(98%) scale(0.93);
+  0% {
+    transform: scale(0.9);
     border-radius: var(--sw-switch-radius);
-    animation-timing-function: cubic-bezier(0.45, 0, 0.2, 1);
-  }
-  66% {
-    transform: translateX(0) scale(0.93);
-    border-radius: var(--sw-switch-radius);
-    animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
   }
   100% {
-    transform: translateX(0) scale(1);
+    transform: scale(1);
     border-radius: 0;
   }
 }
@@ -822,13 +840,14 @@
   }
 
   .sw-switch-away {
-    z-index: 0;
-    animation: sw-switch-away var(--sw-switch-duration, 500ms) both;
+    z-index: 1;
+    animation: sw-switch-away var(--sw-switch-duration, 400ms) linear both;
   }
 
   .sw-switch-arrive {
-    z-index: 1;
-    animation: sw-switch-arrive var(--sw-switch-duration, 500ms) both;
+    z-index: 0;
+    animation: sw-switch-arrive var(--sw-switch-duration, 400ms) cubic-bezier(0.25, 0.8, 0.3, 1)
+      both;
   }
 
   .sw-safari-progress {

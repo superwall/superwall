@@ -2,7 +2,11 @@ import { act, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SuperwallConfig, TOutgoingMessage } from "@superwall/runtime";
 import { teleportFor } from "../../../src/checkout/teleport/flow";
-import { createStudioTeleporter, provideInlineRouter } from "../../../src/checkout/teleport/studio";
+import {
+  createStudioTeleporter,
+  provideInlineRouter,
+  STUDIO_APP_SWITCH_MS,
+} from "../../../src/checkout/teleport/studio";
 import { usePurchase, useSuperwallSession, useTeleport } from "../../../src/hooks";
 import { PaywallRouter, useRouter, type RouteMap } from "../../../src/navigation/index";
 import { createWrapper, flush } from "../../helpers";
@@ -88,9 +92,17 @@ const statusNow = () => {
 const settle = async () => {
   await Promise.resolve();
   await Promise.resolve();
+  vi.advanceTimersByTime(STUDIO_APP_SWITCH_MS);
+  await Promise.resolve();
 };
 
+const switched = () =>
+  act(async () => {
+    vi.advanceTimersByTime(STUDIO_APP_SWITCH_MS);
+  });
+
 beforeEach(() => {
+  vi.useFakeTimers();
   returns.length = 0;
   window.history.replaceState(null, "", "/?transport=editor");
   vi.stubGlobal(
@@ -102,6 +114,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
+  for (const node of document.querySelectorAll(".sw-teleport")) node.remove();
   vi.unstubAllGlobals();
   window.history.replaceState(null, "", "/");
 });
@@ -111,6 +125,8 @@ describe("teleporting in the studio", () => {
     const outgoing = await mount();
 
     await act(async () => captured.router?.push("checkout"));
+
+    await switched();
 
     expect(screen.getByText("checkout")).toBeTruthy();
     expect(fetch).not.toHaveBeenCalled();
@@ -125,7 +141,9 @@ describe("teleporting in the studio", () => {
   it("stays on the web half for pushes there, and returns when going back from its first route", async () => {
     const outgoing = await mount();
     await act(async () => captured.router?.push("plans", { teleport: true }));
+    await switched();
     await act(async () => captured.router?.push("checkout"));
+    await switched();
 
     expect(screen.getByText("checkout")).toBeTruthy();
     expect(teleports(outgoing)).toHaveLength(1);
@@ -139,12 +157,15 @@ describe("teleporting in the studio", () => {
     expect(statusNow()).toEqual({ status: "idle" });
 
     await act(async () => captured.router?.push("checkout"));
+
+    await switched();
     expect(teleports(outgoing)).toHaveLength(2);
   });
 
   it("returns to the app when a reset leaves the web half", async () => {
     await mount();
     await act(async () => captured.router?.push("checkout"));
+    await switched();
     await act(async () => captured.router?.reset([]));
 
     expect(screen.getByText("index")).toBeTruthy();
@@ -192,6 +213,7 @@ describe("teleporting in the studio", () => {
   it("teleports a purchase to the current route when the paywall names none", async () => {
     const outgoing = await mount({ surfaceConfig: { ...config, teleport: true } });
     await act(async () => captured.router?.push("plans"));
+    await switched();
     await act(async () => {
       void captured.purchase?.("card");
       await settle();
@@ -239,10 +261,77 @@ describe("teleporting in the studio", () => {
     });
   });
 
+  const buyOnTheWebHalf = async () => {
+    await act(async () => {
+      void captured.purchase?.("card");
+      await settle();
+    });
+    await act(async () => {
+      await captured.purchase?.("card");
+      await flush();
+    });
+  };
+
+  it("shows the teleport page's success screen once it is bought there, as on a device", async () => {
+    await mount();
+    await buyOnTheWebHalf();
+
+    const page = screen.getByRole("status", { name: "You're all set" });
+    expect(page.textContent).toContain("Your purchase is complete.");
+    expect(page.textContent).toContain("Powered by Superwall");
+    expect(page.getAttribute("dir")).toBe("ltr");
+    expect(screen.getByRole("button", { name: "Return to App" })).toBeTruthy();
+  });
+
+  it("returns to the app from the success screen's Return to App and takes the screen away", async () => {
+    await mount();
+    await buyOnTheWebHalf();
+
+    await act(async () => screen.getByRole("button", { name: "Return to App" }).click());
+    await flush();
+
+    expect(captured.router?.name).toBe("index");
+    expect(statusNow()).toEqual({ status: "idle" });
+    expect(screen.queryByRole("status", { name: "You're all set" })).toBeNull();
+  });
+
+  it("writes the success screen in the device's language and direction", async () => {
+    await mount({ device: { platform: "iOS", deviceLocale: "ar" } });
+    await buyOnTheWebHalf();
+
+    expect(document.querySelector(".sw-teleport")?.getAttribute("dir")).toBe("rtl");
+  });
+
+  it("goes straight back to the app with completion direct, without a success screen", async () => {
+    await mount({
+      surfaceConfig: { ...config, teleport: { route: "checkout", completion: "direct" } },
+    });
+    await buyOnTheWebHalf();
+
+    expect(captured.router?.name).toBe("index");
+    expect(document.querySelector(".sw-teleport")).toBeNull();
+  });
+
+  it("does nothing from a success screen the shopper already left", async () => {
+    await mount();
+    await buyOnTheWebHalf();
+    const button = screen.getByRole("button", { name: "Return to App" });
+    await act(async () => captured.router?.back());
+    await flush();
+    await act(async () => captured.router?.push("plans"));
+    await switched();
+
+    await act(async () => button.click());
+
+    expect(captured.router?.name).toBe("plans");
+  });
+
   it("returns to the app from useTeleport().returnToApp() on the web half", async () => {
     const outgoing = await mount();
     await act(async () => captured.router?.push("checkout"));
+    await switched();
     await act(async () => captured.router?.push("plans"));
+    await switched();
     await act(async () => captured.teleport?.returnToApp());
     await flush();
 
@@ -254,6 +343,7 @@ describe("teleporting in the studio", () => {
   it("hands the app the data the web half passed to returnToApp() once it is back", async () => {
     await mount();
     await act(async () => captured.router?.push("checkout"));
+    await switched();
     await act(async () => captured.teleport?.returnToApp({ data: { to: "app-store" } }));
     await flush();
 
@@ -261,6 +351,8 @@ describe("teleporting in the studio", () => {
     expect(returns).toEqual(["return", { data: { to: "app-store" } }]);
 
     await act(async () => captured.router?.push("checkout"));
+
+    await switched();
     await act(async () => captured.router?.back());
     expect(returns).toEqual(["return", { data: { to: "app-store" } }, "return"]);
   });
@@ -268,6 +360,7 @@ describe("teleporting in the studio", () => {
   it("hands the app no data when the web half returns without any", async () => {
     await mount();
     await act(async () => captured.router?.push("checkout"));
+    await switched();
     await act(async () => captured.teleport?.returnToApp());
     await flush();
 
@@ -278,8 +371,10 @@ describe("teleporting in the studio", () => {
   it("hands the app no data when the web half is left by the router", async () => {
     await mount();
     await act(async () => captured.router?.push("checkout"));
+    await switched();
     await act(async () => captured.router?.back());
     await act(async () => captured.router?.push("checkout"));
+    await switched();
     await act(async () => captured.router?.reset([]));
 
     expect(returns).toEqual(["return", "return"]);
@@ -299,6 +394,7 @@ describe("teleporting in the studio", () => {
   it("pushes as usual on an Android device", async () => {
     const outgoing = await mount({ device: { platform: "Android" } });
     await act(async () => captured.router?.push("checkout"));
+    await switched();
 
     expect(screen.getByText("checkout")).toBeTruthy();
     expect(teleports(outgoing)).toHaveLength(0);
@@ -308,6 +404,7 @@ describe("teleporting in the studio", () => {
   it("pushes as usual on a paywall without teleport", async () => {
     const outgoing = await mount({ surfaceConfig: { products: config.products } });
     await act(async () => captured.router?.push("checkout", { teleport: true }));
+    await switched();
 
     expect(screen.getByText("checkout")).toBeTruthy();
     expect(teleports(outgoing)).toHaveLength(0);
@@ -329,6 +426,8 @@ describe("the document on the studio's web half", () => {
     expect(floor("top")).toBe("59px");
 
     await act(async () => captured.router?.push("checkout"));
+
+    await switched();
 
     expect(root().getAttribute("data-sw-platform")).toBe("web");
     expect(root().hasAttribute("data-sw-idiom")).toBe(false);
@@ -356,6 +455,7 @@ describe("the document on the studio's web half", () => {
   it("describes the app again once the shopper goes back", async () => {
     await mount({ device: phone });
     await act(async () => captured.router?.push("checkout"));
+    await switched();
     await act(async () => captured.router?.back());
 
     expect(root().getAttribute("data-sw-platform")).toBe("ios");
@@ -368,6 +468,7 @@ describe("the document on the studio's web half", () => {
   it("describes the app again after a reset leaves the web half", async () => {
     await mount({ device: phone });
     await act(async () => captured.router?.push("checkout"));
+    await switched();
     await act(async () => captured.router?.reset([]));
 
     expect(root().getAttribute("data-sw-platform")).toBe("ios");
@@ -379,6 +480,7 @@ describe("the document on the studio's web half", () => {
   it("describes the app again once the paywall closes on the web half", async () => {
     await mount({ device: phone });
     await act(async () => captured.router?.push("checkout"));
+    await switched();
     expect(root().getAttribute("data-sw-platform")).toBe("web");
 
     await act(async () => {
@@ -400,6 +502,7 @@ describe("the document on the studio's web half", () => {
     };
     await mount({ device: landscapePhone });
     await act(async () => captured.router?.push("checkout"));
+    await switched();
 
     expect(statusNow()).toEqual({ status: "arrived" });
     expect(root().getAttribute("data-sw-platform")).toBe("ios");
@@ -419,6 +522,7 @@ describe("the document on the studio's web half", () => {
       device: { platform: "iOS", deviceModel: "iPad16,3", safeAreaInsets: { top: 24, bottom: 20 } },
     });
     await act(async () => captured.router?.push("checkout"));
+    await switched();
 
     expect(root().getAttribute("data-sw-platform")).toBe("web");
     expect(floor("top")).toBe("");
@@ -428,6 +532,7 @@ describe("the document on the studio's web half", () => {
     stubViewport(SHORT_PORTRAIT_DRAWER);
     await mount({ device: phone });
     await act(async () => captured.router?.push("checkout"));
+    await switched();
 
     expect(root().getAttribute("data-sw-platform")).toBe("web");
     expect(floor("left")).toBe("");
@@ -437,13 +542,14 @@ describe("the document on the studio's web half", () => {
   it("keeps the app's attributes when the push does not teleport", async () => {
     await mount({ device: phone, surfaceConfig: { products: config.products } });
     await act(async () => captured.router?.push("checkout"));
+    await switched();
 
     expect(root().getAttribute("data-sw-platform")).toBe("ios");
     expect(floor("top")).toBe("59px");
   });
 });
 
-const router = () => ({ push: () => {}, back: () => {} });
+const router = () => ({ check: () => {}, push: () => {}, back: () => {} });
 
 const session = (posted: unknown[] = []) => ({
   getSnapshot: () =>
@@ -515,6 +621,24 @@ describe("the studio teleporter", () => {
     expect(off).toHaveBeenCalledOnce();
   });
 
+  it("shows the teleport route only once the app has switched to Safari, and not after a return", () => {
+    const paywall = session();
+    const teleporter = createStudioTeleporter(paywall);
+    const push = vi.fn();
+    provideInlineRouter(paywall, { check: () => {}, push, back: () => {} });
+
+    void teleporter.begin({ query: {}, route: "checkout" });
+    expect(push).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(STUDIO_APP_SWITCH_MS);
+    expect(push).toHaveBeenCalledWith("checkout");
+
+    teleporter.endPresentation();
+    void teleporter.begin({ query: {}, route: "checkout" });
+    teleporter.endPresentation();
+    vi.advanceTimersByTime(STUDIO_APP_SWITCH_MS);
+    expect(push).toHaveBeenCalledOnce();
+  });
+
   it("hands a purchase made in the app straight through", async () => {
     const teleporter = createStudioTeleporter(session());
     const bought = { status: "completed" as const };
@@ -570,6 +694,22 @@ describe("the studio teleporter", () => {
 
     expect(returned).not.toHaveBeenCalled();
     expect(teleporter.getStatus()).toEqual({ status: "completed", paidElsewhere: false });
+  });
+
+  it("leaves the web half from Return to App only while the paywall has a router", async () => {
+    const paywall = session();
+    const teleporter = createStudioTeleporter(paywall);
+    const back = vi.fn();
+    const unmount = provideInlineRouter(paywall, { check: () => {}, push: () => {}, back });
+    void teleporter.begin({ query: {}, productReference: "card" });
+    await teleporter.handOff("card", () => Promise.resolve({ status: "completed" as const }));
+    await Promise.resolve();
+    unmount();
+
+    (document.querySelector(".sw-teleport button") as HTMLButtonElement).click();
+
+    expect(back).not.toHaveBeenCalled();
+    teleporter.endPresentation();
   });
 
   it("does nothing for the app-only actions", async () => {

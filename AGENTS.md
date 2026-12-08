@@ -622,14 +622,20 @@ state, delegate })` answers the handshake, streams variables as a patch, and
     sheet: `HostedCheckout` is Stripe's checkout page in a drawn Safari
     (`preview/SafariBar.tsx`, Safari's iPhone bar measured from the iOS 27.2
     simulator), and `DeviceFrame` plays iOS's app switch, captured from the
-    same simulator: both screens shrink to 0.93, the one coming forward
-    slides in from the right over the one leaving, which drifts 10% left
-    behind it, and the new one grows back (`sw-switch-*` in `styles.css`,
-    500ms; the way back is the same motion). `DeviceChrome`'s `backTo` draws
-    "◀ App" under the clock, which goes back too. A teleport uses the same
-    switch (`useAppSwitch`): the page and the app are one iframe, so Safari
-    is drawn for the half the iframe is not, loading as it arrives over the
-    app (the layout swaps under it) and blank behind the app as it leaves.
+    same simulator: the screen leaving shrinks to 0.93 and slides off to
+    the left on top, while the one coming forward waits behind it at 0.9
+    and grows to full size (`sw-switch-*` in `styles.css`, keyframes taken
+    frame by frame from the capture, 400ms; the way back is the same
+    motion). `DeviceChrome`'s `backTo` draws "◀ App" under the clock once
+    Safari is in front, which goes back too. A teleport uses the same switch
+    (`useAppSwitch`): the page and the app are one iframe, so Safari is
+    drawn for the half the iframe is not, loading behind the app as it
+    leaves (the layout swaps under it) and blank as it leaves for the app.
+    The studio teleporter (`checkout/teleport/studio.ts`) pushes the
+    teleport route only after `STUDIO_APP_SWITCH_MS`, so the app's own page
+    is what slides away. A purchase made in Safari, on a teleport page or a
+    web surface, ends in that page's own state (the teleport success screen,
+    or straight back with `completion: "direct"`), never the app's alert.
     The breadcrumb on a
     teleport is drawn only: a paywall in the studio cannot see its app
     leave the foreground, so the teleport page's own way back returns. The sheets in `src/components/sheets/` stand

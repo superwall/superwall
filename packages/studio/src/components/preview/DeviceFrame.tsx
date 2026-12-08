@@ -34,7 +34,7 @@ const HOME_INDICATOR_INSET = 34;
 
 export const SHEET_CLOSE_MS = 590;
 
-export const SWITCH_MS = 500;
+export const SWITCH_MS = 400;
 
 const GHOST_MS = SAFARI_LOAD_MS + 240;
 
@@ -327,7 +327,7 @@ export const DeviceFrame = ({
   const switchRadius = chrome?.radius ?? 0;
   const crumb = hostedOpen
     ? (current.appName ?? "Your App")
-    : layout !== undefined || shownBrowser.ghost !== undefined
+    : layout !== undefined || shownBrowser.ghost?.leaving === true
       ? backTo
       : undefined;
   const radius = chrome?.duo

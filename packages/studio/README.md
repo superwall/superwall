@@ -88,8 +88,9 @@ whatever the Variables panel edits on top. Every edit re-sends only what
 changed; nothing reloads. A purchase opens a simulated pay sheet inside the
 device frame, the one a shopper on that device would see. A Stripe product
 bought inside an iOS app opens Stripe's hosted checkout in Safari: the app
-shrinks and slides away, Safari slides in with "◀ App" under the clock and
-loads the page, and paying or going back slides the app in again. On a
+shrinks and slides away to the left, Safari grows in behind it with "◀ App"
+under the clock and loads the page, and paying or going back plays the same
+motion back to the app. On a
 teleport page it is Apple Pay (Stripe's sheet when the surface's `checkout` is
 `sheet`), on a web surface Apple Pay when `checkout` is `applePay`; with Apple
 Pay switched off in the Variables panel, or on Android, it is Stripe's
@@ -105,7 +106,9 @@ tap the card number in Stripe's sheet for the declining test card, the
 payment method in Google Play's for the declining test card, or tick the
 decline box in the custom store sheet. Paying then shows that sheet's own
 failure and the purchase settles `transaction_fail`. Apple Pay and the App
-Store have no such control on a device, so they never fail here. A completed
+Store have no such control on a device, so they never fail here. A purchase made in Safari (a teleport page or a web surface) ends in that
+page's own state: the teleport success screen, or straight back to the app
+with `completion: "direct"`. A completed in-app
 purchase ends in the iOS "You’re all set." alert (Android's dialog on an
 Android device); **OK** dismisses it and the paywall stays where it is. The
 App Store sheet already ends in that alert, with StoreKit's sandbox line.

@@ -165,6 +165,17 @@ describe("createPurchaseSheetStore", () => {
     expect(store.getPurchased()).toBeUndefined();
   });
 
+  it("shows no app alert for a purchase made in Safari or on a web surface", async () => {
+    for (const context of [on({ place: SAFARI }), on({ web: true })]) {
+      const store = createPurchaseSheetStore(() => context);
+      const outcome = store.open(product(STRIPE));
+      expect(store.getSnapshot()?.inBrowser).toBe(true);
+      store.settle("completed");
+      await expect(outcome).resolves.toBe("completed");
+      expect(store.getPurchased()).toBeUndefined();
+    }
+  });
+
   it("remembers no purchase that was abandoned or failed", () => {
     const store = createPurchaseSheetStore();
     void store.open(product(STORE));

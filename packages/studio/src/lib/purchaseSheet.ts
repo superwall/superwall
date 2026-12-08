@@ -27,6 +27,7 @@ export type PurchaseSheet = {
   platform: "iOS" | "Android";
   appName?: string;
   wallet?: boolean;
+  inBrowser?: boolean;
 };
 
 const STRIPE_PRODUCT = /^(stripe\|)?(test|live):price_[^:]+/;
@@ -76,7 +77,9 @@ export const createPurchaseSheetStore = (
   const settle = (outcome: PurchaseOutcome) => {
     const resolve = answer;
     if (resolve === undefined) return;
-    if (outcome === "completed" && sheet?.kind !== "appStore") purchased = sheet;
+    if (outcome === "completed" && sheet?.kind !== "appStore" && sheet?.inBrowser !== true) {
+      purchased = sheet;
+    }
     sheet = undefined;
     answer = undefined;
     notify();
@@ -102,6 +105,7 @@ export const createPurchaseSheetStore = (
         product,
         platform: current.platform,
         wallet: current.platform === "iOS" && current.applePayOff !== true,
+        ...(current.web || current.place.where === "browser" ? { inBrowser: true } : {}),
         ...(current.appName === undefined ? {} : { appName: current.appName }),
       };
       const outcome = new Promise<PurchaseOutcome>((resolve) => {

@@ -222,7 +222,6 @@ export const usePurchase = <
       clearWebFailure(session);
       dismissStoreFailure(session, session.getSnapshot().lastPurchaseFailure);
       if (
-        !studio &&
         product &&
         (sessionsFor(session).isStripeProduct(reference) ||
           isCustomStoreProductIdentifier(product.productId)) &&
@@ -327,7 +326,7 @@ export const usePurchase = <
       }
       return teleporter.handOff(reference, store, attempt) as Promise<PurchaseResult<TVariables>>;
     },
-    [session, webMode, queryStore, studio],
+    [session, webMode, queryStore],
   );
 
   const purchase = React.useCallback(

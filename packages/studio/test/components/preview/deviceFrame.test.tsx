@@ -400,6 +400,8 @@ describe("DeviceFrame in a browser", () => {
 
 const onTheWeb = () =>
   ({ platform: "iOS", web: true, place: { where: "app", teleported: false } }) as const;
+const inAndroidApp = () =>
+  ({ platform: "Android", web: false, place: { where: "app", teleported: false } }) as const;
 
 describe("DeviceFrame purchase sheets", () => {
   const props = {
@@ -579,9 +581,19 @@ describe("DeviceFrame purchase sheets", () => {
     window.matchMedia = original;
   });
 
+  it("shows no app alert after a purchase on a web surface", async () => {
+    const sheets = createPurchaseSheetStore(onTheWeb);
+    render(<DeviceFrame {...props} chrome={device.chrome} sheets={sheets} />);
+    await act(async () => {
+      void sheets.open(monthly);
+    });
+    await act(async () => sheets.settle("completed"));
+    expect(screen.queryByTestId("purchased-alert")).toBeNull();
+  });
+
   it("ends a purchase in the You're all set alert and keeps the paywall where it is", async () => {
     vi.useFakeTimers();
-    const sheets = createPurchaseSheetStore(onTheWeb);
+    const sheets = createPurchaseSheetStore(inAndroidApp);
     render(<DeviceFrame {...props} chrome={device.chrome} sheets={sheets} />);
     const page = screen.getByTestId("presentation-page");
     expect(screen.queryByTestId("purchased-alert")).toBeNull();
@@ -671,7 +683,16 @@ describe("DeviceFrame switching to Safari", () => {
     vi.useRealTimers();
   });
 
-  it("slides the app back in over a drawn Safari that drifts away behind it", () => {
+  it("keeps the app's status bar until the app has switched to Safari", () => {
+    const view = render(<DeviceFrame {...props} />);
+    view.rerender(<DeviceFrame {...props} browser={phone} backTo="Headless SW" />);
+    expect(screenClass()).toContain("sw-switch-away");
+    expect(screen.queryByTestId("status-breadcrumb")).toBeNull();
+    act(() => vi.advanceTimersByTime(SWITCH_MS));
+    expect(screen.getByTestId("status-breadcrumb").textContent).toBe("Headless SW");
+  });
+
+  it("slides a drawn Safari away over the app, which grows back to full size behind it", () => {
     const view = render(<DeviceFrame {...props} browser={phone} backTo="Headless SW" />);
     expect(screen.getByTestId("status-breadcrumb").textContent).toBe("Headless SW");
     view.rerender(<DeviceFrame {...props} />);
