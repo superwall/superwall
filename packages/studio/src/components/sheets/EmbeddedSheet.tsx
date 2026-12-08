@@ -185,7 +185,7 @@ const Spinner = () => (
   </svg>
 );
 
-const Summary = ({ sheet, now }: { sheet: PurchaseSheet; now: Date | undefined }) => {
+export const Summary = ({ sheet, now }: { sheet: PurchaseSheet; now: Date | undefined }) => {
   const quote = React.useMemo(() => quoteFor(sheet.product, now), [sheet.product, now]);
   const subscription = quote.period !== undefined;
   const big = { ...type(28, 600, 36.4, INK), letterSpacing: -0.48 };
@@ -325,7 +325,7 @@ const Compact = ({
   );
 };
 
-const Footer = ({ style }: { style?: React.CSSProperties }) => (
+export const Footer = ({ style }: { style?: React.CSSProperties }) => (
   <div
     className="flex items-center justify-center"
     style={{ gap: 16, ...type(12, 400, 15.6, "rgba(26, 26, 26, 0.8)"), ...style }}
@@ -337,6 +337,207 @@ const Footer = ({ style }: { style?: React.CSSProperties }) => (
     <span>Privacy</span>
   </div>
 );
+
+export type StripePay = {
+  step: EmbeddedStep;
+  failing: boolean;
+  busy: boolean;
+  dismissed: PurchaseOutcome;
+  pay: () => void;
+  switchCard: () => void;
+};
+
+export const useStripePay = (onSettle: (outcome: PurchaseOutcome) => void): StripePay => {
+  const [step, setStep] = React.useState<EmbeddedStep>("ready");
+  const [failing, setFailing] = React.useState(false);
+  const [everDeclined, setEverDeclined] = React.useState(false);
+  const timeline = useTimeline();
+  const declined = step === "declined";
+  return {
+    step,
+    failing,
+    busy: step === "processing" || step === "paid",
+    dismissed: everDeclined ? "failed" : "abandoned",
+    switchCard: () => {
+      setFailing((value) => !value);
+      if (declined) setStep("ready");
+    },
+    pay: () => {
+      setStep("processing");
+      timeline.run(
+        failing
+          ? [
+              [
+                EMBEDDED_TIMING.processing,
+                () => {
+                  setEverDeclined(true);
+                  setStep("declined");
+                },
+              ],
+            ]
+          : [
+              [EMBEDDED_TIMING.processing, () => setStep("paid")],
+              [EMBEDDED_TIMING.paid, () => onSettle("completed")],
+            ],
+      );
+    },
+  };
+};
+
+export const CardForm = ({
+  pay: { step, failing, busy, pay, switchCard },
+  appName,
+  sheet,
+  divided = true,
+}: {
+  pay: StripePay;
+  appName: string;
+  sheet: PurchaseSheet;
+  divided?: boolean;
+}) => {
+  const declined = step === "declined";
+  const subscription = quoteFor(sheet.product).period !== undefined;
+  return (
+    <div
+      style={
+        divided
+          ? {
+              marginTop: 29,
+              marginLeft: -24,
+              marginRight: -24,
+              padding: "16px 24px 3px",
+              borderTop: `1px solid ${HAIRLINE}`,
+            }
+          : undefined
+      }
+    >
+      <div style={type(16, 500, 20.8, INK)}>Contact information</div>
+      <div style={{ marginTop: 19 }}>
+        <Label>Email</Label>
+        <Input value="shopper@example.com" />
+      </div>
+      <div style={{ marginTop: 32, ...type(16, 500, 20.8, INK) }}>Payment method</div>
+      <div
+        style={{
+          marginTop: 16,
+          borderRadius: 6,
+          background: "#ffffff",
+          boxShadow: fieldShadow(false),
+        }}
+      >
+        <div className="flex items-center" style={{ height: 50, padding: "0 16px", gap: 16 }}>
+          <Radio checked />
+          <span className="flex items-center" style={{ gap: 8 }}>
+            <CardGlyph />
+            <span style={type(14, 500, 18.2, INK_SOLID)}>Card</span>
+          </span>
+        </div>
+        <div style={{ padding: "3px 16px 16px" }}>
+          <Label>Card information</Label>
+          <button
+            type="button"
+            aria-label="Card number"
+            disabled={busy}
+            onClick={switchCard}
+            className="block w-full text-left"
+            style={{ cursor: busy ? "default" : "pointer" }}
+          >
+            <Input
+              value={failing ? TEST_CARDS.declines : TEST_CARDS.approves}
+              radius="6px 6px 0 0"
+              invalid={declined}
+              trailing={<CardBrands />}
+            />
+          </button>
+          <div className="flex">
+            <Input value="12 / 34" radius="0 0 0 6px" invalid={declined} style={{ flex: 1 }} />
+            <Input
+              value="123"
+              radius="0 0 6px 0"
+              invalid={declined}
+              trailing={<CvcGlyph />}
+              style={{ flex: 1 }}
+            />
+          </div>
+          {declined && (
+            <div role="alert" style={{ marginTop: 6, ...type(13, 400, 16.9, STRIPE_RED) }}>
+              {DECLINE_MESSAGE}
+            </div>
+          )}
+          <div style={{ marginTop: 16 }}>
+            <Label>Cardholder name</Label>
+            <Input value="Simulated Shopper" />
+          </div>
+          <div style={{ marginTop: 16 }}>
+            <Label>Country or region</Label>
+            <Input value="United States" radius="6px 6px 0 0" trailing={<Chevron />} />
+            <Input value="94103" radius="0 0 6px 6px" />
+          </div>
+        </div>
+      </div>
+      <div
+        className="flex items-start"
+        style={{
+          marginTop: 37,
+          padding: 16,
+          gap: 12,
+          borderRadius: 6,
+          boxShadow: fieldShadow(false),
+        }}
+      >
+        <span
+          aria-hidden="true"
+          className="flex-none"
+          style={{
+            marginTop: 1,
+            width: 16,
+            height: 16,
+            borderRadius: 4,
+            boxShadow: `${INK_MUTED} 0 0 0 1px inset`,
+          }}
+        />
+        <span className="flex flex-col" style={{ gap: 4 }}>
+          <span style={type(14, 500, 18.2, INK)}>Save my information for faster checkout</span>
+          <span style={type(13, 400, 16.9, INK_LABEL)}>
+            Pay securely at {appName} and everywhere{" "}
+            <span style={{ textDecoration: "underline dotted" }}>Link</span> is accepted.
+          </span>
+        </span>
+      </div>
+      <button
+        type="button"
+        onClick={pay}
+        disabled={busy}
+        aria-label={subscription ? "Subscribe" : "Pay"}
+        className="flex w-full items-center justify-center"
+        style={{
+          marginTop: 26,
+          height: 54,
+          borderRadius: 6,
+          background: step === "paid" ? STRIPE_GREEN : STRIPE_BLUE,
+          ...type(16, 500, 20.8, "#ffffff"),
+          cursor: busy ? "default" : "pointer",
+          transition: "background 200ms ease",
+        }}
+      >
+        {step === "processing" ? (
+          <span role="status" aria-label="Processing" className="flex">
+            <Spinner />
+          </span>
+        ) : step === "paid" ? (
+          <span role="status" aria-label="Paid" className="flex">
+            <SheetCheckGlyph />
+          </span>
+        ) : subscription ? (
+          "Subscribe"
+        ) : (
+          "Pay"
+        )}
+      </button>
+      <Footer style={{ marginTop: 20 }} />
+    </div>
+  );
+};
 
 export const EmbeddedSheet = ({
   sheet,
@@ -357,43 +558,11 @@ export const EmbeddedSheet = ({
   onBackdrop?: (outcome: PurchaseOutcome | null) => void;
   onSettle: (outcome: PurchaseOutcome) => void;
 }) => {
-  const quote = React.useMemo(() => quoteFor(sheet.product, now), [sheet.product, now]);
-  const [step, setStep] = React.useState<EmbeddedStep>("ready");
-  const [failing, setFailing] = React.useState(false);
-  const [everDeclined, setEverDeclined] = React.useState(false);
-  const timeline = useTimeline();
-  const declined = step === "declined";
-  const dismissed: PurchaseOutcome = everDeclined ? "failed" : "abandoned";
+  const pay = useStripePay(onSettle);
+  const { step, dismissed, busy } = pay;
   const backdrop = step === "ready" ? dismissed : BACKDROP[step];
   React.useEffect(() => onBackdrop?.(backdrop), [onBackdrop, backdrop]);
-  const busy = step === "processing" || step === "paid";
-  const subscription = quote.period !== undefined;
   const ios = sheet.platform === "iOS";
-
-  const switchCard = () => {
-    setFailing((value) => !value);
-    if (declined) setStep("ready");
-  };
-
-  const pay = () => {
-    setStep("processing");
-    timeline.run(
-      failing
-        ? [
-            [
-              EMBEDDED_TIMING.processing,
-              () => {
-                setEverDeclined(true);
-                setStep("declined");
-              },
-            ],
-          ]
-        : [
-            [EMBEDDED_TIMING.processing, () => setStep("paid")],
-            [EMBEDDED_TIMING.paid, () => onSettle("completed")],
-          ],
-    );
-  };
 
   return (
     <div
@@ -458,150 +627,7 @@ export const EmbeddedSheet = ({
             style={{ padding: "0 24px", scrollbarWidth: "none", overscrollBehavior: "contain" }}
           >
             <Summary sheet={sheet} now={now} />
-            <div
-              style={{
-                marginTop: 29,
-                marginLeft: -24,
-                marginRight: -24,
-                padding: "16px 24px 3px",
-                borderTop: `1px solid ${HAIRLINE}`,
-              }}
-            >
-              <div style={type(16, 500, 20.8, INK)}>Contact information</div>
-              <div style={{ marginTop: 19 }}>
-                <Label>Email</Label>
-                <Input value="shopper@example.com" />
-              </div>
-              <div style={{ marginTop: 32, ...type(16, 500, 20.8, INK) }}>Payment method</div>
-              <div
-                style={{
-                  marginTop: 16,
-                  borderRadius: 6,
-                  background: "#ffffff",
-                  boxShadow: fieldShadow(false),
-                }}
-              >
-                <div
-                  className="flex items-center"
-                  style={{ height: 50, padding: "0 16px", gap: 16 }}
-                >
-                  <Radio checked />
-                  <span className="flex items-center" style={{ gap: 8 }}>
-                    <CardGlyph />
-                    <span style={type(14, 500, 18.2, INK_SOLID)}>Card</span>
-                  </span>
-                </div>
-                <div style={{ padding: "3px 16px 16px" }}>
-                  <Label>Card information</Label>
-                  <button
-                    type="button"
-                    aria-label="Card number"
-                    disabled={busy}
-                    onClick={switchCard}
-                    className="block w-full text-left"
-                    style={{ cursor: busy ? "default" : "pointer" }}
-                  >
-                    <Input
-                      value={failing ? TEST_CARDS.declines : TEST_CARDS.approves}
-                      radius="6px 6px 0 0"
-                      invalid={declined}
-                      trailing={<CardBrands />}
-                    />
-                  </button>
-                  <div className="flex">
-                    <Input
-                      value="12 / 34"
-                      radius="0 0 0 6px"
-                      invalid={declined}
-                      style={{ flex: 1 }}
-                    />
-                    <Input
-                      value="123"
-                      radius="0 0 6px 0"
-                      invalid={declined}
-                      trailing={<CvcGlyph />}
-                      style={{ flex: 1 }}
-                    />
-                  </div>
-                  {declined && (
-                    <div role="alert" style={{ marginTop: 6, ...type(13, 400, 16.9, STRIPE_RED) }}>
-                      {DECLINE_MESSAGE}
-                    </div>
-                  )}
-                  <div style={{ marginTop: 16 }}>
-                    <Label>Cardholder name</Label>
-                    <Input value="Simulated Shopper" />
-                  </div>
-                  <div style={{ marginTop: 16 }}>
-                    <Label>Country or region</Label>
-                    <Input value="United States" radius="6px 6px 0 0" trailing={<Chevron />} />
-                    <Input value="94103" radius="0 0 6px 6px" />
-                  </div>
-                </div>
-              </div>
-              <div
-                className="flex items-start"
-                style={{
-                  marginTop: 37,
-                  padding: 16,
-                  gap: 12,
-                  borderRadius: 6,
-                  boxShadow: fieldShadow(false),
-                }}
-              >
-                <span
-                  aria-hidden="true"
-                  className="flex-none"
-                  style={{
-                    marginTop: 1,
-                    width: 16,
-                    height: 16,
-                    borderRadius: 4,
-                    boxShadow: `${INK_MUTED} 0 0 0 1px inset`,
-                  }}
-                />
-                <span className="flex flex-col" style={{ gap: 4 }}>
-                  <span style={type(14, 500, 18.2, INK)}>
-                    Save my information for faster checkout
-                  </span>
-                  <span style={type(13, 400, 16.9, INK_LABEL)}>
-                    Pay securely at {appName} and everywhere{" "}
-                    <span style={{ textDecoration: "underline dotted" }}>Link</span> is accepted.
-                  </span>
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={pay}
-                disabled={busy}
-                aria-label={subscription ? "Subscribe" : "Pay"}
-                className="flex w-full items-center justify-center"
-                style={{
-                  marginTop: 26,
-                  height: 54,
-                  borderRadius: 6,
-                  background: step === "paid" ? STRIPE_GREEN : STRIPE_BLUE,
-                  ...type(16, 500, 20.8, "#ffffff"),
-                  cursor: busy ? "default" : "pointer",
-                  transition: "background 200ms ease",
-                }}
-              >
-                {step === "processing" ? (
-                  <span role="status" aria-label="Processing" className="flex">
-                    <Spinner />
-                  </span>
-                ) : step === "paid" ? (
-                  <span role="status" aria-label="Paid" className="flex">
-                    <SheetCheckGlyph />
-                  </span>
-                ) : subscription ? (
-                  "Subscribe"
-                ) : (
-                  "Pay"
-                )}
-              </button>
-              <Footer style={{ marginTop: 20 }} />
-            </div>
+            <CardForm pay={pay} appName={appName} sheet={sheet} />
           </div>
         )}
       </div>

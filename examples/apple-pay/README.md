@@ -31,12 +31,15 @@ Apple Pay sheet opens; everywhere else Stripe's in-page sheet does. `prefetch`
 warms the session before the tap, so the wallet opens with nothing to wait
 for. `purchase(selected)` is the same call a native paywall makes.
 
-**The studio plays the sheet.** `superwall dev` shows this paywall in Safari,
-so tapping Continue opens a simulated Apple Pay sheet: Pay with Passcode
-completes the purchase and shows iOS's "You’re all set." alert, and the close
-button abandons it. Switching Apple Pay off in Variables opens Stripe's
-embedded sheet instead, where tapping the card number switches to the
-declining test card. No Stripe call is made.
+**The studio plays the checkout.** `superwall dev` shows this paywall on an
+iPhone inside the app, where Continue opens Stripe's hosted checkout in
+Safari as the SDK does: the app slides away, Safari loads the page, and
+paying or tapping "◀ App" slides the app back. Pick the desktop device to
+see it on the web, where Continue opens the Apple Pay sheet. A completed
+purchase ends in iOS's "You’re all set." alert, and closing abandons it.
+Switching Apple Pay off in Variables opens Stripe's card form instead, where
+tapping the card number switches to the declining test card. No Stripe call
+is made.
 
 **The button says whether Apple Pay opens.** `useApplePay(selected)` is
 `{ available }`, Apple's answer on whether Apple Pay is set up with a card on

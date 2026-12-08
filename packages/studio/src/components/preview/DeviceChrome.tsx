@@ -157,12 +157,14 @@ export const DeviceChrome = ({
   height,
   landscape,
   theme,
+  backTo,
 }: {
   spec: DeviceChromeSpec;
   width: number;
   height: number;
   landscape: boolean;
   theme: "light" | "dark";
+  backTo?: string;
 }) => {
   const ink = theme === "dark" ? "rgba(255,255,255,0.95)" : "rgba(0,0,0,0.95)";
   const sidePadding = Math.max(28, spec.radius * 0.6);
@@ -189,8 +191,28 @@ export const DeviceChrome = ({
             letterSpacing: "-0.2px",
           }}
         >
-          <span>9:41</span>
+          <span style={backTo === undefined ? undefined : { marginTop: -8 }}>9:41</span>
           <StatusCluster />
+          {backTo !== undefined && (
+            <span
+              className="absolute flex items-center"
+              data-testid="status-breadcrumb"
+              style={{
+                left: 16,
+                top: spec.statusBarHeight / 2 + 3,
+                gap: 3,
+                fontSize: 12,
+                fontWeight: 600,
+                letterSpacing: -0.1,
+                lineHeight: "14px",
+              }}
+            >
+              <svg width="7" height="9" viewBox="0 0 7 9" aria-hidden="true">
+                <path d="M6.5 0.5v8L0.5 4.5Z" fill="currentColor" />
+              </svg>
+              {backTo}
+            </span>
+          )}
         </div>
       )}
 

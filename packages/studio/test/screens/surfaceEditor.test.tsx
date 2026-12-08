@@ -1,5 +1,5 @@
 import * as React from "react";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SurfaceEditor } from "../../src/screens/SurfaceEditor";
 import { StudioHostProvider } from "../../src/lib/studio-host";
@@ -14,6 +14,17 @@ import { devServerActions } from "../../src/lib/actions";
 import { snapshotPreviewUrl } from "../../src/lib/preview";
 import { DECLINE_MESSAGE, EMBEDDED_TIMING } from "../../src/components/sheets/EmbeddedSheet";
 import type { StudioSource, StudioSurface } from "../../src/lib/surfaces";
+
+const switched = () =>
+  waitFor(
+    () => {
+      expect(screen.queryAllByTestId("arriving-safari")).toEqual([]);
+      expect(screen.queryAllByTestId("leaving-safari")).toEqual([]);
+      for (const frame of screen.getAllByTestId("device-screen"))
+        expect(frame.className).not.toContain("sw-switch");
+    },
+    { timeout: 3000 },
+  );
 
 /**
  * The hosted shape: one paywall, several sealed versions, each a surface with
@@ -706,6 +717,7 @@ describe("SurfaceEditor's smaller states", () => {
     ]);
     expect(await screen.findByText("Teleported to the browser")).toBeDefined();
     expect(screen.queryByText("In browser")).toBeNull();
+    await switched();
     expect(screen.getByTestId("device-frame").getAttribute("data-browser")).toBe("phone");
     expect(screen.getByTestId("browser-bottom-bar")).toBeDefined();
     expect(screen.getAllByTitle("plus-upgrade preview")).toEqual([frame]);
@@ -714,6 +726,7 @@ describe("SurfaceEditor's smaller states", () => {
     await send([view("index", 0, "back")]);
     expect(await screen.findByText("Back in the app")).toBeDefined();
     expect(screen.queryByText("In app")).toBeNull();
+    await switched();
     expect(screen.getByTestId("device-frame").getAttribute("data-browser")).toBeNull();
     expect(frame.getAttribute("height")).toBe("874");
   });
@@ -755,10 +768,16 @@ describe("SurfaceEditor's smaller states", () => {
         .map((event) => event.event_name);
 
     await send([buy]);
-    expect(screen.getByTestId("purchase-sheet").dataset.sheet).toBe("embedded");
+    expect(screen.queryByTestId("purchase-sheet")).toBeNull();
+    expect(screen.getByTestId("hosted-checkout").dataset.state).toBe("open");
+    expect(screen.getByTestId("device-screen").className).toContain("sw-switch-away");
+    expect(screen.getByTestId("status-breadcrumb").textContent).toContain("Your App");
     expect(screen.queryByRole("button", { name: "Complete" })).toBeNull();
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Pay another way" })));
-    expect(screen.getByTestId("purchase-sheet").dataset.state).toBe("closed");
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Pay with Apple Pay" })),
+    );
+    expect(screen.getByTestId("hosted-checkout").dataset.state).toBe("closed");
+    expect(screen.getByTestId("device-screen").className).toContain("sw-switch-arrive");
     expect(replies()).toContain("transaction_complete");
 
     await send([{ event_name: "open_url_external", url: "http://x/", teleport: true }, buy]);
@@ -910,6 +929,7 @@ describe("SurfaceEditor's smaller states", () => {
         }),
       );
     });
+    await switched();
     expect(screen.getByTestId("device-frame").getAttribute("data-browser")).toBe("phone");
 
     fireEvent.change(screen.getByLabelText("Device"), { target: { value: "pixel-10" } });
@@ -966,6 +986,7 @@ describe("SurfaceEditor's smaller states", () => {
         }),
       );
     });
+    await switched();
     expect(screen.queryByTestId("presentation-backdrop")).toBeNull();
     expect(screen.getByTestId("browser-chrome-tablet")).toBeDefined();
     expect(screen.getByTestId("presentation-page").style.top).toBe("90px");
@@ -1104,6 +1125,7 @@ describe("SurfaceEditor's smaller states", () => {
         }),
       );
     });
+    await switched();
     expect(screen.getAllByTestId("device-frame")[0]?.getAttribute("data-browser")).toBe("phone");
 
     view.rerender(editor(second));

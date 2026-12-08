@@ -28,13 +28,24 @@ const product = (productId: string, reference = "annual") => ({
 });
 
 describe("sheetFor", () => {
-  it("shows Apple Pay for a Stripe product in Safari when the paywall pays with Apple Pay", () => {
+  it("pays with Apple Pay on a teleport page unless the paywall asks for Stripe's sheet", () => {
+    expect(sheetFor(STRIPE, on({ place: SAFARI }))).toBe("applePay");
     expect(sheetFor(STRIPE, on({ place: SAFARI, checkout: "applePay" }))).toBe("applePay");
-    expect(sheetFor(BARE_STRIPE, on({ web: true, checkout: "applePay" }))).toBe("applePay");
+    expect(sheetFor(STRIPE, on({ place: SAFARI, checkout: "external" }))).toBe("applePay");
+    expect(sheetFor(STRIPE, on({ place: SAFARI, checkout: "sheet" }))).toBe("embedded");
   });
 
-  it("falls back to the embedded sheet when Apple Pay is switched off in the variables", () => {
+  it("shows Apple Pay on a web surface only when the paywall pays with Apple Pay", () => {
+    expect(sheetFor(BARE_STRIPE, on({ web: true, checkout: "applePay" }))).toBe("applePay");
+    expect(sheetFor(STRIPE, on({ web: true, checkout: "sheet" }))).toBe("embedded");
+    expect(sheetFor(STRIPE, on({ web: true }))).toBe("embedded");
+  });
+
+  it("falls back to Stripe's sheet when Apple Pay is switched off in the variables", () => {
     expect(sheetFor(STRIPE, on({ place: SAFARI, checkout: "applePay", applePayOff: true }))).toBe(
+      "embedded",
+    );
+    expect(sheetFor(STRIPE, on({ web: true, checkout: "applePay", applePayOff: true }))).toBe(
       "embedded",
     );
     expect(sheetFor(STRIPE, on({ place: SAFARI, checkout: "applePay", applePayOff: false }))).toBe(
@@ -42,14 +53,18 @@ describe("sheetFor", () => {
     );
   });
 
-  it("shows the embedded sheet for every other Stripe purchase", () => {
-    expect(sheetFor(STRIPE, on({ checkout: "applePay" }))).toBe("embedded");
-    expect(sheetFor(STRIPE, on({ place: SAFARI, checkout: "sheet" }))).toBe("embedded");
-    expect(sheetFor(STRIPE, on({ place: SAFARI, checkout: "external" }))).toBe("embedded");
-    expect(sheetFor(STRIPE, on({ place: SAFARI }))).toBe("embedded");
+  it("sends a Stripe purchase in an iOS app to Stripe's hosted checkout in Safari", () => {
+    expect(sheetFor(STRIPE, on({}))).toBe("hosted");
+    expect(sheetFor(STRIPE, on({ checkout: "applePay" }))).toBe("hosted");
+    expect(sheetFor(STRIPE, on({ checkout: "sheet", applePayOff: true }))).toBe("hosted");
+  });
+
+  it("shows Stripe's sheet for a Stripe purchase on Android", () => {
+    expect(sheetFor(STRIPE, on({ platform: "Android" }))).toBe("embedded");
     expect(sheetFor(STRIPE, on({ platform: "Android", web: true, checkout: "applePay" }))).toBe(
       "embedded",
     );
+    expect(sheetFor(STRIPE, on({ platform: "Android", place: SAFARI }))).toBe("embedded");
   });
 
   it("shows the store's own sheet for a store product, by the device's platform", () => {
@@ -201,7 +216,7 @@ describe("usePurchaseSheets", () => {
     act(() => {
       outcome = store.open(product(STRIPE));
     });
-    expect(store.getSnapshot()?.kind).toBe("embedded");
+    expect(store.getSnapshot()?.kind).toBe("hosted");
 
     rerender({ resetKey: "a#1" });
     expect(result.current).toBe(store);

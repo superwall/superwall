@@ -772,3 +772,88 @@
     }
   }
 }
+
+@keyframes sw-switch-away {
+  0% {
+    transform: translateX(0) scale(1);
+    border-radius: 0;
+    animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+  }
+  20% {
+    transform: translateX(0) scale(0.93);
+    border-radius: var(--sw-switch-radius);
+    animation-timing-function: cubic-bezier(0.45, 0, 0.2, 1);
+  }
+  66%,
+  100% {
+    transform: translateX(-10%) scale(0.93);
+    border-radius: var(--sw-switch-radius);
+  }
+}
+
+@keyframes sw-switch-arrive {
+  0%,
+  20% {
+    transform: translateX(98%) scale(0.93);
+    border-radius: var(--sw-switch-radius);
+    animation-timing-function: cubic-bezier(0.45, 0, 0.2, 1);
+  }
+  66% {
+    transform: translateX(0) scale(0.93);
+    border-radius: var(--sw-switch-radius);
+    animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+  }
+  100% {
+    transform: translateX(0) scale(1);
+    border-radius: 0;
+  }
+}
+
+@keyframes sw-safari-progress {
+  0% {
+    width: 4%;
+  }
+  45% {
+    width: 68%;
+  }
+  85% {
+    width: 86%;
+  }
+  100% {
+    width: 100%;
+  }
+}
+
+@layer components {
+  .sw-switch-away,
+  .sw-switch-arrive {
+    overflow: hidden;
+    transform-origin: 50% 50%;
+  }
+
+  .sw-switch-away {
+    z-index: 0;
+    animation: sw-switch-away var(--sw-switch-duration, 500ms) both;
+  }
+
+  .sw-switch-arrive {
+    z-index: 1;
+    animation: sw-switch-arrive var(--sw-switch-duration, 500ms) both;
+  }
+
+  .sw-safari-progress {
+    animation: sw-safari-progress var(--sw-safari-load, 800ms) cubic-bezier(0.3, 0, 0.3, 1) both;
+  }
+
+  .sw-safari-blank {
+    transition: opacity 220ms ease-out;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .sw-switch-away,
+    .sw-switch-arrive,
+    .sw-safari-progress {
+      animation-duration: 1ms;
+    }
+  }
+}

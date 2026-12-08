@@ -1,7 +1,8 @@
 import * as React from "react";
 import { BROWSER_BAR, type BrowserKind } from "../../lib/devices";
+import { SAFARI_HOST, SafariBottomBar } from "./SafariBar";
 
-const SITE = "superwall.com";
+const SITE = SAFARI_HOST;
 
 const BAR_BACKGROUND = "#1c1c1e";
 
@@ -11,19 +12,6 @@ const DARK_GLASS: React.CSSProperties = {
   WebkitBackdropFilter: "blur(40px) saturate(180%)",
   border: "0.5px solid rgba(255, 255, 255, 0.15)",
   boxShadow: "0 2px 12px rgba(0, 0, 0, 0.1)",
-};
-
-const LIGHT_GLASS: React.CSSProperties = {
-  background: "rgba(255, 255, 255, 0.45)",
-  backdropFilter: "blur(40px) saturate(180%)",
-  WebkitBackdropFilter: "blur(40px) saturate(180%)",
-  border: "0.5px solid rgba(255, 255, 255, 0.5)",
-  boxShadow: "0 2px 16px rgba(0, 0, 0, 0.08)",
-};
-
-const PHONE_DARK_GLASS: React.CSSProperties = {
-  ...DARK_GLASS,
-  background: "rgba(60, 60, 64, 0.55)",
 };
 
 const Glyph = ({
@@ -110,14 +98,6 @@ const Tabs = ({ size }: { size: number }) => (
   <Glyph size={size}>
     <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
     <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
-  </Glyph>
-);
-
-const More = ({ size }: { size: number }) => (
-  <Glyph size={size} fill="currentColor">
-    <circle cx="12" cy="5" r="2" />
-    <circle cx="12" cy="12" r="2" />
-    <circle cx="12" cy="19" r="2" />
   </Glyph>
 );
 
@@ -231,45 +211,24 @@ const TabletTopBar = ({
   </div>
 );
 
-const PhoneBottomBar = ({ dark }: { dark: boolean }) => {
-  const glass = dark ? PHONE_DARK_GLASS : LIGHT_GLASS;
-  return (
-    <div
-      className={`absolute inset-x-0 bottom-0 flex justify-center ${dark ? "text-white" : "text-black"}`}
-      data-testid="browser-bottom-bar"
-      style={{ height: BROWSER_BAR.phone }}
-    >
-      <div className="flex w-full items-center gap-2.5 px-4" style={{ height: 44, marginTop: 6 }}>
-        <Pill glass={glass} height={44} padding={0}>
-          <Back size={24} />
-        </Pill>
-        <Pill glass={glass} height={44} padding={14} grow>
-          <Address size={20} fontSize={16} color={dark ? "#ffffff" : "#000000"} />
-        </Pill>
-        <Pill glass={glass} height={44} padding={0}>
-          <More size={20} />
-        </Pill>
-      </div>
-    </div>
-  );
-};
-
 export const BrowserChrome = ({
   kind,
   top,
   statusBar,
   right = 0,
   theme = "light",
+  loading = false,
 }: {
   kind: BrowserKind;
   top: number;
   statusBar: number;
   right?: number;
   theme?: "light" | "dark";
+  loading?: boolean;
 }) => (
   <div className="pointer-events-none absolute inset-0" data-testid={`browser-chrome-${kind}`}>
     {kind === "desktop" && <DesktopTopBar />}
     {kind === "tablet" && <TabletTopBar height={top} statusBar={statusBar} right={right} />}
-    {kind === "phone" && <PhoneBottomBar dark={theme === "dark"} />}
+    {kind === "phone" && <SafariBottomBar theme={theme} loading={loading} />}
   </div>
 );

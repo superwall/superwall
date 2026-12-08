@@ -3,8 +3,11 @@ import { definePaywall } from "superwall/config";
 export default definePaywall({
   name: "Apple Pay",
 
-  /** Sold on the web: the studio previews it in Safari, where Apple Pay opens, and push binds it to the web app alone. */
-  platforms: ["web"],
+  /**
+   * Sold in the iOS app and on the web. In the app a Stripe purchase opens
+   * Stripe's hosted checkout in Safari; on the web Apple Pay opens in the page.
+   */
+  platforms: ["ios", "web"],
 
   /**
    * What the host paints behind the paywall, per scheme. `--sw-background` in

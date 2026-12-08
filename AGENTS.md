@@ -608,14 +608,31 @@ state, delegate })` answers the handshake, streams variables as a patch, and
     asks the pane's sheet store (`src/lib/purchaseSheet.ts`, one per pane,
     shaped like `TeleportTracker`), and `DeviceFrame` draws its open sheet
     above the page and below the device chrome. `sheetFor` is the one pure
-    picker: a `custom|` id is the custom store sheet; a Stripe id is Apple Pay
-    only on iOS in Safari (web, or a teleport's browser place) with the
-    surface's `checkout` (`StudioSurface.checkout`, read from the payload's
-    settings by `lib/project.ts`) at `applePay` and `isApplePayAvailable` not
-    switched off (`applePayOn` in `lib/host.ts`: on by default for iOS, off for
-    Android, the same value the Variables switch shows and the paywall's
-    `useApplePay()` hears), else the embedded sheet; any other id is the App Store on iOS
-    and Google Play on Android. The sheets in `src/components/sheets/` stand
+    picker, and it follows the framework's `checkoutModeFor`: a `custom|` id
+    is the custom store sheet; a Stripe id inside an iOS app is `hosted`
+    (the SDK sends that purchase to Stripe's hosted checkout in Safari), on
+    a teleport's browser place Apple Pay unless the surface's `checkout`
+    (`StudioSurface.checkout`, read from the payload's settings by
+    `lib/project.ts`) is `sheet`, and on a web surface Apple Pay only with
+    `checkout: "applePay"`; with `isApplePayAvailable` switched off
+    (`applePayOn` in `lib/host.ts`: on by default for iOS, off for Android,
+    the same value the Variables switch shows and the paywall's
+    `useApplePay()` hears) or on Android it is the embedded sheet; any other
+    id is the App Store on iOS and Google Play on Android. `hosted` is not a
+    sheet: `HostedCheckout` is Stripe's checkout page in a drawn Safari
+    (`preview/SafariBar.tsx`, Safari's iPhone bar measured from the iOS 27.2
+    simulator), and `DeviceFrame` plays iOS's app switch, captured from the
+    same simulator: both screens shrink to 0.93, the one coming forward
+    slides in from the right over the one leaving, which drifts 10% left
+    behind it, and the new one grows back (`sw-switch-*` in `styles.css`,
+    500ms; the way back is the same motion). `DeviceChrome`'s `backTo` draws
+    "◀ App" under the clock, which goes back too. A teleport uses the same
+    switch (`useAppSwitch`): the page and the app are one iframe, so Safari
+    is drawn for the half the iframe is not, loading as it arrives over the
+    app (the layout swaps under it) and blank behind the app as it leaves.
+    The breadcrumb on a
+    teleport is drawn only: a paywall in the studio cannot see its app
+    leave the foreground, so the teleport page's own way back returns. The sheets in `src/components/sheets/` stand
     for what a shopper sees: Apple Pay and the App Store are rebuilt 1:1 from
     iOS simulator captures, the embedded sheet is
     rebuilt from a capture of Stripe's embedded checkout (summary, Apple

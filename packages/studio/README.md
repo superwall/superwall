@@ -86,12 +86,16 @@ package's defaults), the selected device frame's `platform`/`deviceModel`/
 visual editor's example prices for a slot the catalogue cannot price), and
 whatever the Variables panel edits on top. Every edit re-sends only what
 changed; nothing reloads. A purchase opens a simulated pay sheet inside the
-device frame, the one a shopper on that device would see: Apple Pay for a
-Stripe product in Safari (teleported or on the web) when the surface's
-`checkout` is `applePay` and the Variables panel leaves Apple Pay on, Stripe's
-embedded card sheet for any other Stripe product, the App Store sheet for a
-store product on iOS, the Google Play sheet on Android, and a plain checkout
-for a `custom|` product. On iOS with Apple Pay on, Stripe's sheet opens on
+device frame, the one a shopper on that device would see. A Stripe product
+bought inside an iOS app opens Stripe's hosted checkout in Safari: the app
+shrinks and slides away, Safari slides in with "◀ App" under the clock and
+loads the page, and paying or going back slides the app in again. On a
+teleport page it is Apple Pay (Stripe's sheet when the surface's `checkout` is
+`sheet`), on a web surface Apple Pay when `checkout` is `applePay`; with Apple
+Pay switched off in the Variables panel, or on Android, it is Stripe's
+embedded card sheet. A store product opens the App Store sheet on iOS and the
+Google Play sheet on Android, and a `custom|` product a plain checkout. A
+teleport moves the preview into Safari and back the same way. On iOS with Apple Pay on, Stripe's sheet opens on
 its Apple Pay and **Pay another way** buttons, and either one buys at once;
 otherwise it opens on the card form. Paying sends `transaction_complete` (and
 `freeTrial_start` with a trial), closing the sheet `transaction_abandon`. An

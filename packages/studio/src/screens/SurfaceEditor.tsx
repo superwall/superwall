@@ -139,6 +139,7 @@ const StagePane = ({
   canvas,
   browser,
   sheets,
+  backTo,
 }: {
   label?: string;
   width: number;
@@ -158,6 +159,7 @@ const StagePane = ({
   canvas?: React.RefObject<CanvasHandle | null>;
   browser?: BrowserLayout;
   sheets?: PurchaseSheetStore;
+  backTo?: string;
 }) => {
   const scale = useCanvasScale();
   const [broken, setBroken] = React.useState(false);
@@ -202,6 +204,7 @@ const StagePane = ({
             theme={theme}
             browser={browser}
             sheets={sheets}
+            backTo={backTo}
           />
         ) : (
           <DevicePlaceholder width={width} height={height}>
@@ -413,6 +416,7 @@ export const SurfaceEditor = ({
       ? browserLayoutFor(device, { teleported: true, landscape })
       : undefined;
   };
+  const crumbName = samples.appName ?? "Your App";
   const frame = landscape ? { width: upright.height, height: upright.width } : upright;
   const chooseDevice = (id: string) => {
     setDeviceId(id);
@@ -718,6 +722,7 @@ export const SurfaceEditor = ({
                   landscape={landscape}
                   theme={theme}
                   browser={browserFor(comparing.place, compareWeb)}
+                  backTo={comparing.place.where === "browser" ? crumbName : undefined}
                 />
               )}
               <StagePane
@@ -735,6 +740,7 @@ export const SurfaceEditor = ({
                 landscape={landscape}
                 theme={theme}
                 browser={browserFor(local.place, web)}
+                backTo={local.place.where === "browser" ? crumbName : undefined}
                 onResize={
                   responsive
                     ? (next) =>

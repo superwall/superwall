@@ -3,7 +3,13 @@ import type { HostProduct, PurchaseOutcome } from "@superwall/host";
 import type { StudioCheckout } from "./surfaces";
 import type { PreviewPlace, TeleportTracker } from "./teleport";
 
-export type PurchaseSheetKind = "applePay" | "embedded" | "appStore" | "playStore" | "customStore";
+export type PurchaseSheetKind =
+  | "applePay"
+  | "embedded"
+  | "hosted"
+  | "appStore"
+  | "playStore"
+  | "customStore";
 
 export type PurchaseSheetContext = {
   platform: "iOS" | "Android";
@@ -29,11 +35,13 @@ const CUSTOM_PRODUCT = /^custom\|.+/;
 export const sheetFor = (productId: string, context: PurchaseSheetContext): PurchaseSheetKind => {
   if (CUSTOM_PRODUCT.test(productId)) return "customStore";
   if (STRIPE_PRODUCT.test(productId)) {
-    const inSafari =
-      context.platform === "iOS" && (context.web || context.place.where === "browser");
-    return inSafari && context.checkout === "applePay" && context.applePayOff !== true
-      ? "applePay"
-      : "embedded";
+    const ios = context.platform === "iOS";
+    const wallet = ios && context.applePayOff !== true;
+    if (context.place.where === "browser") {
+      return context.checkout === "sheet" || !wallet ? "embedded" : "applePay";
+    }
+    if (context.web) return wallet && context.checkout === "applePay" ? "applePay" : "embedded";
+    return ios ? "hosted" : "embedded";
   }
   return context.platform === "Android" ? "playStore" : "appStore";
 };
