@@ -282,8 +282,12 @@ test("products update --price --dry-run prints the converted body, alongside --t
   });
 });
 
-test("products update --help lists --price and --currency", async () => {
+test("products update --help lists --price and --currency once, in place of the API's price object", async () => {
   const help = await helpLine("products update --help");
+
+  assert.equal(help.match(/--price\b(?!-)/g)?.length, 2);
+  assert.doesNotMatch(help, /--price <object>/);
+  assert.match(help, /--name <string> +Display name/);
 
   assert.match(help, /--price <amount> +Price in the currency's main unit/);
   assert.match(help, /--currency <code> +ISO currency of --price, default USD/);

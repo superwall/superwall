@@ -98,8 +98,10 @@ async function operationHelp(owner: Resource, resource: Resource, op: Operation)
         !typed.has(param.name) &&
         !SCOPE_PARAMS[param.name],
     );
-    const body = (spec?.body ?? []).filter((field) => !SCOPE_PARAMS[field.name]);
-    flagRows.push(...formatFieldRows(params), ...formatFieldRows(body));
+    const declared = new Set((op.flags ?? []).flatMap(([flag]) => flag.match(/--[a-z][a-z-]*/g) ?? []));
+    const shown = (field: DocField) => !declared.has(`--${field.name.replace(/_/g, "-")}`);
+    const body = (spec?.body ?? []).filter((field) => !SCOPE_PARAMS[field.name] && shown(field));
+    flagRows.push(...formatFieldRows(params.filter(shown)), ...formatFieldRows(body));
     flagRows.push(...(op.flags ?? []).map(([flag, text]): [string, string] => [cmd(flag), text]));
   }
 
