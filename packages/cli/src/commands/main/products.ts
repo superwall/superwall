@@ -36,6 +36,7 @@ export const command = defineResource({
       method: "PATCH",
       path: "/v2/products/{id}",
       destructive: true,
+      mcpOmit: ["currency"],
       flags: [
         ["--price <amount>", "Price in the currency's main unit, e.g. 9.99 (sent to the API as 999 cents)"],
         ["--currency <code>", "ISO currency of --price, default USD"],
