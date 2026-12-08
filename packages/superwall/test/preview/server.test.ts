@@ -254,6 +254,63 @@ const studioJson = async (options: Parameters<typeof startPreviewServer>[1], rou
   }
 };
 
+describe("the dev server with projects that each install superwall", () => {
+  let server: ViteDevServer;
+  let scratch: string;
+  let second: string;
+
+  const project = (name: string, framework: string) => {
+    const root = path.join(scratch, name);
+    fs.cpSync(FIXTURE, root, { recursive: true });
+    const modules = path.join(root, "node_modules");
+    fs.mkdirSync(modules);
+    for (const dependency of ["react", "react-dom"]) {
+      fs.symlinkSync(
+        path.join(PACKAGE, "node_modules", dependency),
+        path.join(modules, dependency),
+        "dir",
+      );
+    }
+    fs.symlinkSync(framework, path.join(modules, "superwall"), "dir");
+    return root;
+  };
+
+  beforeAll(async () => {
+    scratch = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "superwall-copies-")));
+    const copy = path.join(scratch, "copy");
+    fs.mkdirSync(path.join(copy, "src", "hooks"), { recursive: true });
+    fs.writeFileSync(
+      path.join(copy, "package.json"),
+      JSON.stringify({
+        name: "superwall",
+        type: "module",
+        exports: { ".": "./src/index.ts", "./hooks": "./src/hooks/index.ts" },
+      }),
+    );
+    fs.writeFileSync(path.join(copy, "src", "index.ts"), "export {};\n");
+    fs.writeFileSync(path.join(copy, "src", "hooks", "index.ts"), "export {};\n");
+    const first = project("first", PACKAGE);
+    second = project("second", copy);
+    server = await startPreviewServer([first, second], { port: 0, host: "127.0.0.1" });
+  }, 60_000);
+
+  afterAll(async () => {
+    await server?.waitForRequestsIdle();
+    await server?.close();
+    if (scratch) fs.rmSync(scratch, { recursive: true, force: true });
+  }, 60_000);
+
+  it.each(["superwall", "superwall/hooks"])(
+    "resolves %s from the second project to the framework the preview mounts",
+    async (specifier) => {
+      const importer = path.join(second, "superwall", "paywalls", "demo", "app", "index.tsx");
+      const resolved = await server.pluginContainer.resolveId(specifier, importer);
+
+      expect(resolved?.id.startsWith(fs.realpathSync(PACKAGE) + path.sep)).toBe(true);
+    },
+  );
+});
+
 describe("the studio's project.json", () => {
   const UPDATE = {
     current: "2.5.2",
