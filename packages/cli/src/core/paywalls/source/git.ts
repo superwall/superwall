@@ -84,7 +84,24 @@ const ISOLATION = [
   "core.hooksPath=/dev/null",
   "-c",
   "core.autocrlf=false",
+  "-c",
+  "maintenance.auto=false",
+  "-c",
+  "gc.auto=0",
 ];
+
+const REMOVAL = { recursive: true, force: true, maxRetries: 5, retryDelay: 100 } as const;
+
+export function removeTempClone(dir: string, remove: typeof fs.rmSync = fs.rmSync): void {
+  try {
+    remove(dir, REMOVAL);
+  } catch (error) {
+    ui.warn(
+      `Could not remove the temporary source clone ${dir} (${(error as Error).message}). ` +
+        "Nothing else is affected; delete it by hand if it stays.",
+    );
+  }
+}
 
 const englishEnv = (env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv => ({
   ...Object.fromEntries(Object.entries(env).filter(([key]) => key !== "LANGUAGE")),
@@ -488,7 +505,7 @@ export async function pushSourceTree(input: DirectPushInput): Promise<DirectPush
       }
     }
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    removeTempClone(dir);
   }
 }
 
@@ -569,7 +586,7 @@ async function cloneSource(
     } catch (error) {
       first ??= error;
       if (!(error instanceof GitError) || !CLONE_FALLBACK.test(error.message)) throw error;
-      fs.rmSync(dir, { recursive: true, force: true });
+      fs.rmSync(dir, REMOVAL);
       fs.mkdirSync(dir);
     }
   }
@@ -790,7 +807,7 @@ export async function pullSourceTree(input: PullInput): Promise<PullResult> {
       types: await shown(TYPES_FILE),
     };
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    removeTempClone(dir);
   }
 }
 
