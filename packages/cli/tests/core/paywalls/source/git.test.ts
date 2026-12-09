@@ -18,6 +18,7 @@ import {
   parseGitVersion,
   pullSourceTree,
   pushSourceTree,
+  removeTempClone,
   selectGit,
   SourceConflictError,
   SourceDivergedError,
@@ -25,6 +26,7 @@ import {
 import type { SourceFile } from "@/core/paywalls/source/source";
 import { SourceLockUnreadableError } from "@/core/paywalls/source/scope";
 import { formatLock, type LockFile, type SurfaceBindings } from "@/core/paywalls/project/lock";
+import { ui } from "@/ui";
 
 const dirs: string[] = [];
 
@@ -1496,4 +1498,130 @@ test("materializing writes an added surface's files even under a project scope",
   assert.ok(!fs.existsSync(path.join(dir, "paywalls/skip")));
   assert.equal(fs.readFileSync(path.join(dir, "paywalls/b/index.tsx"), "utf8"), "b");
   assert.equal(fs.readFileSync(path.join(dir, "DESIGN.md"), "utf8"), "d");
+});
+
+function recordingGit(log: string, after = ""): string {
+  const real = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+  const bin = temp("superwall-recording-git-");
+  fs.writeFileSync(
+    path.join(bin, "git"),
+    `#!/bin/sh\nprintf '%s\\n' "$*" >> "${log}"\n"${real}" "$@"\nstatus=$?\n${after}\nexit $status\n`,
+    { mode: 0o755 },
+  );
+  return bin;
+}
+
+async function withWarnings<T>(work: () => Promise<T>): Promise<{ value: T; warnings: string[] }> {
+  const warnings: string[] = [];
+  const warn = ui.warn;
+  ui.warn = (text: string) => warnings.push(text);
+  try {
+    return { value: await work(), warnings };
+  } finally {
+    ui.warn = warn;
+  }
+}
+
+test("every git call in the temp clone runs with auto-maintenance and auto-gc off", async () => {
+  const repo = bareRepo();
+  seed(repo, [file("paywalls/b/index.tsx", "export default 2;\n")]);
+  const log = path.join(temp("superwall-git-log-"), "argv");
+  const savedPath = process.env.PATH;
+  process.env.PATH = `${recordingGit(log)}${path.delimiter}${savedPath ?? ""}`;
+  try {
+    await pushSourceTree({
+      access: access(repo.remote),
+      files: [file("paywalls/a/index.tsx", "export default 1;\n")],
+      message: messageFor("a"),
+    });
+    await pullSourceTree({ access: access(repo.remote), files: [] });
+  } finally {
+    process.env.PATH = savedPath;
+  }
+
+  const calls = fs
+    .readFileSync(log, "utf8")
+    .split("\n")
+    .filter((line) => line !== "" && line !== "--version");
+  assert.ok(calls.some((line) => / commit /.test(line)));
+  assert.ok(calls.some((line) => / clone /.test(line)));
+  for (const line of calls) {
+    assert.match(line, /-c maintenance\.auto=false -c gc\.auto=0 /, line);
+  }
+});
+
+const LOCK_CLONE = [
+  'case "$PWD" in',
+  '  */superwall-source-*|*/superwall-pull-*)',
+  '    if [ -d .git ]; then mkdir -p .git/locked && touch .git/locked/kept && chmod 555 .git/locked; fi',
+  "    ;;",
+  "esac",
+].join("\n");
+
+function leftover(warnings: readonly string[]): string {
+  const found = warnings.join("\n").match(/temporary source clone (\S+) \(/)?.[1];
+  assert.ok(found, warnings.join("\n"));
+  fs.chmodSync(path.join(found, ".git", "locked"), 0o755);
+  fs.rmSync(found, { recursive: true, force: true });
+  return found;
+}
+
+test("a temp clone that cannot be removed warns with its path and keeps the push's result", async () => {
+  const repo = bareRepo();
+  const log = path.join(temp("superwall-git-log-"), "argv");
+  const savedPath = process.env.PATH;
+  process.env.PATH = `${recordingGit(log, LOCK_CLONE)}${path.delimiter}${savedPath ?? ""}`;
+  try {
+    const { value, warnings } = await withWarnings(() =>
+      pushSourceTree({
+        access: access(repo.remote),
+        files: [file("paywalls/a/index.tsx", "export default 1;\n")],
+        message: messageFor("a"),
+      }),
+    );
+    assert.equal(value.status, "committed");
+    assert.equal(value.commitSha, headOf(repo.dir));
+    assert.equal(warnings.length, 1);
+    assert.match(leftover(warnings), /superwall-source-/);
+  } finally {
+    process.env.PATH = savedPath;
+  }
+});
+
+test("a temp clone that cannot be removed warns with its path and keeps the pull's result", async () => {
+  const repo = bareRepo();
+  seed(repo, [file("paywalls/b/index.tsx", "export default 2;\n")]);
+  const log = path.join(temp("superwall-git-log-"), "argv");
+  const savedPath = process.env.PATH;
+  process.env.PATH = `${recordingGit(log, LOCK_CLONE)}${path.delimiter}${savedPath ?? ""}`;
+  try {
+    const { value, warnings } = await withWarnings(() =>
+      pullSourceTree({ access: access(repo.remote), files: [] }),
+    );
+    assert.ok(value);
+    assert.equal(warnings.length, 1);
+    leftover(warnings);
+  } finally {
+    process.env.PATH = savedPath;
+  }
+});
+
+test("removing a temp clone retries busy directories and never throws", () => {
+  const seen: unknown[] = [];
+  const warnings: string[] = [];
+  const warn = ui.warn;
+  ui.warn = (text: string) => warnings.push(text);
+  try {
+    removeTempClone("/tmp/superwall-source-x", ((target: string, options: fs.RmOptions) => {
+      seen.push([target, options]);
+      throw Object.assign(new Error("ENOTEMPTY, Directory not empty"), { code: "ENOTEMPTY" });
+    }) as typeof fs.rmSync);
+  } finally {
+    ui.warn = warn;
+  }
+  assert.deepEqual(seen, [
+    ["/tmp/superwall-source-x", { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }],
+  ]);
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0] ?? "", /\/tmp\/superwall-source-x \(ENOTEMPTY, Directory not empty\)/);
 });
