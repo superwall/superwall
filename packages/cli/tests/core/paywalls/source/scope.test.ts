@@ -430,6 +430,14 @@ test("a synced surface is removed only when it has no local file and no lock ent
   ]);
 });
 
+test("a folder named after an Object.prototype member is removed like any other", () => {
+  const prototypeNames = [
+    { kind: "paywall" as const, id: "constructor" },
+    { kind: "funnel" as const, id: "toString" },
+  ];
+  assert.deepEqual(listRemovedSurfaces(prototypeNames, [lockFile()], { kind: "project" }), prototypeNames);
+});
+
 test("the pushed surface is never listed as removed", () => {
   assert.deepEqual(listRemovedSurfaces(atSyncPoint, [lockFile()], scope).map(surfaceDirOf), [
     "paywalls/gone",

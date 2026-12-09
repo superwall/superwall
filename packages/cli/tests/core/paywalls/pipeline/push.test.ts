@@ -2387,6 +2387,36 @@ test("a rename with no new build pushes the project source, so the old folder le
   assert.ok(JSON.parse(shownAt(fake.bare, "superwall.lock")).paywalls["pro-upgrade"]);
 });
 
+test("a rename with no new build lands its new folder even when another paywall pushed a version", async () => {
+  const project = scaffold(["a", "c"]);
+  writeSurface(project, "a");
+  writeSurface(project, "c");
+  const fake = await fakeApi(unchanged);
+  await runPushPipeline(contextFor(fake.api), { promote: false, load: async () => frameworkFor(project) });
+
+  fs.renameSync(path.join(project.superwallDir, "paywalls/a"), path.join(project.superwallDir, "paywalls/b"));
+  writeSurface(project, "c", "c changed\n");
+  project.surfaces = [surfaceOf("b"), surfaceOf("c")];
+  fake.calls.length = 0;
+  await runPushPipeline(contextFor(fake.api), {
+    promote: false,
+    renames: ["a=b"],
+    load: async () =>
+      frameworkFor(project, {
+        buildSnapshot: async (_project, surface) =>
+          built({ snapshotId: (surface.id === "c" ? "c" : "a").repeat(64) }),
+      }),
+  });
+
+  const files = tracked(fake.bare);
+  assert.ok(!files.some((file) => file.startsWith("paywalls/a/")));
+  assert.equal(shownAt(fake.bare, "paywalls/b/config.ts"), "a\n");
+  assert.equal(shownAt(fake.bare, "paywalls/c/config.ts"), "c changed\n");
+  const lock = JSON.parse(shownAt(fake.bare, "superwall.lock"));
+  assert.ok(lock.paywalls.b);
+  assert.equal(lock.paywalls.a, undefined);
+});
+
 test("a plain push with nothing dropped or renamed leaves the source alone", async () => {
   const project = scaffold(["keep"]);
   writeSurface(project, "keep");

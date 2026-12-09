@@ -177,8 +177,10 @@ function readLocal(
     const surface = surfaceOf(file.path);
     if (surface) present.set(surfaceDirOf(surface), surface);
   }
-  const entryOf = (surface: SurfaceScope) =>
-    (surface.kind === "paywall" ? lock.paywalls : lock.funnels)[surface.id];
+  const entryOf = (surface: SurfaceScope) => {
+    const section = surface.kind === "paywall" ? lock.paywalls : lock.funnels;
+    return Object.hasOwn(section, surface.id) ? section[surface.id] : undefined;
+  };
   return {
     present,
     bound: (surface) => entryOf(surface) !== undefined,

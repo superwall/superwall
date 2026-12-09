@@ -684,7 +684,7 @@ export async function runPushPipeline(context: PushContext, options: PushOptions
     await pushSourceAlone(context, {
       project,
       prepared,
-      synced: new Set(changed.map((entry) => entry.bind.applicationId)),
+      synced: new Set(renames.renamed.length > 0 ? [] : changed.map((entry) => entry.bind.applicationId)),
       multi,
       files: source,
       framework: installed,

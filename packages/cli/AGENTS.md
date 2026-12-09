@@ -252,7 +252,8 @@ skill.
   surface dir stays as the repo has it, except the removed and added ones
   above. Plain `push` runs that project commit too when it dropped a stale
   binding or resolved a rename, so the old dir leaves the repo without
-  `--source`. `--existing`
+  `--source`. After a rename it runs for every app, even one a version
+  push already synced, because only a project commit adds the new dir. `--existing`
   narrows to the platforms `superwall.lock` already binds before any app is
   resolved, so a declared but unbound platform never asks for an app.
 - **Product stores come from the catalogue.** A version's product store is
