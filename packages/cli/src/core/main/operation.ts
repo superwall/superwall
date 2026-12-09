@@ -9,6 +9,8 @@ import { apiCall } from "@/ui/spinner";
 import { showApp } from "./app-view";
 import {
   findSpec,
+  flagKey,
+  isObjectType,
   positionalParams,
   scopeFields,
   scopeParams,
@@ -233,7 +235,7 @@ function count(value: unknown, flag: string, least: number): number {
   return number;
 }
 
-const toFlag = (field: string): string => `--${field.replace(/_/g, "-")}`;
+const toFlag = (field: string): string => `--${flagKey(field)}`;
 
 async function callOperation(
   context: Context,
@@ -391,7 +393,7 @@ function coerce(raw: unknown, type: string, flag: string, fields?: DocField[]): 
   const values = parts.filter((part) => part !== "null");
   const item = values.length && values.every((part) => part.endsWith("[]")) ? values[0]!.slice(0, -2) : undefined;
   const takesJson = (types: string[]) => types.some((part) => part === "object" || part === "any");
-  const objectOnly = values.length > 0 && values.every((part) => part === "object");
+  const objectOnly = isObjectType(type);
   if (Array.isArray(raw)) {
     if (objectOnly) throw new Error(objectRefusal(flag, fields, "given more than once"));
     return raw.map((value) => coerce(value, item ?? type, flag, fields));
@@ -433,20 +435,26 @@ function coerce(raw: unknown, type: string, flag: string, fields?: DocField[]): 
 }
 
 function typedObject(raw: Record<string, unknown>, flag: string, fields?: DocField[]): Record<string, unknown> {
-  if (!fields?.length) return raw;
   const typed: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(raw)) {
+    if (isCamelAlias(raw, key)) continue;
     const snake = key.replace(/-/g, "_").replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
-    const field = fields.find((candidate) => candidate.name === key) ?? fields.find((candidate) => candidate.name === snake);
-    if (!field) typed[key] = value;
-    else typed[field.name] = coerce(value, field.type, `${flag}.${field.name}`, field.fields);
+    const field = fields?.find((candidate) => candidate.name === key) ?? fields?.find((candidate) => candidate.name === snake);
+    if (field) typed[field.name] = coerce(value, field.type, `${flag}.${flagKey(field.name)}`, field.fields);
+    else typed[key] = isRecord(value) ? typedObject(value, `${flag}.${key}`) : value;
   }
   return typed;
 }
 
+function isCamelAlias(raw: Record<string, unknown>, key: string): boolean {
+  if (!/[A-Z]/.test(key)) return false;
+  const kebab = key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
+  return kebab !== key && Object.hasOwn(raw, kebab) && JSON.stringify(raw[kebab]) === JSON.stringify(raw[key]);
+}
+
 function objectRefusal(flag: string, fields: DocField[] | undefined, got: string): string {
   const dotted = fields?.length
-    ? fields.map((field) => `${flag}.${field.name} <${field.type}>`).join(" ")
+    ? fields.map((field) => `${flag}.${flagKey(field.name)} <${field.type}>`).join(" ")
     : `${flag}.<key> <value>`;
   return `${flag} takes an object, ${got}: set its keys as ${dotted}, or pass it as JSON. Nothing was sent.`;
 }

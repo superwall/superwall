@@ -8,6 +8,8 @@ import {
   findNested,
   findSpec,
   findOperation,
+  flagKey,
+  isObjectType,
   positionalParams,
   SCOPE_PARAMS,
   scopeParams,
@@ -67,13 +69,9 @@ export function resourceHelp(resource: Resource): string {
   });
 }
 
-function isObjectType(type: string): boolean {
-  return type.split("|").map((part) => part.trim()).filter((part) => part !== "null").join("|") === "object";
-}
-
 function formatFieldRows(fields: (DocField & { in?: string })[], depth = 0, path?: string): [string, string][] {
   return fields.flatMap((field): [string, string][] => {
-    const flag = path !== undefined ? `${path}.${field.name}` : depth ? undefined : `--${field.name.replace(/_/g, "-")}`;
+    const flag = path !== undefined ? `${path}.${flagKey(field.name)}` : depth ? undefined : `--${flagKey(field.name)}`;
     const name = flag !== undefined ? cmd(flag) : `${"  ".repeat(depth)}${field.name}`;
     const bare = field.type.replace(/\s*\|\s*null\b/g, "").trim();
     const type = bare === "boolean" ? "" : ` ${pc.dim(`<${bare.length > 24 ? `${bare.slice(0, 23)}…` : bare}>`)}`;
@@ -89,7 +87,7 @@ function formatFieldRows(fields: (DocField & { in?: string })[], depth = 0, path
 function objectFlagDetail(fields: DocField[]): string | undefined {
   const examples = fields.flatMap((field) =>
     isObjectType(field.type)
-      ? (field.fields ?? []).map((key) => ({ flag: `--${field.name.replace(/_/g, "-")}`, key }))
+      ? (field.fields ?? []).map((key) => ({ flag: `--${flagKey(field.name)}`, key }))
       : [],
   );
   const rank = ({ flag, key }: (typeof examples)[number]) => (key.required ? 0 : 1000) + flag.length + key.name.length;
@@ -98,7 +96,7 @@ function objectFlagDetail(fields: DocField[]): string | undefined {
   const { flag, key } = example;
   const value = /\b(integer|number)\b/.test(key.type) ? 1 : "value";
   return [
-    `Set an object flag's keys one by one with dots: ${flag}.${key.name} ${value}.`,
+    `Set an object flag's keys one by one with dots: ${flag}.${flagKey(key.name)} ${value}.`,
     `Or pass the whole object as JSON: ${flag} '${JSON.stringify({ [key.name]: value })}'.`,
     "null clears an object flag that takes null.",
   ].join("\n");

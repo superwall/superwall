@@ -70,9 +70,10 @@ const SPEC: DocOperation[] = [
         fields: [
           { name: "amount", type: "integer", required: true },
           { name: "currency", type: "string", required: true },
-          { name: "period", type: "object", required: false, fields: [{ name: "count", type: "integer", required: false }] },
+          { name: "period", type: "object", required: false, fields: [{ name: "period_count", type: "integer", required: false }] },
         ],
       },
+      { name: "metadata", type: "object", required: false },
     ],
   }),
   op("DELETE", "/v2/surveys/{id}/paywalls", {
@@ -355,7 +356,8 @@ test("an operation's help draws an object flag's keys as dotted flags and says h
   assert.match(help, /\n {2}--trial-price\.amount <integer>\s+required/);
   assert.match(help, /\n {2}--trial-price\.currency <string>\s+required/);
   assert.match(help, /\n {2}--trial-price\.period <object>/);
-  assert.match(help, /\n {2}--trial-price\.period\.count <integer>/);
+  assert.match(help, /\n {2}--trial-price\.period\.period-count <integer>/);
+  assert.doesNotMatch(help, /period_count/);
   assert.match(help, /Set an object flag's keys one by one with dots: --trial-price\.amount 1\./);
   assert.match(help, /Or pass the whole object as JSON: --trial-price '\{"amount":1\}'\./);
   assert.match(help, /null clears an object flag that takes null\./);
@@ -826,6 +828,21 @@ test("products update parses --trial-price from the command line: key=value refu
   const calls: Call[] = [];
   await runLine("products update 12 --trial-price.amount 3499 --trial-price.currency USD --json --yes", { api: fakeApi(calls) });
   assert.deepEqual(calls, [{ method: "PATCH", path: "/v2/products/12", body: { trial_price: { amount: 3499, currency: "USD" } } }]);
+});
+
+test("a hyphenated dotted key is sent once, under the spec's name or as typed on a free-form object", async () => {
+  const calls: Call[] = [];
+  await runLine(
+    "products update 12 --trial-price.amount 1 --trial-price.currency USD --trial-price.period.period-count 2 --metadata.plan-tier gold --metadata.a.b-c 1 --json --yes",
+    { api: fakeApi(calls) },
+  );
+  assert.deepEqual(calls[0]?.body, {
+    trial_price: { amount: 1, currency: "USD", period: { period_count: 2 } },
+    metadata: { "plan-tier": "gold", a: { "b-c": "1" } },
+  });
+  const both: Call[] = [];
+  await gadget(["create"], { config: { "x-y": 1, xY: 2 } }, both);
+  assert.deepEqual(both[0]?.body, { config: { "x-y": 1, xY: 2 }, project_id: 282 });
 });
 
 test("an object flag set by dotted keys is sent typed by its sub-fields, unknown keys as given", async () => {
