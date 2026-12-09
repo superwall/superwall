@@ -136,3 +136,15 @@ export function resourceCommandFor(owner: Resource, endpoint: Endpoint): string 
   }
   return undefined;
 }
+
+export function flagKey(name: string): string {
+  return name.replace(/_/g, "-");
+}
+
+export function isObjectType(type: string): boolean {
+  const values = type
+    .split("|")
+    .map((part) => part.trim())
+    .filter((part) => part !== "null");
+  return values.length > 0 && values.every((part) => part === "object");
+}

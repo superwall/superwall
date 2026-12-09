@@ -1,3 +1,4 @@
+import { isRecord } from "@/core/json";
 import yargs from "yargs";
 import { onChannel, UsageError, type AnyCommand, type FlagSpec, type RawInput } from "@/program/command";
 import type { Group, Topic } from "@/commands/registry";
@@ -81,9 +82,21 @@ function parseTokens(
     .parseSync();
   const values: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(argv)) {
-    if (key !== "_" && key !== "$0") values[key] = value;
+    if (key !== "_" && key !== "$0") values[key] = withoutCamelAliases(value);
   }
   return { positionals: argv._.map(String), values };
+}
+
+function withoutCamelAliases(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withoutCamelAliases);
+  if (!isRecord(value)) return value;
+  const kept: Record<string, unknown> = {};
+  for (const [key, inner] of Object.entries(value)) {
+    const dashed = key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
+    if (dashed !== key && Object.hasOwn(value, dashed)) continue;
+    kept[key] = withoutCamelAliases(inner);
+  }
+  return kept;
 }
 
 function assignArgs(command: AnyCommand, positionals: string[]): Record<string, unknown> {
