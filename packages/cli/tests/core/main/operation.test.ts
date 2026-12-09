@@ -849,6 +849,9 @@ test("a hyphenated dotted key is sent once, under the spec's name or as typed on
   const tool: Call[] = [];
   await gadget(["create"], { config: { "x-y": 1, xY: 1 } }, tool);
   assert.deepEqual(tool[0]?.body, { config: { "x-y": 1, xY: 1 }, project_id: 282 });
+  const proto: Call[] = [];
+  await runLine(`products update 12 --metadata {"__proto__":"gold","x":1,"a":{"__proto__":{"y":2}}} --json --yes`, { api: fakeApi(proto) });
+  assert.equal(JSON.stringify(proto[0]?.body), '{"metadata":{"__proto__":"gold","x":1,"a":{"__proto__":{"y":2}}}}');
 });
 
 test("an object flag set by dotted keys is sent typed by its sub-fields, unknown keys as given", async () => {

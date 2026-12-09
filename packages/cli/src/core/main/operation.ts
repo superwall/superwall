@@ -435,14 +435,14 @@ function coerce(raw: unknown, type: string, flag: string, fields?: DocField[]): 
 }
 
 function typedObject(raw: Record<string, unknown>, flag: string, fields?: DocField[]): Record<string, unknown> {
-  const typed: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(raw)) {
-    const snake = key.replace(/-/g, "_").replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
-    const field = fields?.find((candidate) => candidate.name === key) ?? fields?.find((candidate) => candidate.name === snake);
-    if (field) typed[field.name] = coerce(value, field.type, `${flag}.${flagKey(field.name)}`, field.fields);
-    else typed[key] = isRecord(value) ? typedObject(value, `${flag}.${key}`) : value;
-  }
-  return typed;
+  return Object.fromEntries(
+    Object.entries(raw).map(([key, value]): [string, unknown] => {
+      const snake = key.replace(/-/g, "_").replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
+      const field = fields?.find((candidate) => candidate.name === key) ?? fields?.find((candidate) => candidate.name === snake);
+      if (field) return [field.name, coerce(value, field.type, `${flag}.${flagKey(field.name)}`, field.fields)];
+      return [key, isRecord(value) ? typedObject(value, `${flag}.${key}`) : value];
+    }),
+  );
 }
 
 function objectRefusal(flag: string, fields: DocField[] | undefined, got: string): string {
