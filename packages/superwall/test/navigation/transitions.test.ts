@@ -80,11 +80,6 @@ const ease = (progress: number): number => {
   return 1;
 };
 
-/*
- * UINavigationController on an iPhone 17 (iOS 27.2, 402pt wide), sampled
- * from the presentation layer every frame: [ms after the call, x of the page
- * on top]. A push brings it in from 402, a pop takes it out to 402.
- */
 const NATIVE_PUSH: [number, number][] = [
   [51.8, 319.72],
   [68.4, 261.43],
@@ -242,6 +237,12 @@ describe("routes.css keeps each transition's layers coherent", () => {
       /\[data-sw-routes\]:has\(\s*> \[data-sw-transition="push"\]\[data-sw-phase="recede"\],\s*> \[data-sw-transition="push"\]\[data-sw-phase="return"\]\s*\) \{\s*background-color: rgb\(from var\(--sw-background, Canvas\) 0 0 0\);/,
     );
     expect(css).not.toMatch(/z-index/);
+  });
+
+  it("hides the page two below a push back, so only black shows through the returning page", () => {
+    expect(reducedMotionBlock).toMatch(
+      /\[data-sw-route\]\[data-sw-transition="push"\]\[data-sw-state="behind"\]\[data-sw-direction="back"\] \{\s*visibility: hidden;\s*\}/,
+    );
   });
 
   it("follows UIKit's push and pop to within 1.5px on a 402pt screen", () => {

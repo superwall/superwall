@@ -143,10 +143,6 @@
     }
   }
 
-  /*
-   * Push follows UIKit's own navigation spring, sampled frame by frame from an
-   * iOS simulator, so a headless page moves the way a native one would.
-   */
   @supports (animation-timing-function: linear(0, 1)) {
     [data-sw-route][data-sw-transition="push"][data-sw-phase] {
       animation-timing-function: var(
@@ -192,12 +188,6 @@
     animation-name: sw-push-enter;
   }
 
-  /*
-   * The page on top carries UIKit's faint edge shadow. It is static, so it is
-   * painted once with the page and only moves with its transform. Set
-   * --sw-push-radius to round the moving page the way iOS does on a
-   * full-screen paywall (62px matches an iPhone 17's display corners).
-   */
   [data-sw-route][data-sw-transition="push"][data-sw-phase="enter"],
   [data-sw-route][data-sw-transition="push"][data-sw-phase="leave"] {
     box-shadow: -5px 0 20px rgb(0 0 0 / 2.75%);
@@ -212,11 +202,6 @@
     }
   }
 
-  /*
-   * The page behind dims by fading to --sw-stack-dim over black: the stack
-   * turns black (keeping the paywall background's alpha, so a transparent
-   * paywall stays see-through) and the page's opacity does the rest.
-   */
   [data-sw-routes]:has(
     > [data-sw-transition="push"][data-sw-phase="recede"],
     > [data-sw-transition="push"][data-sw-phase="return"]
@@ -230,6 +215,10 @@
 
   [data-sw-route][data-sw-transition="push"][data-sw-phase="return"] {
     animation-name: sw-push-unstack;
+  }
+
+  [data-sw-route][data-sw-transition="push"][data-sw-state="behind"][data-sw-direction="back"] {
+    visibility: hidden;
   }
 
   [data-sw-route][data-sw-transition="push"][data-sw-phase="leave"] {

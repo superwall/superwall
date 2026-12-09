@@ -77,6 +77,15 @@ const Goals = () => {
   );
 };
 
+const Deep = () => {
+  const router = useRouter();
+  return (
+    <button type="button" onClick={() => router.back()}>
+      Up
+    </button>
+  );
+};
+
 const Terms = () => {
   const router = useRouter();
   return (
@@ -328,6 +337,28 @@ describe("PaywallRouter", () => {
     expect(leaving.getAttribute("data-sw-route")).toBe("plans");
     expect(Number(leaving.style.zIndex)).toBeGreaterThan(Number(revealed.style.zIndex));
     settle();
+  });
+
+  it("marks the page two below a push back, so routes.css can keep it from showing through", () => {
+    mount({
+      routes: {
+        index: { default: Index },
+        plans: { default: Plans },
+        "onboarding/goals": { default: Deep },
+      },
+    });
+    tap("To plans");
+    tap("Deeper");
+
+    fireEvent.click(screen.getByText("Up"));
+
+    expect(attribute("index", "data-sw-state")).toBe("behind");
+    expect(attribute("index", "data-sw-direction")).toBe("back");
+    expect(attribute("index", "data-sw-transition")).toBe("push");
+    expect(attribute("index", "data-sw-settled")).toBeNull();
+    expect(attribute("plans", "data-sw-phase")).toBe("return");
+    settle();
+    expect(attribute("index", "data-sw-settled")).toBe("");
   });
 
   it("puts the incoming route on top when going forward", () => {
