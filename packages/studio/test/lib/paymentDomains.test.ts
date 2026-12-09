@@ -4,7 +4,6 @@ import { paymentDomainWarning } from "../../src/lib/paymentDomains";
 describe("paymentDomainWarning", () => {
   it("says nothing when nobody checked, or for a sheet off Stripe's domains", () => {
     expect(paymentDomainWarning(undefined, "applePay")).toBeUndefined();
-    expect(paymentDomainWarning({ unreachable: "down" }, "hosted")).toBeUndefined();
     expect(paymentDomainWarning({ unreachable: "down" }, "appStore")).toBeUndefined();
   });
 
@@ -12,6 +11,20 @@ describe("paymentDomainWarning", () => {
     expect(paymentDomainWarning({ unreachable: "404 Not Found" }, "embedded")).toBe(
       "Couldn't check this app's Stripe payment domains (404 Not Found), so Apple Pay and the payment sheet may not work on a device.",
     );
+  });
+
+  it("tells a hosted checkout only what reaches it: no keys or no answer, never the domains", () => {
+    expect(paymentDomainWarning({ unreachable: "down" }, "hosted")).toMatch(/Couldn't check/);
+    expect(paymentDomainWarning({ stripe: "not_configured" }, "hosted")).toMatch(/no Stripe keys/);
+    expect(
+      paymentDomainWarning(
+        {
+          stripe: "configured",
+          domains: [{ domain: "b.superwall.app", livemode: true, ready: false }],
+        },
+        "hosted",
+      ),
+    ).toBeUndefined();
   });
 
   it("names an app without Stripe keys", () => {

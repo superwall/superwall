@@ -1,6 +1,7 @@
 import type { PaymentDomains } from "./contract";
 import type { PurchaseSheetKind } from "./purchaseSheet";
 
+const ON_STRIPE: ReadonlySet<PurchaseSheetKind> = new Set(["applePay", "embedded", "hosted"]);
 const ON_STRIPE_DOMAINS: ReadonlySet<PurchaseSheetKind> = new Set(["applePay", "embedded"]);
 
 const environment = (livemode: boolean) => (livemode ? "live" : "test");
@@ -9,13 +10,14 @@ export const paymentDomainWarning = (
   domains: PaymentDomains | undefined,
   kind: PurchaseSheetKind,
 ): string | undefined => {
-  if (domains === undefined || !ON_STRIPE_DOMAINS.has(kind)) return undefined;
+  if (domains === undefined || !ON_STRIPE.has(kind)) return undefined;
   if ("unreachable" in domains) {
     return `Couldn't check this app's Stripe payment domains (${domains.unreachable}), so Apple Pay and the payment sheet may not work on a device.`;
   }
   if (domains.stripe === "not_configured") {
     return "This app has no Stripe keys, so a Stripe purchase fails on a device.";
   }
+  if (!ON_STRIPE_DOMAINS.has(kind)) return undefined;
   const missing = domains.domains.filter((domain) => !domain.ready);
   if (missing.length === 0) return undefined;
   const named = missing

@@ -72,9 +72,7 @@ export function screenNextSteps(input: ScreenNextStepsInput): string[] {
     : `Run \`superwall dev\` in ${input.superwallDir} and open the screen${input.screenshot ? "; Compare › Original shows the simulator screenshot" : " next to the original running in the simulator"}. Check every state in both schemes.`;
   return [
     ...(input.choice === "later"
-      ? [
-          `superwall migrate --screen ${input.screenPath} — rebuild with your agent, or copy the prompt for one.`,
-        ]
+      ? [`superwall migrate --screen ${input.screenPath} — rebuild with your agent, or copy the prompt for one.`]
       : []),
     review,
     "It's your code now: anything that doesn't match, ask your agent to tweak in paywalls/, and the studio reloads live.",

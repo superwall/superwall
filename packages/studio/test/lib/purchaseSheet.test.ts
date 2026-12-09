@@ -221,6 +221,17 @@ describe("createPurchaseSheetStore", () => {
     expect(store.getSnapshot()?.domainWarning).toMatch(/Couldn't check/);
     void store.open(product(STORE));
     expect(store.getSnapshot()?.domainWarning).toBeUndefined();
+    void store.open(product(STRIPE));
+    expect(store.getSnapshot()?.domainWarning).toBeUndefined();
+  });
+
+  it("warns a hosted Stripe purchase in the app too", () => {
+    const store = createPurchaseSheetStore(() =>
+      on({ paymentDomains: { stripe: "not_configured" } }),
+    );
+    void store.open(product(STRIPE));
+    expect(store.getSnapshot()?.kind).toBe("hosted");
+    expect(store.getSnapshot()?.domainWarning).toMatch(/no Stripe keys/);
   });
 
   it("remembers no purchase that was abandoned or failed", () => {

@@ -20,7 +20,7 @@ export type InlineRouter = {
   back: (count: number) => void;
 };
 
-export const STUDIO_APP_SWITCH_MS = 400;
+export const STUDIO_APP_SWITCH_MS = 680;
 
 const inlineRouters = new WeakMap<object, InlineRouter>();
 

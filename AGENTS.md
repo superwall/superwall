@@ -625,14 +625,14 @@ state, delegate })` answers the handshake, streams variables as a patch, and
     same simulator: the screen leaving shrinks to 0.93 and slides off to
     the left on top, while the one coming forward waits behind it at 0.9
     and grows to full size (`sw-switch-*` in `styles.css`, keyframes taken
-    frame by frame from the capture, 400ms; the way back is the same
+    frame by frame from the capture, 680ms (`SWITCH_MS`); the way back is the same
     motion). `DeviceChrome`'s `backTo` draws "◀ App" under the clock once
     Safari is in front, which goes back too. A teleport uses the same switch
     (`useAppSwitch`): the page and the app are one iframe, so Safari is
     drawn for the half the iframe is not, loading behind the app as it
     leaves (the layout swaps under it) and blank as it leaves for the app.
     The studio teleporter (`checkout/teleport/studio.ts`) pushes the
-    teleport route only after `STUDIO_APP_SWITCH_MS`, so the app's own page
+    teleport route only after `STUDIO_APP_SWITCH_MS` (the same 680ms), so the app's own page
     is what slides away. A purchase made in Safari ends in that page's own
     state (the teleport success screen, or straight back with
     `completion: "direct"`), never an alert there; a teleported one's
@@ -645,9 +645,10 @@ state, delegate })` answers the handshake, streams variables as a patch, and
     `StudioSource.app`, else "Your App". `Samples.paymentDomains` (the CLI
     reads `/v2/stripe/payment-method-domains`) feeds `paymentDomainWarning`:
     opening Apple Pay or the embedded sheet toasts a warning when a Stripe
-    payment domain is not ready, the app has no Stripe keys, or the check
-    failed (never read as set up); absent means nobody checked, so nothing
-    shows. The sheets in `src/components/sheets/` stand
+    payment domain is not ready, and every Stripe sheet (hosted checkout
+    included) when the app has no Stripe keys or the check failed (never
+    read as set up). Each warning toasts once per pane until a reload;
+    absent means nobody checked, so nothing shows. The sheets in `src/components/sheets/` stand
     for what a shopper sees: Apple Pay and the App Store are rebuilt 1:1 from
     iOS simulator captures, the embedded sheet is
     rebuilt from a capture of Stripe's embedded checkout (summary, Apple

@@ -23,12 +23,13 @@ const products = [
 const renderInStudio = async (
   checkout: SuperwallCheckoutConfig,
   purchase = "completed" as const,
+  extra: Partial<typeof testConfig> = {},
 ) => {
   const messages: TOutgoingMessage[] = [];
   const rendered = renderWithProvider(
     () => ({ session: useSuperwallSession(), purchase: usePurchase() }),
     {
-      config: { ...testConfig, checkout },
+      config: { ...testConfig, checkout, ...extra },
       host: {
         products,
         device: { platform: "iOS", publicApiKey: "pk_test" },
@@ -75,7 +76,7 @@ describe("usePurchase under the studio host", () => {
     },
   );
 
-  it("never starts a teleport for a Stripe purchase", async () => {
+  it("starts no teleport for a Stripe purchase when the paywall has none", async () => {
     const { result, messages } = await renderInStudio("applePay");
     const teleporter = teleportFor(result.current.session);
     if (teleporter.kind !== "app") throw new Error("a paywall in an app has the app's teleporter");
@@ -85,6 +86,22 @@ describe("usePurchase under the studio host", () => {
 
     expect(begin).not.toHaveBeenCalled();
     expect(messages.map((message) => message.event_name)).toContain("purchase");
+  });
+
+  it("teleports a Stripe purchase through the studio teleporter when the paywall has one", async () => {
+    const { result, messages } = await renderInStudio("applePay", "completed", {
+      teleport: { route: "checkout" },
+    });
+    const teleporter = teleportFor(result.current.session);
+    if (teleporter.kind !== "app") throw new Error("a paywall in an app has the app's teleporter");
+    vi.spyOn(teleporter, "available").mockReturnValue(true);
+    const begin = vi.spyOn(teleporter, "begin").mockResolvedValue("abandoned");
+
+    const outcome = await buy(result, "stripe");
+
+    expect(begin).toHaveBeenCalledWith(expect.objectContaining({ productReference: "stripe" }));
+    expect(outcome).toMatchObject({ status: "abandoned" });
+    expect(messages.map((message) => message.event_name)).not.toContain("purchase");
   });
 
   it("hands a custom store purchase to the host too", async () => {

@@ -1,14 +1,4 @@
-export type PaymentDomain = {
-  domain: string;
-  livemode: boolean;
-  ready: boolean;
-  reason?: string;
-};
-
-export type PaymentDomains =
-  | { stripe: "configured"; domains: PaymentDomain[] }
-  | { stripe: "not_configured" }
-  | { unreachable: string };
+import type { PaymentDomain, PaymentDomains } from "@superwall/studio/contract";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);

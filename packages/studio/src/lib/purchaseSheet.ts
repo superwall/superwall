@@ -77,6 +77,7 @@ export const createPurchaseSheetStore = (
   let inSafari: PurchaseSheet | undefined;
   let answer: ((outcome: PurchaseOutcome) => void) | undefined;
   let opened = 0;
+  const warned = new Set<string>();
   const listeners = new Set<() => void>();
   const notify = () => {
     for (const listener of listeners) listener();
@@ -109,7 +110,9 @@ export const createPurchaseSheetStore = (
       const current = context();
       opened += 1;
       const kind = sheetFor(product.productId, current);
-      const domainWarning = paymentDomainWarning(current.paymentDomains, kind);
+      const warning = paymentDomainWarning(current.paymentDomains, kind);
+      const domainWarning = warning === undefined || warned.has(warning) ? undefined : warning;
+      if (domainWarning !== undefined) warned.add(domainWarning);
       sheet = {
         id: opened,
         kind,

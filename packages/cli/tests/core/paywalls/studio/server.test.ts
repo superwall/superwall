@@ -78,10 +78,7 @@ function project(state: Studio, shape: Partial<FrameworkProject> = {}): string {
 function blockingPlist(root: string): string {
   const plist = path.join(root, "ios", "Info.plist");
   fs.mkdirSync(path.dirname(plist), { recursive: true });
-  fs.writeFileSync(
-    plist,
-    "<plist><dict><key>CFBundleIdentifier</key><string>com.acme</string></dict></plist>",
-  );
+  fs.writeFileSync(plist, "<plist><dict><key>CFBundleIdentifier</key><string>com.acme</string></dict></plist>");
   return plist;
 }
 
@@ -98,17 +95,13 @@ function recording(confirm: boolean | null = null): RendererCall[] {
 }
 
 const said = (calls: RendererCall[], method: string): string[] =>
-  calls
-    .filter((call) => call.method === method)
-    .map((call) => stripVTControlCharacters(String(call.value)));
+  calls.filter((call) => call.method === method).map((call) => stripVTControlCharacters(String(call.value)));
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
 test("the studio serves the project, writes its types and scaffold, and lists every surface's URL", async () => {
   const state = studio({ local: ["http://localhost:6101/"], network: [] });
-  const root = project(state, {
-    surfaces: [surfaceOf("paywall", "pro"), surfaceOf("funnel", "welcome")],
-  });
+  const root = project(state, { surfaces: [surfaceOf("paywall", "pro"), surfaceOf("funnel", "welcome")] });
   process.env.SUPERWALL_RUNTIME_URL = "https://runtime.test//";
   const calls = recording();
 
@@ -142,10 +135,7 @@ test("a server that reports no URLs is assumed to be on the port asked for, with
 
   assert.equal(state.started[0]?.options.platformStylesheet, undefined);
   assert.deepEqual(said(calls, "warn"), []);
-  assert.match(
-    said(calls, "step")[0] ?? "",
-    /^Studio http:\/\/localhost:6200\/\npaywall\/pro {2}http:\/\/localhost:6200\/paywall\/pro$/,
-  );
+  assert.match(said(calls, "step")[0] ?? "", /^Studio http:\/\/localhost:6200\/\npaywall\/pro {2}http:\/\/localhost:6200\/paywall\/pro$/);
 });
 
 test("--open opens the browser on that studio path, and says so when no browser can open", async () => {
@@ -155,13 +145,7 @@ test("--open opens the browser on that studio path, and says so when no browser 
   const calls = recording();
 
   await runStudio(
-    {
-      dirs: [root],
-      port: 6100,
-      host: "0.0.0.0",
-      open: "/paywall/pro?compare=origin",
-      interactive: false,
-    },
+    { dirs: [root], port: 6100, host: "0.0.0.0", open: "/paywall/pro?compare=origin", interactive: false },
     { openBrowser: async (url) => (opened.push(url), false) },
   );
   await settle();
@@ -179,14 +163,8 @@ test("a browser that opens leaves nothing to say, and an empty --open opens noth
   const calls = recording();
   const openBrowser = async (url: string) => (opened.push(url), true);
 
-  await runStudio(
-    { dirs: [root], port: 6100, host: "0.0.0.0", open: "paywall/pro", interactive: false },
-    { openBrowser },
-  );
-  await runStudio(
-    { dirs: [root], port: 6100, host: "0.0.0.0", open: "", interactive: false },
-    { openBrowser },
-  );
+  await runStudio({ dirs: [root], port: 6100, host: "0.0.0.0", open: "paywall/pro", interactive: false }, { openBrowser });
+  await runStudio({ dirs: [root], port: 6100, host: "0.0.0.0", open: "", interactive: false }, { openBrowser });
   await settle();
 
   assert.deepEqual(opened, ["http://localhost:6100/paywall/pro"]);
@@ -194,10 +172,7 @@ test("a browser that opens leaves nothing to say, and an empty --open opens noth
 });
 
 test("a network URL adds a device step with a QR code for the phone", async () => {
-  const state = studio({
-    local: ["http://localhost:6100/"],
-    network: ["http://192.168.1.20:6100/"],
-  });
+  const state = studio({ local: ["http://localhost:6100/"], network: ["http://192.168.1.20:6100/"] });
   const root = project(state, { surfaces: [surfaceOf("paywall", "pro")] });
   const calls = recording();
 
@@ -222,10 +197,7 @@ test("an app whose Info.plist blocks plain http is told what to add when nobody 
   );
 
   assert.deepEqual(allowed, []);
-  assert.equal(
-    calls.some((call) => call.method === "confirm"),
-    false,
-  );
+  assert.equal(calls.some((call) => call.method === "confirm"), false);
   assert.deepEqual(said(calls, "warn"), [
     "This app can't load paywalls from the dev server: App Transport Security blocks plain http.",
     `Add to ${plist}, in your Debug configuration only:\n` +
@@ -252,11 +224,7 @@ test("allowing local previewing edits the Info.plist and asks for a rebuild", as
     message: "Allow local previewing in Info.plist? Development builds only.",
     initial: true,
   });
-  assert.ok(
-    said(calls, "step").includes(
-      `Local previewing allowed in ${plist} — rebuild the app to pick it up.`,
-    ),
-  );
+  assert.ok(said(calls, "step").includes(`Local previewing allowed in ${plist} — rebuild the app to pick it up.`));
 });
 
 test("an Info.plist that cannot be edited is reported with the reason", async () => {
@@ -281,11 +249,7 @@ test("an Info.plist that cannot be edited is reported with the reason", async ()
   );
 
   const warnings = said(calls, "warn");
-  assert.ok(
-    warnings.includes(
-      `Could not edit ${plist}: Editing an Info.plist needs \`plutil\`, which ships with macOS.`,
-    ),
-  );
+  assert.ok(warnings.includes(`Could not edit ${plist}: Editing an Info.plist needs \`plutil\`, which ships with macOS.`));
   assert.ok(warnings.includes(`Could not edit ${plist}: plutil exited 1`));
 });
 
@@ -302,19 +266,12 @@ test("declining the edit prints the keys to add by hand", async () => {
   );
 
   assert.deepEqual(allowed, []);
-  assert.match(
-    said(calls, "warn").at(-1) ?? "",
-    new RegExp(
-      `^Add to ${plist.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}, in your Debug configuration only:`,
-    ),
-  );
+  assert.match(said(calls, "warn").at(-1) ?? "", new RegExp(`^Add to ${plist.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}, in your Debug configuration only:`));
 });
 
 test("project diagnostics are warned, and an empty project says how to lay one out", async () => {
   const state = studio();
-  const root = project(state, {
-    diagnostics: ["paywalls/pro/Hero.tsx is a component inside app/."],
-  });
+  const root = project(state, { diagnostics: ["paywalls/pro/Hero.tsx is a component inside app/."] });
   const calls = recording();
 
   await runStudio({ dirs: [root], port: 6100, host: "0.0.0.0", interactive: false });
@@ -370,12 +327,7 @@ test("a glob that matches nothing falls back to the current directory", async ()
   recording();
 
   await assert.rejects(
-    runStudio({
-      dirs: [path.join(root, "nothing-*")],
-      port: 6100,
-      host: "0.0.0.0",
-      interactive: false,
-    }),
+    runStudio({ dirs: [path.join(root, "nothing-*")], port: 6100, host: "0.0.0.0", interactive: false }),
     /No superwall projects found in 0 directories/,
   );
   assert.deepEqual(state.started, []);
@@ -409,10 +361,7 @@ test("a newer release than the project's own superwall is announced right after 
   writeUpdateCheck({ latest: "10.0.0", tag: "latest", checkedAt: new Date().toISOString() });
   const major = recording();
   await runStudio({ dirs: [root], port: 6100, host: "0.0.0.0", interactive: false });
-  assert.match(
-    said(major, "warn")[0] ?? "",
-    /^Major update available 9\.9\.9 → 10\.0\.0\n  A major release may contain breaking changes/,
-  );
+  assert.match(said(major, "warn")[0] ?? "", /^Major update available 9\.9\.9 → 10\.0\.0\n  A major release may contain breaking changes/);
   clearHomes();
 });
 
