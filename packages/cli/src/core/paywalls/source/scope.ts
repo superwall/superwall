@@ -130,12 +130,27 @@ export function listRemovedSurfaces(
   synced: readonly SurfaceScope[],
   files: readonly SourceFile[],
   scope: SourceScope,
+  baseLock: string | undefined,
 ): SurfaceScope[] {
   const local = readLocal(files, scope);
   if (!local) return [];
-  return synced.filter(
+  const removed = synced.filter(
     (surface) => !isScope(surface, scope) && !local.present.has(surfaceDirOf(surface)) && !local.bound(surface),
   );
+  if (scope.kind !== "paywall" && scope.kind !== "funnel") return removed;
+  const base = baseLock === undefined ? undefined : readable(baseLock);
+  if (!base || !("lock" in base)) return [];
+  const atSync = base.lock;
+  const elsewhere = new Set(
+    [...local.present.values()]
+      .filter((surface) => !isScope(surface, scope))
+      .flatMap((surface) => Object.values(local.entryOf(surface) ?? {}).map((binding) => binding.paywallId)),
+  );
+  return removed.filter((surface) => {
+    const section = surface.kind === "paywall" ? atSync.paywalls : atSync.funnels;
+    const entry = Object.hasOwn(section, surface.id) ? section[surface.id] : undefined;
+    return !Object.values(entry ?? {}).some((binding) => elsewhere.has(binding.paywallId));
+  });
 }
 
 export function listAddedSurfaces(
@@ -162,6 +177,7 @@ function readLocal(
 ):
   | {
       present: Map<string, SurfaceScope>;
+      entryOf: (surface: SurfaceScope) => SurfaceBindings | undefined;
       bound: (surface: SurfaceScope) => boolean;
       boundTo: (surface: SurfaceScope, application: string) => boolean;
     }
@@ -183,6 +199,7 @@ function readLocal(
   };
   return {
     present,
+    entryOf,
     bound: (surface) => entryOf(surface) !== undefined,
     boundTo: (surface, application) =>
       Object.keys(entryOf(surface) ?? {}).some((platform) => lock.apps[platform] === application),

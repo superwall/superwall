@@ -202,7 +202,13 @@ skill.
   (`listAddedSurfaces`), so a rename whose build is unchanged still lands
   its new dir and entry; a surface bound only to another app never enters
   this app's repo, and a paywall-scoped commit adds nothing but its own dir,
-  so only the pusher's own paths can refuse. `superwall.lock` merges per entry (an
+  so only the pusher's own paths can refuse. For the same reason a
+  paywall-scoped commit never removes another surface's former name (a dir
+  whose entry at the sync point is bound to a paywall another local dir now
+  binds): its new dir lands only in its own commit or the project commit,
+  so the removal waits for that commit and a push stopped between commits
+  never leaves the old dir gone and the new one missing. Without a readable
+  lock at the sync point a paywall-scoped commit removes nothing. `superwall.lock` merges per entry (an
   unreadable one in the repo refuses, unless `--overwrite-source`) and
   `superwall.d.ts` takes the pusher's, so a conflict in only those two
   resolves itself. The lock committed is read from disk at push time

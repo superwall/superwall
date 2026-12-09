@@ -1212,6 +1212,107 @@ test("a paywall push also removes another surface folder deleted locally and unb
   assert.equal(blob(repo.dir, "paywalls/a/app/index.tsx"), "a2\n");
 });
 
+const changedPaths = (repo: string): string[] =>
+  execFileSync("git", ["--git-dir", repo, "show", "--name-status", "--no-renames", "--format=", "main"], { encoding: "utf8" })
+    .trim()
+    .split("\n")
+    .sort();
+
+test("a rename stopped after another paywall's commit loses nothing, and the project commit moves it in one commit", async () => {
+  const repo = bareRepo();
+  const base = seed(repo, [
+    file("package.json", "shared\n"),
+    file("paywalls/a/app/index.tsx", "a\n"),
+    file("paywalls/c/app/index.tsx", "c\n"),
+    lockWith({ a: bound("1"), c: bound("3") }),
+  ]);
+  const files = [
+    file("package.json", "shared\n"),
+    file("paywalls/b/app/index.tsx", "a\n"),
+    file("paywalls/c/app/index.tsx", "c2\n"),
+    lockWith({ b: bound("1"), c: bound("3") }),
+  ];
+
+  await pushSourceTree({ access: access(repo.remote), base, files, message: messageFor("c", 8) });
+
+  assert.deepEqual(treeFiles(repo.dir), [
+    "package.json",
+    "paywalls/a/app/index.tsx",
+    "paywalls/c/app/index.tsx",
+    "superwall.lock",
+  ]);
+  const stopped = JSON.parse(blob(repo.dir, "superwall.lock")) as LockFile;
+  assert.equal(stopped.paywalls.a?.ios?.paywallId, "1");
+  assert.equal(stopped.paywalls.b, undefined);
+
+  await pushSourceTree({ access: access(repo.remote), base: headOf(repo.dir), files, message: projectMessage });
+
+  assert.deepEqual(changedPaths(repo.dir), [
+    "A\tpaywalls/b/app/index.tsx",
+    "D\tpaywalls/a/app/index.tsx",
+    "M\tsuperwall.lock",
+  ]);
+  const moved = JSON.parse(blob(repo.dir, "superwall.lock")) as LockFile;
+  assert.equal(moved.paywalls.a, undefined);
+  assert.equal(moved.paywalls.b?.ios?.paywallId, "1");
+});
+
+test("a rename whose new folder changed removes the old folder in the same commit that adds the new one", async () => {
+  const repo = bareRepo();
+  const base = seed(repo, [
+    file("package.json", "shared\n"),
+    file("paywalls/a/app/index.tsx", "a\n"),
+    lockWith({ a: bound("1") }),
+  ]);
+
+  await pushSourceTree({
+    access: access(repo.remote),
+    base,
+    files: [file("package.json", "shared\n"), file("paywalls/b/app/index.tsx", "b\n"), lockWith({ b: bound("1") })],
+    message: messageFor("b", 8),
+  });
+
+  assert.deepEqual(changedPaths(repo.dir), [
+    "A\tpaywalls/b/app/index.tsx",
+    "D\tpaywalls/a/app/index.tsx",
+    "M\tsuperwall.lock",
+  ]);
+});
+
+test("with a stale sync point, only the folder this project deleted is removed and every teammate change stays", async () => {
+  const repo = bareRepo();
+  const base = seed(repo, [
+    file("package.json", "shared\n"),
+    file("paywalls/a/app/index.tsx", "a\n"),
+    file("paywalls/theirs/app/index.tsx", "theirs\n"),
+    file("paywalls/zz-throwaway/app/index.tsx", "gone\n"),
+    lockWith({ a: bound("1"), theirs: bound("4"), "zz-throwaway": bound("2") }),
+  ]);
+  seed(repo, [file("paywalls/theirs/app/index.tsx", "theirs edited\n")]);
+  seed(repo, [file("paywalls/added/app/index.tsx", "added\n")]);
+
+  await pushSourceTree({
+    access: access(repo.remote),
+    base,
+    files: [
+      file("package.json", "shared\n"),
+      file("paywalls/a/app/index.tsx", "a\n"),
+      file("paywalls/theirs/app/index.tsx", "theirs\n"),
+      lockWith({ a: bound("1"), theirs: bound("4") }),
+    ],
+    message: projectMessage,
+  });
+
+  assert.deepEqual(treeFiles(repo.dir), [
+    "package.json",
+    "paywalls/a/app/index.tsx",
+    "paywalls/added/app/index.tsx",
+    "paywalls/theirs/app/index.tsx",
+    "superwall.lock",
+  ]);
+  assert.equal(blob(repo.dir, "paywalls/theirs/app/index.tsx"), "theirs edited\n");
+});
+
 const twoApps = (paywalls: Record<string, SurfaceBindings>) =>
   file("superwall.lock", formatLock({ version: 1, apps: { ios: "42", android: "77" }, paywalls, funnels: {} }));
 

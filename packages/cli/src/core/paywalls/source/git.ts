@@ -428,7 +428,7 @@ export async function pushSourceTree(input: DirectPushInput): Promise<DirectPush
 
     const onRemote = head !== undefined && !base;
     const synced = base ? listSyncedSurfaces(dir) : [];
-    const removed = base ? listRemovedSurfaces(synced, input.files, scope) : [];
+    const removed = base ? listRemovedSurfaces(synced, input.files, scope, readSyncedLock(dir)) : [];
     const added = base ? listAddedSurfaces(synced, input.files, scope, application) : [];
     const local = onRemote
       ? await snapshotLocal(run, dir, input.files, scope, head, committing)
@@ -519,6 +519,11 @@ export async function pushSourceTree(input: DirectPushInput): Promise<DirectPush
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+}
+
+function readSyncedLock(dir: string): string | undefined {
+  const file = path.join(dir, LOCK_FILE);
+  return statIfPresent(file)?.isFile() ? fs.readFileSync(file, "utf8") : undefined;
 }
 
 function listSyncedSurfaces(dir: string): SurfaceScope[] {
