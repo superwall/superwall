@@ -230,6 +230,17 @@ describe("PaywallRouter", () => {
     expect(screen.queryByText("at plans")).toBeNull();
   });
 
+  it("keeps the element of a push that is interrupted by back, so it leaves from where it stands", () => {
+    mount();
+    fireEvent.click(screen.getByText("To plans"));
+    const plans = document.querySelector('[data-sw-route="plans"]');
+
+    fireEvent.click(screen.getByText("Back"));
+
+    expect(attribute("plans", "data-sw-phase")).toBe("leave");
+    expect(document.querySelector('[data-sw-route="plans"]')).toBe(plans);
+  });
+
   it("inerts every route but the top, so nothing underneath is focusable", () => {
     mount();
     tap("To plans");
@@ -649,11 +660,13 @@ const animate = (endTime: number) => {
     configurable: true,
     value: () => [{ currentTime: 0, effect: { getComputedTiming: () => ({ endTime }) } }],
   });
+  vi.spyOn(window, "getComputedStyle").mockReturnValue({} as CSSStyleDeclaration);
 };
 
 describe("how long a transition lasts", () => {
   afterEach(() => {
     Reflect.deleteProperty(HTMLElement.prototype, "getAnimations");
+    vi.restoreAllMocks();
   });
 
   it("starts a transition without reading computed style", () => {

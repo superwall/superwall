@@ -26,20 +26,38 @@ export const remainingAnimationMs = (container: HTMLElement | null): number | un
   return Math.max(...animations.map(remainingMs));
 };
 
+const DIM = ["--sw-dim-from-transform", "--sw-dim-from-opacity"] as const;
+
+const freezeDim = (container: HTMLElement): void => {
+  const overlay = getComputedStyle(container, "::before");
+  if (!overlay.content || overlay.content === "none") {
+    for (const property of DIM) container.style.removeProperty(property);
+    return;
+  }
+  container.style.setProperty("--sw-dim-from-transform", overlay.transform);
+  container.style.setProperty("--sw-dim-from-opacity", overlay.opacity);
+};
+
 export const freeze = (container: HTMLElement | null): void => {
+  let moving = false;
   for (const child of children(container)) {
     if (typeof child.getAnimations !== "function" || child.getAnimations().length === 0) {
       for (const property of FROZEN) child.style.removeProperty(property);
       continue;
     }
+    moving = true;
     const style = getComputedStyle(child);
     child.style.setProperty("--sw-from-transform", style.transform);
     child.style.setProperty("--sw-from-filter", style.filter);
     child.style.setProperty("--sw-from-opacity", style.opacity);
   }
+  if (!container) return;
+  if (moving) freezeDim(container);
+  else for (const property of DIM) container.style.removeProperty(property);
 };
 
 export const thaw = (container: HTMLElement | null): void => {
+  for (const property of DIM) container?.style.removeProperty(property);
   for (const child of children(container)) {
     for (const property of FROZEN) child.style.removeProperty(property);
   }

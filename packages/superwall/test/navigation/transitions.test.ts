@@ -139,7 +139,7 @@ describe("routes.css keeps each transition's layers coherent", () => {
     expect(css).not.toMatch(/filter:/);
   });
 
-  it("dims the page behind a push with one overlay between the two pages", () => {
+  it("dims the page behind a push with one overlay that travels with the top page", () => {
     const rules = dimRules();
 
     expect(rules.map((rule) => [phase(rule.selector), rule.animation]).toSorted()).toEqual([
@@ -151,16 +151,23 @@ describe("routes.css keeps each transition's layers coherent", () => {
       expect(rule.selector.endsWith("::before")).toBe(true);
     }
     expect(reducedMotionBlock).toMatch(
-      /:has\(> \[data-sw-transition="push"\]\[data-sw-phase="return"\]\)::before \{[^}]*z-index: 0;[^}]*pointer-events: none;/,
+      /:has\(> \[data-sw-transition="push"\]\[data-sw-phase="return"\]\)::before \{[^}]*z-index: 2147483647;[^}]*pointer-events: none;/,
     );
-    for (const behind of ["recede", "return"]) {
-      expect(reducedMotionBlock).toMatch(
-        new RegExp(
-          `\\[data-sw-transition="push"\\]\\[data-sw-phase="${behind}"\\] \\{\\s*z-index: -1 !important;`,
-        ),
-      );
-    }
+    expect(css).not.toMatch(/z-index: -1/);
     expect(css).toMatch(/opacity: calc\(1 - var\(--sw-stack-dim, 0\.925\)\)/);
+  });
+
+  it("keeps the overlay's edge on the top page's edge, so it never covers the page on top", () => {
+    const travel = (name: string): string[] => {
+      const at = css.indexOf(`@keyframes ${name} {`);
+      const body = css.slice(at, css.indexOf("\n}\n", at));
+      return [...body.matchAll(/translateX\((-?\d+%?)\)/g)].map((match) => match[1]);
+    };
+
+    expect(travel("sw-push-enter")).toEqual(["100%"]);
+    expect(travel("sw-push-dim")).toEqual(["0", "-100%"]);
+    expect(travel("sw-push-leave")).toEqual(["0", "100%"]);
+    expect(travel("sw-push-undim")).toEqual(["-100%", "0"]);
   });
 
   it("defaults the transition duration to TRANSITION_MS", () => {

@@ -150,12 +150,10 @@
   }
 
   [data-sw-route][data-sw-transition="push"][data-sw-phase="recede"] {
-    z-index: -1 !important;
     animation-name: sw-push-stack;
   }
 
   [data-sw-route][data-sw-transition="push"][data-sw-phase="return"] {
-    z-index: -1 !important;
     animation-name: sw-push-unstack;
   }
 
@@ -168,7 +166,7 @@
     content: "";
     position: absolute;
     inset: 0;
-    z-index: 0;
+    z-index: 2147483647;
     pointer-events: none;
     background-color: #000;
     opacity: 0;
@@ -260,7 +258,13 @@
 }
 
 @keyframes sw-push-dim {
+  from {
+    transform: var(--sw-dim-from-transform, translateX(0));
+    opacity: var(--sw-dim-from-opacity, 0);
+  }
+
   to {
+    transform: translateX(-100%);
     opacity: calc(1 - var(--sw-stack-dim, 0.925));
   }
 }
@@ -277,7 +281,13 @@
 
 @keyframes sw-push-undim {
   from {
-    opacity: calc(1 - var(--sw-stack-dim, 0.925));
+    transform: var(--sw-dim-from-transform, translateX(-100%));
+    opacity: var(--sw-dim-from-opacity, calc(1 - var(--sw-stack-dim, 0.925)));
+  }
+
+  to {
+    transform: translateX(0);
+    opacity: 0;
   }
 }
 

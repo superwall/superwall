@@ -663,10 +663,16 @@ const Router = ({
 
   const stack = (
     <div ref={layers} data-sw-routes="" style={layerStyle}>
-      {entries.map((entry, index) => render(entry, stateOf(index), index + 1))}
-      {exiting && !settled
-        ? render(exiting, "exiting", direction === "back" ? entries.length + 1 : entries.length - 1)
-        : null}
+      {[
+        ...entries.map((entry, index) => render(entry, stateOf(index), index + 1)),
+        exiting && !settled
+          ? render(
+              exiting,
+              "exiting",
+              direction === "back" ? entries.length + 1 : entries.length - 1,
+            )
+          : null,
+      ]}
     </div>
   );
 
