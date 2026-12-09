@@ -5,8 +5,11 @@ import {
   classifyPath,
   isOtherSurfaceDir,
   isSurfaceRoot,
+  listRemovedSurfaces,
   mergeLockText,
   SourceLockUnreadableError,
+  surfaceDirOf,
+  surfaceKindOf,
   surfaceOf,
 } from "@/core/paywalls/source/scope";
 
@@ -400,4 +403,58 @@ test("without the repo's app nothing is removed from the repo's lock", () => {
   );
 
   assert.deepEqual(Object.keys(result.funnels).sort(), ["gone", "kept"]);
+});
+
+const sourceFile = (path: string, content = "x") => ({ path, content: Buffer.from(content) });
+
+const lockFile = (over: Partial<LockFile> = {}) => sourceFile("superwall.lock", formatLock(lock(over)));
+
+const atSyncPoint = [
+  { kind: "paywall" as const, id: "a" },
+  { kind: "paywall" as const, id: "gone" },
+  { kind: "paywall" as const, id: "kept" },
+  { kind: "funnel" as const, id: "old" },
+];
+
+const binding = { ios: { paywallId: "9", snapshot: "s" } };
+
+test("a synced surface is removed only when it has no local file and no lock entry", () => {
+  const files = [
+    sourceFile("paywalls/kept/app/index.tsx"),
+    lockFile({ paywalls: { a: binding } }),
+  ];
+  assert.deepEqual(listRemovedSurfaces(atSyncPoint, files, { kind: "project" }), [
+    { kind: "paywall", id: "gone" },
+    { kind: "funnel", id: "old" },
+  ]);
+});
+
+test("the pushed surface is never listed as removed", () => {
+  assert.deepEqual(listRemovedSurfaces(atSyncPoint, [lockFile()], scope).map(surfaceDirOf), [
+    "paywalls/gone",
+    "paywalls/kept",
+    "funnels/old",
+  ]);
+});
+
+test("a funnel's lock entry keeps its folder, and a paywall entry of the same id does not", () => {
+  const files = [lockFile({ funnels: { old: binding }, paywalls: { a: binding, gone: binding, kept: binding } })];
+  assert.deepEqual(listRemovedSurfaces(atSyncPoint, files, { kind: "project" }), []);
+  assert.deepEqual(
+    listRemovedSurfaces([{ kind: "funnel", id: "gone" }], files, { kind: "project" }),
+    [{ kind: "funnel", id: "gone" }],
+  );
+});
+
+test("nothing is removed without a readable local lock, or for an artifact", () => {
+  assert.deepEqual(listRemovedSurfaces(atSyncPoint, [], { kind: "project" }), []);
+  assert.deepEqual(listRemovedSurfaces(atSyncPoint, [sourceFile("superwall.lock", "{nope")], { kind: "project" }), []);
+  assert.deepEqual(listRemovedSurfaces(atSyncPoint, [lockFile()], { kind: "artifact", id: "x" }), []);
+});
+
+test("surface folders map to their kind and back", () => {
+  assert.equal(surfaceKindOf("paywalls"), "paywall");
+  assert.equal(surfaceKindOf("funnels"), "funnel");
+  assert.equal(surfaceKindOf("components"), undefined);
+  assert.equal(surfaceDirOf({ kind: "funnel", id: "f" }), "funnels/f");
 });

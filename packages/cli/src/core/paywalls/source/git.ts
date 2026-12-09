@@ -12,9 +12,13 @@ import {
   derivedFilesOf,
   isOtherSurfaceDir,
   isSurfaceRoot,
+  listRemovedSurfaces,
   LOCK_FILE,
   mergeLockText,
+  surfaceDirOf,
+  surfaceKindOf,
   type SourceScope,
+  type SurfaceScope,
 } from "./scope";
 import type { SourceFile } from "./source";
 
@@ -197,7 +201,12 @@ export function materializeSourceTree(
   dir: string,
   files: readonly SourceFile[],
   scope: SourceScope,
-  options: { onRemote?: boolean; overwrite?: boolean; application?: string } = {},
+  options: {
+    onRemote?: boolean;
+    overwrite?: boolean;
+    application?: string;
+    removed?: readonly SurfaceScope[];
+  } = {},
 ): void {
   const theirs = new Map<string, Buffer>();
   for (const derived of derivedFilesOf(scope)) {
@@ -206,6 +215,7 @@ export function materializeSourceTree(
   }
   const remove = (target: string) => fs.rmSync(target, { recursive: true, force: true });
   const keepShared = options.onRemote === true;
+  const removed = new Set((options.removed ?? []).map(surfaceDirOf));
 
   for (const entry of fs.readdirSync(dir)) {
     if (entry === ".git") continue;
@@ -219,7 +229,8 @@ export function materializeSourceTree(
     for (const child of fs.readdirSync(top)) {
       const inner = path.join(top, child);
       const childIsDir = fs.lstatSync(inner).isDirectory();
-      if (isOtherSurfaceDir(entry, child, scope) && childIsDir) continue;
+      const kept = isOtherSurfaceDir(entry, child, scope) && !removed.has(`${entry}/${child}`);
+      if (kept && childIsDir) continue;
       if (keepShared && !childIsDir) continue;
       remove(inner);
     }
@@ -405,6 +416,7 @@ export async function pushSourceTree(input: DirectPushInput): Promise<DirectPush
     fs.writeFileSync(messageFile, buildCommitMessage(input.message));
 
     const onRemote = head !== undefined && !base;
+    const removed = base ? listRemovedSurfaces(listSyncedSurfaces(dir), input.files, scope) : [];
     const local = onRemote
       ? await snapshotLocal(run, dir, input.files, scope, head, committing)
       : undefined;
@@ -415,6 +427,7 @@ export async function pushSourceTree(input: DirectPushInput): Promise<DirectPush
       onRemote: onRemote && scope.kind !== "artifact",
       overwrite: input.overwrite,
       application,
+      removed,
     });
 
     await run(["add", "-A"]);
@@ -490,6 +503,19 @@ export async function pushSourceTree(input: DirectPushInput): Promise<DirectPush
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+}
+
+function listSyncedSurfaces(dir: string): SurfaceScope[] {
+  const surfaces: SurfaceScope[] = [];
+  for (const top of fs.readdirSync(dir)) {
+    const kind = surfaceKindOf(top);
+    const root = path.join(dir, top);
+    if (kind === undefined || !fs.lstatSync(root).isDirectory()) continue;
+    for (const id of fs.readdirSync(root)) {
+      if (fs.lstatSync(path.join(root, id)).isDirectory()) surfaces.push({ kind, id });
+    }
+  }
+  return surfaces;
 }
 
 export function statIfPresent(file: string): fs.Stats | undefined {

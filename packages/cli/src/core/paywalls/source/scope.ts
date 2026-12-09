@@ -8,6 +8,7 @@ import {
   type SurfaceBindings,
   type SurfaceKind,
 } from "@/core/paywalls/project/lock";
+import type { SourceFile } from "./source";
 
 export interface SurfaceScope {
   kind: SurfaceKind;
@@ -42,6 +43,10 @@ const SURFACE_DIRS: Readonly<Record<string, SurfaceKind>> = {
   paywalls: "paywall",
   funnels: "funnel",
 };
+
+export const surfaceKindOf = (top: string): SurfaceKind | undefined => SURFACE_DIRS[top];
+
+export const surfaceDirOf = (surface: SurfaceScope): string => `${surface.kind}s/${surface.id}`;
 
 export function surfaceOf(relative: string): SurfaceScope | undefined {
   const [top, id, ...rest] = relative.split("/");
@@ -111,6 +116,30 @@ export function mergeLockText(
     base && "lock" in base ? base.lock : undefined,
     options.application,
   );
+}
+
+export function listRemovedSurfaces(
+  synced: readonly SurfaceScope[],
+  files: readonly SourceFile[],
+  scope: SourceScope,
+): SurfaceScope[] {
+  if (scope.kind === "artifact") return [];
+  const lockFile = files.find((file) => file.path === LOCK_FILE);
+  if (!lockFile) return [];
+  const read = readable(lockFile.content.toString("utf8"));
+  if (!("lock" in read)) return [];
+  const { lock } = read;
+  const present = new Set<string>();
+  for (const file of files) {
+    const surface = surfaceOf(file.path);
+    if (surface) present.add(surfaceDirOf(surface));
+  }
+  return synced.filter((surface) => {
+    if (scope.kind === surface.kind && scope.id === surface.id) return false;
+    if (present.has(surfaceDirOf(surface))) return false;
+    const section = surface.kind === "paywall" ? lock.paywalls : lock.funnels;
+    return !Object.hasOwn(section, surface.id);
+  });
 }
 
 const SECTIONS = ["paywalls", "funnels"] as const;

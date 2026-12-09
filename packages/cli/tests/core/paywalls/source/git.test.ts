@@ -1169,3 +1169,166 @@ test("a token that never reaches the remote fails with what git ran and its vers
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
+
+const projectMessage = { kind: "project" as const, applicationId: "42", framework: "0.4.2" };
+
+function syncedWithThrowaway(repo: { remote: string }): string {
+  return seed(repo, [
+    file("package.json", "shared\n"),
+    file("paywalls/a/app/index.tsx", "a\n"),
+    file("paywalls/zz-throwaway/app/index.tsx", "gone\n"),
+    file("funnels/old/config.ts", "old\n"),
+    lockWith({ a: bound("1"), "zz-throwaway": bound("2") }),
+  ]);
+}
+
+test("a project push removes a surface folder deleted locally and unbound in the lock", async () => {
+  const repo = bareRepo();
+  const base = syncedWithThrowaway(repo);
+
+  const result = await pushSourceTree({
+    access: access(repo.remote),
+    base,
+    files: [file("package.json", "shared\n"), file("paywalls/a/app/index.tsx", "a\n"), lockWith({ a: bound("1") })],
+    message: projectMessage,
+  });
+
+  assert.equal(result.status, "committed");
+  assert.deepEqual(treeFiles(repo.dir), ["package.json", "paywalls/a/app/index.tsx", "superwall.lock"]);
+});
+
+test("a paywall push also removes another surface folder deleted locally and unbound in the lock", async () => {
+  const repo = bareRepo();
+  const base = syncedWithThrowaway(repo);
+
+  await pushSourceTree({
+    access: access(repo.remote),
+    base,
+    files: [file("package.json", "shared\n"), file("paywalls/a/app/index.tsx", "a2\n"), lockWith({ a: bound("1") })],
+    message: messageFor("a", 8),
+  });
+
+  assert.deepEqual(treeFiles(repo.dir), ["package.json", "paywalls/a/app/index.tsx", "superwall.lock"]);
+  assert.equal(blob(repo.dir, "paywalls/a/app/index.tsx"), "a2\n");
+});
+
+test("a surface folder deleted locally but still bound in the lock stays in the repo", async () => {
+  const repo = bareRepo();
+  const base = syncedWithThrowaway(repo);
+
+  await pushSourceTree({
+    access: access(repo.remote),
+    base,
+    files: [file("package.json", "shared\n"), file("paywalls/a/app/index.tsx", "a\n"), lockWith({ a: bound("1"), "zz-throwaway": bound("2") })],
+    message: projectMessage,
+  });
+
+  assert.ok(treeFiles(repo.dir).includes("paywalls/zz-throwaway/app/index.tsx"));
+  assert.ok(!treeFiles(repo.dir).includes("funnels/old/config.ts"));
+});
+
+test("with no sync point, a surface folder missing locally is never removed", async () => {
+  const repo = bareRepo();
+  seed(repo, [
+    file("package.json", "shared\n"),
+    file("paywalls/a/app/index.tsx", "a\n"),
+    file("paywalls/zz-throwaway/app/index.tsx", "gone\n"),
+  ]);
+
+  await pushSourceTree({
+    access: access(repo.remote),
+    files: [file("package.json", "shared\n"), file("paywalls/a/app/index.tsx", "a\n"), lockWith({ a: bound("1") })],
+    message: projectMessage,
+  });
+
+  assert.ok(treeFiles(repo.dir).includes("paywalls/zz-throwaway/app/index.tsx"));
+});
+
+test("overwrite never removes a surface folder missing locally", async () => {
+  const repo = bareRepo();
+  const base = syncedWithThrowaway(repo);
+
+  await pushSourceTree({
+    access: access(repo.remote),
+    base,
+    overwrite: true,
+    files: [file("package.json", "mine\n"), file("paywalls/a/app/index.tsx", "a\n"), lockWith({ a: bound("1") })],
+    message: messageFor("a", 8),
+  });
+
+  assert.ok(treeFiles(repo.dir).includes("paywalls/zz-throwaway/app/index.tsx"));
+});
+
+test("a rename removes the old folder when the new one is pushed", async () => {
+  const repo = bareRepo();
+  const base = syncedWithThrowaway(repo);
+
+  await pushSourceTree({
+    access: access(repo.remote),
+    base,
+    files: [
+      file("package.json", "shared\n"),
+      file("paywalls/b/app/index.tsx", "a\n"),
+      file("paywalls/zz-throwaway/app/index.tsx", "gone\n"),
+      file("funnels/old/config.ts", "old\n"),
+      lockWith({ b: bound("1"), "zz-throwaway": bound("2") }),
+    ],
+    message: messageFor("b", 8),
+  });
+
+  const tree = treeFiles(repo.dir);
+  assert.ok(tree.includes("paywalls/b/app/index.tsx"));
+  assert.ok(!tree.includes("paywalls/a/app/index.tsx"));
+  assert.ok(tree.includes("paywalls/zz-throwaway/app/index.tsx"));
+  const lock = JSON.parse(blob(repo.dir, "superwall.lock"));
+  assert.equal(lock.paywalls.a, undefined);
+  assert.equal(lock.paywalls.b.ios.paywallId, "1");
+});
+
+test("removing a folder a teammate changed since the sync point is refused with the conflict error", async () => {
+  const repo = bareRepo();
+  const base = syncedWithThrowaway(repo);
+  const teammate = seed(repo, [file("paywalls/zz-throwaway/app/index.tsx", "teammate\n")]);
+
+  await assert.rejects(
+    pushSourceTree({
+      access: access(repo.remote),
+      base,
+      files: [file("package.json", "shared\n"), file("paywalls/a/app/index.tsx", "a\n"), lockWith({ a: bound("1") })],
+      message: projectMessage,
+    }),
+    (error: unknown) =>
+      error instanceof SourceConflictError && error.files.join() === "paywalls/zz-throwaway/app/index.tsx",
+  );
+  assert.equal(headOf(repo.dir), teammate);
+});
+
+test("a surface a teammate added after the sync point is never removed", async () => {
+  const repo = bareRepo();
+  const base = syncedWithThrowaway(repo);
+  seed(repo, [file("paywalls/new/app/index.tsx", "teammate\n")]);
+
+  await pushSourceTree({
+    access: access(repo.remote),
+    base,
+    files: [file("package.json", "shared\n"), file("paywalls/a/app/index.tsx", "a\n"), lockWith({ a: bound("1") })],
+    message: projectMessage,
+  });
+
+  assert.deepEqual(treeFiles(repo.dir), ["package.json", "paywalls/a/app/index.tsx", "paywalls/new/app/index.tsx", "superwall.lock"]);
+});
+
+test("materializing deletes the removed surface folders and keeps the others", () => {
+  const dir = temp("superwall-materialize-");
+  for (const relative of ["paywalls/a/index.tsx", "paywalls/b/index.tsx", "funnels/f/config.ts"]) {
+    fs.mkdirSync(path.dirname(path.join(dir, relative)), { recursive: true });
+    fs.writeFileSync(path.join(dir, relative), "x");
+  }
+
+  materializeSourceTree(dir, [file("paywalls/a/index.tsx", "a")], scopeA, {
+    removed: [{ kind: "funnel", id: "f" }],
+  });
+
+  assert.ok(fs.existsSync(path.join(dir, "paywalls/b/index.tsx")));
+  assert.ok(!fs.existsSync(path.join(dir, "funnels/f")));
+});
