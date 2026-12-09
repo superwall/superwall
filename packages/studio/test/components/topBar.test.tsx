@@ -141,6 +141,7 @@ describe("fitting the title", () => {
   it("middle-truncates by kept characters", () => {
     expect(middleTruncate("abcdefghij", 5)).toBe("abc…ij");
     expect(middleTruncate("abc", 5)).toBe("abc");
+    expect(middleTruncate("ab😀cdefghij", 5)).toBe("ab😀…ij");
   });
 });
 
@@ -191,8 +192,8 @@ const mountTitled = (title: string | TopBarTitle) => {
   );
 };
 
-const resizeTo = async (width: number) => {
-  barWidth = width;
+const resizeTo = async (next: number) => {
+  barWidth = next;
   await act(async () => {
     for (const callback of observers) callback([], {} as ResizeObserver);
   });
@@ -210,7 +211,6 @@ describe("the centred title", () => {
 
   it("re-fits on resize in both directions, dropping the slug, then cutting the name", async () => {
     mountTitled(hosted);
-    // The room is the bar less twice the actions' side: 496px here, 8px a character.
     await resizeTo(1300);
     expect(screen.getByText(`${hosted.name} / ${hosted.label}`)).toBeTruthy();
 

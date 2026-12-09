@@ -12,10 +12,18 @@ export type TopBarTitle = { name: string; label?: string; slug?: string };
 export const joinTitle = ({ name, label, slug }: TopBarTitle) =>
   `${name}${label === undefined ? "" : ` / ${label}`}${slug === undefined ? "" : ` · ${slug}`}`;
 
-export const middleTruncate = (text: string, kept: number) =>
-  kept >= text.length
+export const middleTruncate = (text: string, kept: number) => {
+  const chars = Array.from(text);
+  return kept >= chars.length
     ? text
-    : `${text.slice(0, Math.ceil(kept / 2)).trimEnd()}…${text.slice(text.length - Math.floor(kept / 2)).trimStart()}`;
+    : `${chars
+        .slice(0, Math.ceil(kept / 2))
+        .join("")
+        .trimEnd()}…${chars
+        .slice(chars.length - Math.floor(kept / 2))
+        .join("")
+        .trimStart()}`;
+};
 
 export const titleRoom = (bar: HTMLElement, left: HTMLElement, right: HTMLElement) => {
   const centre = bar.clientWidth / 2;
@@ -33,11 +41,11 @@ export const fitTitle = (
   const bare = { name: parts.name, label: parts.label };
   const withoutSlug = joinTitle(bare);
   if (width(withoutSlug) <= room) return withoutSlug;
-  const cut = (bare.label ?? "").length > bare.name.length ? "label" : "name";
+  const cut = Array.from(bare.label ?? "").length > Array.from(bare.name).length ? "label" : "name";
   const text = bare[cut] ?? "";
   const at = (kept: number) => joinTitle({ ...bare, [cut]: middleTruncate(text, kept) });
   let low = MIN_KEPT;
-  let high = text.length - 1;
+  let high = Array.from(text).length - 1;
   if (high < low || width(at(low)) > room) return undefined;
   while (low < high) {
     const mid = Math.ceil((low + high) / 2);
