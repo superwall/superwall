@@ -12,9 +12,16 @@ import {
   derivedFilesOf,
   isOtherSurfaceDir,
   isSurfaceRoot,
+  listAddedSurfaces,
+  listRemovedSurfaces,
+  listReboundSurfaces,
   LOCK_FILE,
   mergeLockText,
+  surfaceDirOf,
+  surfaceKindOf,
+  surfaceOf,
   type SourceScope,
+  type SurfaceScope,
 } from "./scope";
 import type { SourceFile } from "./source";
 
@@ -214,7 +221,13 @@ export function materializeSourceTree(
   dir: string,
   files: readonly SourceFile[],
   scope: SourceScope,
-  options: { onRemote?: boolean; overwrite?: boolean; application?: string } = {},
+  options: {
+    onRemote?: boolean;
+    overwrite?: boolean;
+    application?: string;
+    removed?: readonly SurfaceScope[];
+    added?: readonly SurfaceScope[];
+  } = {},
 ): void {
   const theirs = new Map<string, Buffer>();
   for (const derived of derivedFilesOf(scope)) {
@@ -223,6 +236,13 @@ export function materializeSourceTree(
   }
   const remove = (target: string) => fs.rmSync(target, { recursive: true, force: true });
   const keepShared = options.onRemote === true;
+  const removed = new Set((options.removed ?? []).map(surfaceDirOf));
+  const added = new Set((options.added ?? []).map(surfaceDirOf));
+  const skipped = (relative: string): boolean => {
+    if (classifyPath(relative, scope) !== "other") return false;
+    const surface = surfaceOf(relative);
+    return surface === undefined || !added.has(surfaceDirOf(surface));
+  };
 
   for (const entry of fs.readdirSync(dir)) {
     if (entry === ".git") continue;
@@ -236,7 +256,8 @@ export function materializeSourceTree(
     for (const child of fs.readdirSync(top)) {
       const inner = path.join(top, child);
       const childIsDir = fs.lstatSync(inner).isDirectory();
-      if (isOtherSurfaceDir(entry, child, scope) && childIsDir) continue;
+      const kept = isOtherSurfaceDir(entry, child, scope) && !removed.has(`${entry}/${child}`);
+      if (kept && childIsDir) continue;
       if (keepShared && !childIsDir) continue;
       remove(inner);
     }
@@ -256,7 +277,7 @@ export function materializeSourceTree(
 
   const large: string[] = [];
   for (const file of files) {
-    if (classifyPath(file.path, scope) === "other") continue;
+    if (skipped(file.path)) continue;
     if (file.content.byteLength > LARGE_FILE_BYTES) large.push(file.path);
     if (file.path === LOCK_FILE && scope.kind !== "artifact") {
       const repoLock = theirs.get(LOCK_FILE)?.toString("utf8");
@@ -266,6 +287,8 @@ export function materializeSourceTree(
           replaceUnreadable: options.overwrite,
           base: keepShared ? undefined : repoLock,
           application: options.application,
+          added: options.added,
+          removed: options.removed,
         }),
       );
     } else {
@@ -422,6 +445,9 @@ export async function pushSourceTree(input: DirectPushInput): Promise<DirectPush
     fs.writeFileSync(messageFile, buildCommitMessage(input.message));
 
     const onRemote = head !== undefined && !base;
+    const synced = base ? listSyncedSurfaces(dir) : [];
+    const removed = base ? listRemovedSurfaces(synced, input.files, scope, readSyncedLock(dir)) : [];
+    const added = base ? listAddedSurfaces(synced, input.files, scope, application) : [];
     const local = onRemote
       ? await snapshotLocal(run, dir, input.files, scope, head, committing)
       : undefined;
@@ -432,6 +458,8 @@ export async function pushSourceTree(input: DirectPushInput): Promise<DirectPush
       onRemote: onRemote && scope.kind !== "artifact",
       overwrite: input.overwrite,
       application,
+      removed,
+      added,
     });
 
     await run(["add", "-A"]);
@@ -490,6 +518,8 @@ export async function pushSourceTree(input: DirectPushInput): Promise<DirectPush
           scope,
           base,
           application,
+          removed,
+          added,
         });
         await confirmIncoming(parent ?? own, upstream);
       }
@@ -507,6 +537,24 @@ export async function pushSourceTree(input: DirectPushInput): Promise<DirectPush
   } finally {
     removeTempClone(dir);
   }
+}
+
+function readSyncedLock(dir: string): string | undefined {
+  const file = path.join(dir, LOCK_FILE);
+  return statIfPresent(file)?.isFile() ? fs.readFileSync(file, "utf8") : undefined;
+}
+
+function listSyncedSurfaces(dir: string): SurfaceScope[] {
+  const surfaces: SurfaceScope[] = [];
+  for (const top of fs.readdirSync(dir)) {
+    const kind = surfaceKindOf(top);
+    const root = path.join(dir, top);
+    if (kind === undefined || !fs.lstatSync(root).isDirectory()) continue;
+    for (const id of fs.readdirSync(root)) {
+      if (fs.lstatSync(path.join(root, id)).isDirectory()) surfaces.push({ kind, id });
+    }
+  }
+  return surfaces;
 }
 
 export function statIfPresent(file: string): fs.Stats | undefined {
@@ -606,6 +654,8 @@ async function mergeUpstream(
     scope,
     base,
     application,
+    removed,
+    added,
   }: {
     run: Run;
     committing: NodeJS.ProcessEnv;
@@ -614,6 +664,8 @@ async function mergeUpstream(
     scope: SourceScope;
     base: string | undefined;
     application: string | undefined;
+    removed: readonly SurfaceScope[];
+    added: readonly SurfaceScope[];
   },
 ): Promise<void> {
   let failure: unknown;
@@ -643,14 +695,30 @@ async function mergeUpstream(
       (text) => text,
       () => undefined,
     );
+  if (base !== undefined && removed.length > 0) {
+    const touched = (
+      await run(["diff", "--name-only", "--no-renames", "-z", base, upstream, "--", ...removed.map(surfaceDirOf)])
+    )
+      .split("\0")
+      .filter(Boolean);
+    if (touched.length > 0) {
+      await run(["merge", "--abort"]).catch(() => undefined);
+      throw new SourceConflictError(touched, scope.kind);
+    }
+  }
   if (scope.kind !== "artifact") {
     const theirsLock = await show(upstream, LOCK_FILE);
     const mineLock = await show(own, LOCK_FILE);
     const baseLock = base === undefined ? undefined : await show(base, LOCK_FILE);
+    const rebound = listReboundSurfaces(removed, theirsLock, baseLock);
+    if (rebound.length > 0) {
+      await run(["merge", "--abort"]).catch(() => undefined);
+      throw new SourceConflictError(rebound.map((surface) => `${surfaceDirOf(surface)}/`), scope.kind);
+    }
     const lock =
       mineLock === undefined
         ? theirsLock
-        : mergeLockText(theirsLock, mineLock, scope, { base: baseLock, application });
+        : mergeLockText(theirsLock, mineLock, scope, { base: baseLock, application, removed, added });
     await settle(run, dir, LOCK_FILE, lock);
   }
   for (const file of derived) {

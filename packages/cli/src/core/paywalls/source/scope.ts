@@ -8,6 +8,7 @@ import {
   type SurfaceBindings,
   type SurfaceKind,
 } from "@/core/paywalls/project/lock";
+import type { SourceFile } from "./source";
 
 export interface SurfaceScope {
   kind: SurfaceKind;
@@ -42,6 +43,10 @@ const SURFACE_DIRS: Readonly<Record<string, SurfaceKind>> = {
   paywalls: "paywall",
   funnels: "funnel",
 };
+
+export const surfaceKindOf = (top: string): SurfaceKind | undefined => SURFACE_DIRS[top];
+
+export const surfaceDirOf = (surface: SurfaceScope): string => `${surface.kind}s/${surface.id}`;
 
 export function surfaceOf(relative: string): SurfaceScope | undefined {
   const [top, id, ...rest] = relative.split("/");
@@ -93,7 +98,13 @@ export function mergeLockText(
   theirs: string | undefined,
   mine: string,
   scope: SurfaceScope | ProjectScope,
-  options: { replaceUnreadable?: boolean; base?: string; application?: string } = {},
+  options: {
+    replaceUnreadable?: boolean;
+    base?: string;
+    application?: string;
+    added?: readonly SurfaceScope[];
+    removed?: readonly SurfaceScope[];
+  } = {},
 ): string {
   const own = readable(mine);
   if (!("lock" in own)) return mine;
@@ -110,7 +121,110 @@ export function mergeLockText(
     scope,
     base && "lock" in base ? base.lock : undefined,
     options.application,
+    options.added,
+    options.removed,
   );
+}
+
+export function listRemovedSurfaces(
+  synced: readonly SurfaceScope[],
+  files: readonly SourceFile[],
+  scope: SourceScope,
+  baseLock: string | undefined,
+): SurfaceScope[] {
+  const local = readLocal(files, scope);
+  if (!local) return [];
+  const removed = synced.filter(
+    (surface) => !isScope(surface, scope) && !local.present.has(surfaceDirOf(surface)) && !local.bound(surface),
+  );
+  if (scope.kind !== "paywall" && scope.kind !== "funnel") return removed;
+  const base = baseLock === undefined ? undefined : readable(baseLock);
+  if (!base || !("lock" in base)) return [];
+  const atSync = base.lock;
+  const elsewhere = new Set(
+    [...local.present.values()]
+      .filter((surface) => !isScope(surface, scope))
+      .flatMap((surface) => Object.values(local.entryOf(surface) ?? {}).map((binding) => binding.paywallId)),
+  );
+  return removed.filter((surface) => {
+    const section = surface.kind === "paywall" ? atSync.paywalls : atSync.funnels;
+    const entry = Object.hasOwn(section, surface.id) ? section[surface.id] : undefined;
+    return !Object.values(entry ?? {}).some((binding) => elsewhere.has(binding.paywallId));
+  });
+}
+
+export function listReboundSurfaces(
+  removed: readonly SurfaceScope[],
+  theirs: string | undefined,
+  base: string | undefined,
+): SurfaceScope[] {
+  const upstream = theirs === undefined ? undefined : readable(theirs);
+  if (!upstream || !("lock" in upstream)) return [];
+  const synced = base === undefined ? undefined : readable(base);
+  const atSync = synced && "lock" in synced ? synced.lock : undefined;
+  const entryOf = (lock: LockFile, surface: SurfaceScope) => {
+    const section = surface.kind === "paywall" ? lock.paywalls : lock.funnels;
+    return Object.hasOwn(section, surface.id) ? section[surface.id] : undefined;
+  };
+  return removed.filter((surface) => {
+    const now = entryOf(upstream.lock, surface);
+    if (now === undefined) return false;
+    const then = atSync === undefined ? undefined : entryOf(atSync, surface);
+    return then === undefined || !sameBindings(now, then);
+  });
+}
+
+export function listAddedSurfaces(
+  synced: readonly SurfaceScope[],
+  files: readonly SourceFile[],
+  scope: SourceScope,
+  application: string | undefined,
+): SurfaceScope[] {
+  if (scope.kind !== "project" || application === undefined) return [];
+  const local = readLocal(files, scope);
+  if (!local) return [];
+  const inTree = new Set(synced.map(surfaceDirOf));
+  return [...local.present.values()].filter(
+    (surface) => !inTree.has(surfaceDirOf(surface)) && local.boundTo(surface, application),
+  );
+}
+
+const isScope = (surface: SurfaceScope, scope: SourceScope): boolean =>
+  scope.kind === surface.kind && scope.id === surface.id;
+
+function readLocal(
+  files: readonly SourceFile[],
+  scope: SourceScope,
+):
+  | {
+      present: Map<string, SurfaceScope>;
+      entryOf: (surface: SurfaceScope) => SurfaceBindings | undefined;
+      bound: (surface: SurfaceScope) => boolean;
+      boundTo: (surface: SurfaceScope, application: string) => boolean;
+    }
+  | undefined {
+  if (scope.kind === "artifact") return undefined;
+  const lockFile = files.find((file) => file.path === LOCK_FILE);
+  if (!lockFile) return undefined;
+  const read = readable(lockFile.content.toString("utf8"));
+  if (!("lock" in read)) return undefined;
+  const { lock } = read;
+  const present = new Map<string, SurfaceScope>();
+  for (const file of files) {
+    const surface = surfaceOf(file.path);
+    if (surface) present.set(surfaceDirOf(surface), surface);
+  }
+  const entryOf = (surface: SurfaceScope) => {
+    const section = surface.kind === "paywall" ? lock.paywalls : lock.funnels;
+    return Object.hasOwn(section, surface.id) ? section[surface.id] : undefined;
+  };
+  return {
+    present,
+    entryOf,
+    bound: (surface) => entryOf(surface) !== undefined,
+    boundTo: (surface, application) =>
+      Object.keys(entryOf(surface) ?? {}).some((platform) => lock.apps[platform] === application),
+  };
 }
 
 const SECTIONS = ["paywalls", "funnels"] as const;
@@ -169,8 +283,10 @@ function mergeLocks(
   scope: SurfaceScope | ProjectScope,
   base?: LockFile,
   application?: string,
+  added: readonly SurfaceScope[] = [],
+  removed: readonly SurfaceScope[] = [],
 ): string {
-  const section = (lock: LockFile) => (scope.kind === "paywall" ? lock.paywalls : lock.funnels);
+  const section = (lock: LockFile, kind: SurfaceKind) => (kind === "paywall" ? lock.paywalls : lock.funnels);
   const conflicting = new Set(
     Object.entries(own.apps)
       .filter(
@@ -188,26 +304,33 @@ function mergeLocks(
     funnels: { ...other.funnels },
   };
   if (base && application !== undefined) dropRemoved(merged, own, base, application);
-  if (scope.kind === "project") {
-    if (other.origins) merged.origins = other.origins;
-    return formatLock(merged);
+  for (const surface of removed) {
+    const target = section(merged, surface.kind);
+    const theirs = target[surface.id];
+    const synced = base === undefined ? undefined : section(base, surface.kind)[surface.id];
+    if (theirs !== undefined && (synced === undefined || sameBindings(theirs, synced))) {
+      delete target[surface.id];
+    }
   }
-  const target = section(merged);
-  const theirEntry = section(other)[scope.id] ?? {};
-  const mineEntry = section(own)[scope.id] ?? {};
-  const entry: SurfaceBindings = Object.fromEntries([
-    ...Object.entries(theirEntry).filter(([platform]) => conflicting.has(platform)),
-    ...Object.entries(mineEntry).filter(([platform]) => !conflicting.has(platform)),
-  ]);
-  if (Object.keys(entry).length > 0) target[scope.id] = entry;
-  else delete target[scope.id];
-  dropFormerNames(target, scope.id, entry);
-
-  const key = originKey(scope.kind, scope.id);
   const origins = { ...other.origins };
-  const mineOrigin = own.origins?.[key];
-  if (mineOrigin) origins[key] = mineOrigin;
-  else delete origins[key];
+  const surfaces = scope.kind === "project" ? added : [scope, ...added];
+  for (const surface of surfaces) {
+    const target = section(merged, surface.kind);
+    const theirEntry = section(other, surface.kind)[surface.id] ?? {};
+    const mineEntry = section(own, surface.kind)[surface.id] ?? {};
+    const entry: SurfaceBindings = Object.fromEntries([
+      ...Object.entries(theirEntry).filter(([platform]) => conflicting.has(platform)),
+      ...Object.entries(mineEntry).filter(([platform]) => !conflicting.has(platform)),
+    ]);
+    if (Object.keys(entry).length > 0) target[surface.id] = entry;
+    else delete target[surface.id];
+    dropFormerNames(target, surface.id, entry);
+
+    const key = originKey(surface.kind, surface.id);
+    const mineOrigin = own.origins?.[key];
+    if (mineOrigin) origins[key] = mineOrigin;
+    else delete origins[key];
+  }
   if (Object.keys(origins).length > 0) merged.origins = origins;
 
   return formatLock(merged);

@@ -674,11 +674,17 @@ export async function runPushPipeline(context: PushContext, options: PushOptions
     });
   }
 
-  if (options.source) {
+  const unboundSurfaces = renames.dropped.length > 0 || renames.renamed.length > 0;
+  if (unboundSurfaces && !options.source && prepared.length === 0) {
+    ui.warn(
+      "No paywall here is on Superwall to push the source through, so the removed folders stay in the app's shared source for now.",
+    );
+  }
+  if (options.source || (unboundSurfaces && prepared.length > 0)) {
     await pushSourceAlone(context, {
       project,
       prepared,
-      synced: new Set(changed.map((entry) => entry.bind.applicationId)),
+      synced: new Set(renames.renamed.length > 0 ? [] : changed.map((entry) => entry.bind.applicationId)),
       multi,
       files: source,
       framework: installed,

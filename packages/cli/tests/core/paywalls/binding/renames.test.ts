@@ -91,7 +91,7 @@ test("choosing create leaves the lock alone and reports the orphan once", async 
   assert.equal(result.stale.length, 1);
   assert.equal(notices.length, 1);
   assert.match(notices[0] ?? "", /`plus-upgrade` is still bound to paywall 208540/);
-  assert.match(notices[0] ?? "", /remove it from superwall\.lock/);
+  assert.match(notices[0] ?? "", /remove it from superwall\.lock and run `superwall push --source` to remove its folder/);
   assert.doesNotMatch(notices[0] ?? "", /superwall (un)?link/);
 });
 
@@ -159,7 +159,7 @@ test("a non-interactive run keeps the binding, notices it, and writes nothing", 
   assert.deepEqual(result.dropped, []);
   assert.equal(result.stale.length, 1);
   assert.equal(notices.length, 1);
-  assert.match(notices[0] ?? "", /remove it from superwall\.lock/);
+  assert.match(notices[0] ?? "", /remove it from superwall\.lock and run `superwall push --source` to remove its folder/);
   assert.deepEqual(fs.readFileSync(lockFile), before);
 });
 
@@ -293,7 +293,7 @@ test("an unresolved pair in CI fails, naming the only escape", async () => {
   );
 
   assert.match(message, /--rename plus-upgrade=pro-upgrade/);
-  assert.match(message, /remove its entry from\nsuperwall\.lock by hand/);
+  assert.match(message, /remove its entry from\nsuperwall\.lock by hand and run `superwall push --source`, which also\nremoves its folder from the app's shared source\./);
   assert.match(message, /Refusing to create/);
   assert.doesNotMatch(message, /superwall (un)?link/);
 });
