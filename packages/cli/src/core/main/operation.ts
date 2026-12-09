@@ -437,19 +437,12 @@ function coerce(raw: unknown, type: string, flag: string, fields?: DocField[]): 
 function typedObject(raw: Record<string, unknown>, flag: string, fields?: DocField[]): Record<string, unknown> {
   const typed: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(raw)) {
-    if (isCamelAlias(raw, key)) continue;
     const snake = key.replace(/-/g, "_").replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
     const field = fields?.find((candidate) => candidate.name === key) ?? fields?.find((candidate) => candidate.name === snake);
     if (field) typed[field.name] = coerce(value, field.type, `${flag}.${flagKey(field.name)}`, field.fields);
     else typed[key] = isRecord(value) ? typedObject(value, `${flag}.${key}`) : value;
   }
   return typed;
-}
-
-function isCamelAlias(raw: Record<string, unknown>, key: string): boolean {
-  if (!/[A-Z]/.test(key)) return false;
-  const kebab = key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
-  return kebab !== key && Object.hasOwn(raw, kebab) && JSON.stringify(raw[kebab]) === JSON.stringify(raw[key]);
 }
 
 function objectRefusal(flag: string, fields: DocField[] | undefined, got: string): string {
