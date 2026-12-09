@@ -1222,7 +1222,13 @@ test("every git call in the temp clone runs with auto-maintenance and auto-gc of
   }
 });
 
-const LOCK_CLONE = 'mkdir -p .git/locked 2>/dev/null && touch .git/locked/kept 2>/dev/null; chmod 555 .git/locked 2>/dev/null';
+const LOCK_CLONE = [
+  'case "$PWD" in',
+  '  */superwall-source-*|*/superwall-pull-*)',
+  '    if [ -d .git ]; then mkdir -p .git/locked && touch .git/locked/kept && chmod 555 .git/locked; fi',
+  "    ;;",
+  "esac",
+].join("\n");
 
 function leftover(warnings: readonly string[]): string {
   const found = warnings.join("\n").match(/temporary source clone (\S+) \(/)?.[1];
