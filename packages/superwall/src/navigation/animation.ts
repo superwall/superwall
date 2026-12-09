@@ -1,4 +1,4 @@
-export const TRANSITION_MS = 500;
+export const TRANSITION_MS = 350;
 
 export const TRANSITION_CAP = 5000;
 

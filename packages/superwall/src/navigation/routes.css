@@ -87,7 +87,7 @@
  */
 @media (prefers-reduced-motion: no-preference) {
   [data-sw-route][data-sw-phase] {
-    animation-duration: var(--sw-transition, 500ms);
+    animation-duration: var(--sw-transition, 350ms);
     animation-timing-function: var(--sw-ease, cubic-bezier(0.28, 0.4, 0.08, 1));
     animation-fill-mode: forwards;
   }
@@ -144,7 +144,7 @@
   }
 
   [data-sw-route][data-sw-transition="push"][data-sw-phase="enter"] {
-    animation-name: sw-push-enter, sw-edge-shadow;
+    animation-name: sw-push-enter;
   }
 
   [data-sw-route][data-sw-transition="push"][data-sw-phase="recede"] {
@@ -226,38 +226,27 @@
   }
 }
 
-/* The edge shadow fades as the page lands, so it never sits there once settled. */
-@keyframes sw-edge-shadow {
-  from {
-    box-shadow: -10px 0 20px -5px rgb(0 0 0 / 20%);
-  }
-
-  to {
-    box-shadow: -10px 0 20px -5px rgb(0 0 0 / 2%);
-  }
-}
-
 @keyframes sw-push-stack {
   from {
     transform: var(--sw-from-transform, translateX(0));
-    filter: var(--sw-from-filter, brightness(1));
+    opacity: var(--sw-from-opacity, 1);
   }
 
   to {
     transform: translateX(max(-30%, -300px));
-    filter: brightness(var(--sw-stack-dim, 0.925));
+    opacity: var(--sw-stack-dim, 0.925);
   }
 }
 
 @keyframes sw-push-unstack {
   from {
     transform: var(--sw-from-transform, translateX(max(-30%, -300px)));
-    filter: var(--sw-from-filter, brightness(var(--sw-stack-dim, 0.925)));
+    opacity: var(--sw-from-opacity, var(--sw-stack-dim, 0.925));
   }
 
   to {
     transform: translateX(0);
-    filter: brightness(1);
+    opacity: 1;
   }
 }
 

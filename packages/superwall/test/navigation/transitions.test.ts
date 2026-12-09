@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { TRANSITION_MS } from "../../src/navigation/animation";
 
 const css = fs.readFileSync(
   path.join(path.dirname(fileURLToPath(import.meta.url)), "../../src/navigation/routes.css"),
@@ -32,6 +33,22 @@ const animationRules = (source = css): { selector: string; animation: string }[]
     for (const one of selector.split(",")) rules.push({ selector: one.trim(), animation });
   }
   return rules;
+};
+
+/** The properties a `@keyframes` block sets, across all of its steps. */
+const keyframeProperties = (name: string): string[] => {
+  const at = css.indexOf(`@keyframes ${name} {`);
+  if (at === -1) throw new Error(`routes.css has no @keyframes ${name}`);
+  const open = css.indexOf("{", at);
+  let depth = 0;
+  for (let i = open; i < css.length; i++) {
+    if (css[i] === "{") depth++;
+    else if (css[i] === "}" && --depth === 0) {
+      const body = css.slice(open + 1, i);
+      return [...new Set([...body.matchAll(/([a-z-]+)\s*:/g)].map((match) => match[1]))];
+    }
+  }
+  throw new Error("unbalanced braces in routes.css");
 };
 
 const forTransition = (name: string) =>
@@ -98,5 +115,27 @@ describe("routes.css keeps each transition's layers coherent", () => {
     for (const rule of animationRules()) {
       expect(guarded).toContain(rule.selector);
     }
+  });
+
+  it("animates push only on transform and opacity, which composite without repainting the page", () => {
+    const names = forTransition("push").flatMap((rule) =>
+      rule.animation.split(",").map((one) => one.trim()),
+    );
+
+    expect(names.length).toBeGreaterThan(0);
+    for (const name of names) {
+      for (const property of keyframeProperties(name)) {
+        expect(["transform", "opacity"]).toContain(property);
+      }
+    }
+    expect(css).not.toMatch(/box-shadow/);
+    expect(css).not.toMatch(/filter:/);
+  });
+
+  it("defaults the transition duration to TRANSITION_MS", () => {
+    expect(TRANSITION_MS).toBe(350);
+    expect(reducedMotionBlock).toMatch(
+      new RegExp(`animation-duration: var\\(--sw-transition, ${TRANSITION_MS}ms\\)`),
+    );
   });
 });
