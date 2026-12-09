@@ -293,6 +293,7 @@ superwall apps create --name "My App" --platform ios --org <org-id>   # a new pr
 superwall entitlements create --identifier pro --app <app>
 superwall products create --identifier pro_monthly --price 9.99 --period month --entitlement pro
 superwall products update <product-id> --price 19.99   # sent as {amount: 1999, currency: USD}
+superwall products update <product-id> --trial-price.amount 299 --trial-price.currency USD
 superwall products storekit               # generate a local .storekit file
 superwall campaigns create --description "Onboarding upsell" --placement onboarding_complete
 superwall campaigns placements create <campaign-id> --event-name onboarding_complete
@@ -317,6 +318,10 @@ the API does, plus its own actions (`archive`, `publish`, `duplicate`, ...).
 - A flag is a request field: `--event-name x` sends `event_name`. Anything else
   goes in with `-d key=value` (`key:=json` for numbers and objects). A flag the
   endpoint doesn't take is refused before anything is sent.
+- An object flag takes its keys dotted (`--trial-price.amount 299
+  --trial-price.currency USD`) or the whole object as JSON
+  (`--trial-price '{"amount":299,"currency":"USD"}'`); `null` clears a
+  nullable one. Other text, such as `amount=299`, is refused before sending.
 - `--app <id|name|link>` fills in the project, app and organization ids, so
   nobody types `/v2/projects/{id}/applications/{application_id}`.
 - `--dry-run` prints the request instead of sending it. Deleting, archiving and

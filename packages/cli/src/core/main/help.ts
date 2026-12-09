@@ -8,6 +8,8 @@ import {
   findNested,
   findSpec,
   findOperation,
+  flagKey,
+  isObjectType,
   positionalParams,
   SCOPE_PARAMS,
   scopeParams,
@@ -67,23 +69,44 @@ export function resourceHelp(resource: Resource): string {
   });
 }
 
-function formatFieldRows(fields: (DocField & { in?: string })[], depth = 0): [string, string][] {
+function formatFieldRows(fields: (DocField & { in?: string })[], depth = 0, path?: string): [string, string][] {
   return fields.flatMap((field): [string, string][] => {
-    const name = depth ? `${"  ".repeat(depth)}${field.name}` : cmd(`--${field.name.replace(/_/g, "-")}`);
+    const flag = path !== undefined ? `${path}.${flagKey(field.name)}` : depth ? undefined : `--${flagKey(field.name)}`;
+    const name = flag !== undefined ? cmd(flag) : `${"  ".repeat(depth)}${field.name}`;
     const bare = field.type.replace(/\s*\|\s*null\b/g, "").trim();
     const type = bare === "boolean" ? "" : ` ${pc.dim(`<${bare.length > 24 ? `${bare.slice(0, 23)}…` : bare}>`)}`;
     const required = field.required ? `${pc.yellow("required")} ` : "";
+    const dotted = flag !== undefined && isObjectType(field.type) ? flag : undefined;
     return [
       [`${name}${type}`, `${required}${field.description ?? ""}`.trimEnd()],
-      ...formatFieldRows(field.fields ?? [], depth + 1),
+      ...formatFieldRows(field.fields ?? [], depth + 1, dotted),
     ];
   });
+}
+
+function objectFlagDetail(fields: DocField[]): string | undefined {
+  const examples = fields.flatMap((field) =>
+    isObjectType(field.type)
+      ? (field.fields ?? []).map((key) => ({ flag: `--${flagKey(field.name)}`, key }))
+      : [],
+  );
+  const rank = ({ flag, key }: (typeof examples)[number]) => (key.required ? 0 : 1000) + flag.length + key.name.length;
+  const [example] = examples.sort((a, b) => rank(a) - rank(b));
+  if (!example) return undefined;
+  const { flag, key } = example;
+  const value = /\b(integer|number)\b/.test(key.type) ? 1 : "value";
+  return [
+    `Set an object flag's keys one by one with dots: ${flag}.${flagKey(key.name)} ${value}.`,
+    `Or pass the whole object as JSON: ${flag} '${JSON.stringify({ [key.name]: value })}'.`,
+    "null clears an object flag that takes null.",
+  ].join("\n");
 }
 
 async function operationHelp(owner: Resource, resource: Resource, op: Operation): Promise<string> {
   const name = owner === resource ? `${owner.name} ${op.name}` : `${owner.name} ${resource.name} ${op.name}`;
   const usage = usageOf(owner, op);
   let note: string | undefined;
+  let objectNote: string | undefined;
   const flagRows: [string, string][] = [];
   if (!op.path) {
     flagRows.push(...(op.flags ?? []).map(([flag, text]): [string, string] => [cmd(flag), text]));
@@ -102,6 +125,7 @@ async function operationHelp(owner: Resource, resource: Resource, op: Operation)
     const shown = (field: DocField) => !declared.has(`--${field.name.replace(/_/g, "-")}`);
     const body = (spec?.body ?? []).filter((field) => !SCOPE_PARAMS[field.name] && shown(field));
     flagRows.push(...formatFieldRows(params.filter(shown)), ...formatFieldRows(body));
+    objectNote = objectFlagDetail(body);
     flagRows.push(...(op.flags ?? []).map(([flag, text]): [string, string] => [cmd(flag), text]));
   }
 
@@ -135,7 +159,7 @@ async function operationHelp(owner: Resource, resource: Resource, op: Operation)
       { title: "Arguments", rows: argRows },
       { title: "Flags", rows: flagRows },
       { title: "Common", rows: common },
-      { title: "Details", lines: detailLines(op.details) },
+      { title: "Details", lines: detailLines([objectNote, op.details].filter(Boolean).join("\n\n")) },
     ],
   });
 }
