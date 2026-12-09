@@ -52,14 +52,20 @@ export const sheetFor = (productId: string, context: PurchaseSheetContext): Purc
   return context.platform === "Android" ? "playStore" : "appStore";
 };
 
+export type OpenAppPrompt = { id: number; appName?: string };
+
 export type PurchaseSheetStore = {
   getSnapshot: () => PurchaseSheet | undefined;
+  getPrompt: () => OpenAppPrompt | undefined;
+  askToOpenApp: () => void;
+  answerPrompt: () => void;
   getPurchased: () => PurchaseSheet | undefined;
   subscribe: (listener: () => void) => () => void;
   open: (product: HostProduct) => Promise<PurchaseOutcome>;
   settle: (outcome: PurchaseOutcome) => void;
   acknowledge: () => void;
   placeChanged: (place: PreviewPlace) => void;
+  watchPlace: (listener: (place: PreviewPlace) => void) => () => void;
   reset: () => void;
 };
 
@@ -77,8 +83,10 @@ export const createPurchaseSheetStore = (
   let inSafari: PurchaseSheet | undefined;
   let answer: ((outcome: PurchaseOutcome) => void) | undefined;
   let opened = 0;
+  let prompt: OpenAppPrompt | undefined;
   const warned = new Set<string>();
   const listeners = new Set<() => void>();
+  const placeWatchers = new Set<(place: PreviewPlace) => void>();
   const notify = () => {
     for (const listener of listeners) listener();
   };
@@ -94,8 +102,21 @@ export const createPurchaseSheetStore = (
     notify();
     resolve(outcome);
   };
+  const answerPrompt = () => {
+    if (prompt === undefined) return;
+    prompt = undefined;
+    notify();
+  };
   return {
     getSnapshot: () => sheet,
+    getPrompt: () => prompt,
+    askToOpenApp: () => {
+      const appName = context().appName;
+      opened += 1;
+      prompt = { id: opened, ...(appName === undefined ? {} : { appName }) };
+      notify();
+    },
+    answerPrompt,
     getPurchased: () => purchased,
     subscribe: (listener) => {
       listeners.add(listener);
@@ -131,12 +152,20 @@ export const createPurchaseSheetStore = (
       return outcome;
     },
     settle,
+    watchPlace: (watcher) => {
+      placeWatchers.add(watcher);
+      return () => {
+        placeWatchers.delete(watcher);
+      };
+    },
     acknowledge: () => {
       if (purchased === undefined) return;
       purchased = undefined;
       notify();
     },
     placeChanged: (place) => {
+      for (const watcher of placeWatchers) watcher(place);
+      if (place.where === "app") answerPrompt();
       if (place.where !== "app" || inSafari === undefined) return;
       purchased = inSafari;
       inSafari = undefined;
@@ -144,6 +173,7 @@ export const createPurchaseSheetStore = (
     },
     reset: () => {
       settle("abandoned");
+      answerPrompt();
       inSafari = undefined;
       if (purchased === undefined) return;
       purchased = undefined;

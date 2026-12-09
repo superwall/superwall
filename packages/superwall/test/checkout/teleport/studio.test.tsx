@@ -5,7 +5,9 @@ import { teleportFor } from "../../../src/checkout/teleport/flow";
 import {
   createStudioTeleporter,
   provideInlineRouter,
+  STUDIO_APP_LINK,
   STUDIO_ROUTE_DELAY_MS,
+  studioPromptView,
 } from "../../../src/checkout/teleport/studio";
 import { usePurchase, useSuperwallSession, useTeleport } from "../../../src/hooks";
 import { PaywallRouter, useRouter, type RouteMap } from "../../../src/navigation/index";
@@ -115,7 +117,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
-  for (const node of document.querySelectorAll(".sw-teleport")) node.remove();
+  for (const node of document.querySelectorAll(".sw-teleport, .sw-teleport-dim")) node.remove();
   vi.unstubAllGlobals();
   window.history.replaceState(null, "", "/");
 });
@@ -302,14 +304,68 @@ describe("teleporting in the studio", () => {
     expect(document.querySelector(".sw-teleport")?.getAttribute("dir")).toBe("rtl");
   });
 
-  it("goes straight back to the app with completion direct, without a success screen", async () => {
-    await mount({
-      surfaceConfig: { ...config, teleport: { route: "checkout", completion: "direct" } },
-    });
+  const direct = { ...config, teleport: { route: "checkout", completion: "direct" as const } };
+
+  it("asks Safari to open the app with completion direct: the page dims, hints at Open and stays put", async () => {
+    vi.stubGlobal("innerWidth", 402);
+    vi.stubGlobal("innerHeight", 714);
+    const outgoing = await mount({ surfaceConfig: direct });
     await buyOnTheWebHalf();
 
+    expect(captured.router?.name).toBe("checkout");
+    expect(outgoing).toContainEqual({ event_name: "open_deep_link", link: STUDIO_APP_LINK });
+    expect(document.querySelector(".sw-teleport-dim")).not.toBeNull();
+    expect(document.querySelector(".sw-teleport-dim-caption")?.textContent).toBe(
+      "You're all set.\nTap to go back to the app",
+    );
+    expect(screen.queryByRole("status", { name: "You're all set" })).toBeNull();
+    window.dispatchEvent(new Event("focus"));
+  });
+
+  it("goes back to the app when Open is tapped, taking the dim away", async () => {
+    await mount({ surfaceConfig: direct });
+    await buyOnTheWebHalf();
+
+    await act(async () => captured.router?.back());
+    await flush();
+    await act(async () => vi.runAllTimers());
+
     expect(captured.router?.name).toBe("index");
-    expect(document.querySelector(".sw-teleport")).toBeNull();
+    expect(document.querySelector(".sw-teleport-dim")).toBeNull();
+  });
+
+  it("shows the success screen when the prompt is cancelled, as Safari does", async () => {
+    await mount({ surfaceConfig: direct });
+    await buyOnTheWebHalf();
+
+    await act(async () => window.dispatchEvent(new Event("focus")));
+    await act(async () => vi.runAllTimers());
+
+    expect(captured.router?.name).toBe("checkout");
+    expect(document.querySelector(".sw-teleport-dim")).toBeNull();
+    expect(screen.getByRole("status", { name: "You're all set" })).toBeTruthy();
+  });
+
+  it("leaves a cancelled prompt alone once the shopper is back in the app", async () => {
+    await mount({ surfaceConfig: direct });
+    await buyOnTheWebHalf();
+    await act(async () => captured.router?.back());
+    await flush();
+
+    await act(async () => window.dispatchEvent(new Event("focus")));
+
+    expect(screen.queryByRole("status", { name: "You're all set" })).toBeNull();
+  });
+
+  it("describes the studio's Safari to the hint, so it points at Open", () => {
+    vi.stubGlobal("innerWidth", 402);
+    vi.stubGlobal("innerHeight", 714);
+    expect(studioPromptView()).toMatchObject({
+      innerWidth: 402,
+      innerHeight: 714,
+      screenWidth: 402,
+      screenHeight: 874,
+    });
   });
 
   it("does nothing from a success screen the shopper already left", async () => {

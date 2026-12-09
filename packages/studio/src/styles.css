@@ -728,6 +728,10 @@
     animation: sw-pay-fade-in 260ms var(--sw-pay-dim-easing) 300ms both;
   }
 
+  .sw-open-dim {
+    animation: sw-pay-fade-in 260ms var(--sw-pay-dim-easing) both;
+  }
+
   .sw-purchased .sw-pay-alert {
     animation-delay: 300ms;
     animation-fill-mode: both;
@@ -749,6 +753,7 @@
     .sw-pay-alert,
     .sw-pay-ring,
     .sw-purchased-dim,
+    .sw-open-dim,
     .sw-purchased .sw-pay-alert,
     .sw-purchased[data-state="closed"] .sw-purchased-dim,
     .sw-purchased[data-state="closed"] .sw-pay-alert {

@@ -399,6 +399,25 @@ describe("PaywallToasts teleports", () => {
     expect(abandoned.textContent).toContain("annual");
   });
 
+  it("asks Safari's Open prompt for a deep link in Safari, and shows a notice in the app", async () => {
+    const tracker = createTeleportTracker();
+    const sheets = createPurchaseSheetStore();
+    const delegate = createStudioDelegate(undefined, tracker, sheets);
+    render(<PaywallToasts surfaceKey="a/pro" />);
+    await act(async () => {
+      delegate.event({ event_name: "open_deep_link", link: "app://in-app" });
+    });
+    expect(sheets.getPrompt()).toBeUndefined();
+    expect(await screen.findByText("open_deep_link")).toBeDefined();
+
+    await act(async () => {
+      delegate.event(teleport);
+      delegate.event(view("plan", 1));
+      delegate.event({ event_name: "open_deep_link", link: "app://back" });
+    });
+    expect(sheets.getPrompt()).toEqual({ id: 1 });
+  });
+
   it("leaves a teleported purchase to its sheet once the shopper buys in Safari", async () => {
     const tracker = createTeleportTracker();
     const sheets = createPurchaseSheetStore();

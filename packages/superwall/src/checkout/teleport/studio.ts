@@ -5,7 +5,14 @@ import { joinAttempt, type PurchaseAttempt } from "../events";
 import type { PurchaseOutcome } from "../types";
 import { NAV_QUERY_KEY, TAPPED_PRODUCT_QUERY_KEY } from "./boot";
 import { teleportCopyFor } from "./copy";
-import { createTeleportScreen, poweredByHref, type TeleportScreen } from "./screen";
+import {
+  createReturnDim,
+  createTeleportScreen,
+  poweredByHref,
+  type PromptView,
+  type ReturnDim,
+  type TeleportScreen,
+} from "./screen";
 import {
   createStatusStore,
   type AppTeleport,
@@ -21,6 +28,21 @@ export type InlineRouter = {
 };
 
 export const STUDIO_ROUTE_DELAY_MS = 16;
+
+export const STUDIO_APP_LINK = "superwall-studio://teleport?reason=purchased";
+
+const SAFARI_STATUS_BAR = 62;
+
+const SAFARI_BOTTOM_BAR = 98;
+
+export const studioPromptView = (): PromptView => ({
+  userAgent: navigator.userAgent,
+  language: navigator.language,
+  innerWidth: window.innerWidth,
+  innerHeight: window.innerHeight,
+  screenWidth: window.innerWidth,
+  screenHeight: window.innerHeight + SAFARI_STATUS_BAR + SAFARI_BOTTOM_BAR,
+});
 
 const inlineRouters = new WeakMap<object, InlineRouter>();
 
@@ -54,22 +76,34 @@ export const createStudioTeleporter = (paywall: TeleportSession): AppTeleport =>
   let depth = 0;
   let web: WebHalf | undefined;
   let success: TeleportScreen | undefined;
+  let asking: { dim: ReturnDim; answered: () => void } | undefined;
 
   const clearSuccess = () => {
     success?.remove({ instant: true });
     success = undefined;
   };
 
+  const stopAsking = () => {
+    if (asking === undefined) return;
+    window.removeEventListener("focus", asking.answered);
+    asking.dim.remove();
+    asking = undefined;
+  };
+
   const backInApp = () => {
     const left = web;
     if (left === undefined) return;
     web = undefined;
+    stopAsking();
     clearSuccess();
     store.setStatus({ status: "idle" });
     store.emit("return");
     if (left.data !== undefined) store.emit("data", left.data);
     left.settle("abandoned");
   };
+
+  const copyFor = () =>
+    teleportCopyFor(asString(paywall.getSnapshot().device.deviceLocale) || undefined);
 
   const completed = (half: WebHalf) => {
     store.setStatus({
@@ -79,10 +113,27 @@ export const createStudioTeleporter = (paywall: TeleportSession): AppTeleport =>
     });
     store.emit("complete");
     if (settings()?.completion === "direct") {
-      goBack(half);
+      askToOpenApp(half);
       return;
     }
-    const copy = teleportCopyFor(asString(paywall.getSnapshot().device.deviceLocale) || undefined);
+    showSuccess(half);
+  };
+
+  const askToOpenApp = (half: WebHalf) => {
+    const copy = copyFor();
+    const dim = createReturnDim(studioPromptView);
+    dim.showHint(copy.returning.purchased, copy.dir ?? "ltr");
+    const answered = () => {
+      stopAsking();
+      if (web === half) showSuccess(half);
+    };
+    asking = { dim, answered };
+    window.addEventListener("focus", answered);
+    paywall.postMessage({ event_name: "open_deep_link", link: STUDIO_APP_LINK });
+  };
+
+  const showSuccess = (half: WebHalf) => {
+    const copy = copyFor();
     clearSuccess();
     success = createTeleportScreen({
       surface: "page",

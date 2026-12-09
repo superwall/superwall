@@ -735,8 +735,9 @@ describe("DeviceFrame switching to Safari", () => {
     expect(still.getAttribute("src")).toBeNull();
     expect(still.srcdoc).toContain("What are you after?");
     expect(within(leaving).queryByTestId("browser-bottom-bar")).toBeNull();
-    expect(screen.getByTestId("status-breadcrumb").textContent).toBe("Headless SW");
+    expect(screen.queryByTestId("status-breadcrumb")).toBeNull();
     act(() => vi.advanceTimersByTime(SWITCH_MS));
+    expect(screen.getByTestId("status-breadcrumb").textContent).toBe("Headless SW");
     expect(screenClass()).not.toContain("sw-switch");
     expect(screen.queryByTestId("leaving-screen")).toBeNull();
   });
@@ -822,6 +823,130 @@ describe("DeviceFrame switching to Safari", () => {
       (within(screen.getByTestId("leaving-screen")).getByTestId("frozen-page") as HTMLIFrameElement)
         .srcdoc,
     ).toContain("Go Pro");
+  });
+
+  it("takes the page again at every tap, so a quick second tap is what slides away", () => {
+    const view = render(<DeviceFrame {...props} />);
+    writePage(frames()[0], "<h1>What are you after?</h1>");
+    frameWindow(frames()[0]).dispatchEvent(new Event("pointerdown"));
+    view.rerender(<DeviceFrame {...props} browser={phone} backTo="Headless SW" />);
+    act(() => vi.advanceTimersByTime(SWITCH_MS));
+    writePage(frames()[0], "<h1>Go Pro</h1>");
+    frameWindow(frames()[0]).dispatchEvent(new Event("pointerdown"));
+    writePage(frames()[0], "<h1>What are you after?</h1>");
+    view.rerender(<DeviceFrame {...props} />);
+    expect(
+      (within(screen.getByTestId("leaving-screen")).getByTestId("frozen-page") as HTMLIFrameElement)
+        .srcdoc,
+    ).toContain("Go Pro");
+  });
+
+  it("stages the frozen screen at the tap and moves it in without a reload where the browser can", () => {
+    const moved: Node[] = [];
+    const moveBefore = vi.fn(function (this: Element, node: Node, child: Node | null) {
+      moved.push(node);
+      this.insertBefore(node, child);
+    });
+    Object.defineProperty(Element.prototype, "moveBefore", {
+      value: moveBefore,
+      configurable: true,
+    });
+    try {
+      const view = render(<DeviceFrame {...props} />);
+      writePage(frames()[0], "<h1>What are you after?</h1>");
+      frameWindow(frames()[0]).dispatchEvent(new Event("pointerdown"));
+      const staged = screen.getByTestId("staged-screen").firstElementChild;
+      expect(staged).not.toBeNull();
+      expect(within(staged as HTMLElement).getByTestId("frozen-page")).toBeDefined();
+      view.rerender(<DeviceFrame {...props} browser={phone} backTo="Headless SW" />);
+      const leaving = screen.getByTestId("leaving-screen");
+      expect(leaving.firstElementChild).toBe(staged);
+      expect(moved).toContain(staged);
+      expect(screen.getByTestId("staged-screen").childElementCount).toBe(0);
+
+      act(() => vi.advanceTimersByTime(SWITCH_MS));
+      view.rerender(<DeviceFrame {...props} />);
+      expect(screen.getByTestId("returning-app").firstElementChild).toBe(staged);
+    } finally {
+      delete (Element.prototype as { moveBefore?: unknown }).moveBefore;
+    }
+  });
+
+  it("freezes the screen anew when the staged copy is stale or from the other side", () => {
+    const view = render(<DeviceFrame {...props} />);
+    writePage(frames()[0], "<h1>Old tap</h1>");
+    frameWindow(frames()[0]).dispatchEvent(new Event("pointerdown"));
+    act(() => vi.advanceTimersByTime(2000));
+    writePage(frames()[0], "<h1>Now</h1>");
+    view.rerender(<DeviceFrame {...props} browser={phone} />);
+    expect(
+      (within(screen.getByTestId("leaving-screen")).getByTestId("frozen-page") as HTMLIFrameElement)
+        .srcdoc,
+    ).toContain("Now");
+  });
+
+  it("shows Safari's Open prompt over the page; Open goes back to the app and Cancel hands focus back", () => {
+    const sheets = createPurchaseSheetStore();
+    render(<DeviceFrame {...props} browser={phone} sheets={sheets} backTo="Headless SW" />);
+    const target = frameWindow(frames()[0]);
+    const send = vi.spyOn(target, "postMessage").mockImplementation(() => {});
+    const focus = vi.spyOn(target, "focus").mockImplementation(() => {});
+    act(() => sheets.askToOpenApp());
+    expect(
+      screen.getByRole("alertdialog", { name: "Open this page in “Your App”?" }),
+    ).toBeDefined();
+
+    const button = document.createElement("button");
+    document.body.append(button);
+    button.focus();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByTestId("open-app-prompt")).toBeNull();
+    expect(focus).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).not.toBe(button);
+    button.remove();
+
+    act(() => sheets.askToOpenApp());
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+    expect(screen.queryByTestId("open-app-prompt")).toBeNull();
+    expect(posted(send).flat()).toContainEqual({ event_name: "back_button_input" });
+  });
+
+  it("shows the staged screen the moment the shopper leaves, before the switch catches up", () => {
+    const sheets = createPurchaseSheetStore();
+    render(<DeviceFrame {...props} browser={phone} sheets={sheets} backTo="Headless SW" />);
+    act(() => vi.advanceTimersByTime(SWITCH_MS));
+    writePage(frames()[0], "<h1>Go Pro</h1>");
+    const staging = screen.getByTestId("staged-screen");
+    sheets.placeChanged({ where: "app", teleported: true });
+    expect(staging.style.visibility).toBe("");
+
+    frameWindow(frames()[0]).dispatchEvent(new Event("pointerdown"));
+    sheets.placeChanged({ where: "browser", teleported: true, route: "plan" });
+    expect(staging.style.visibility).toBe("");
+    sheets.placeChanged({ where: "app", teleported: true });
+    expect(staging.style.visibility).toBe("visible");
+    act(() => vi.advanceTimersByTime(SWITCH_MS));
+    expect(staging.style.visibility).toBe("");
+  });
+
+  it("leaves the staged screen hidden for reduced motion", () => {
+    const sheets = createPurchaseSheetStore();
+    render(<DeviceFrame {...props} browser={phone} sheets={sheets} />);
+    frameWindow(frames()[0]).dispatchEvent(new Event("pointerdown"));
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn(() => ({ matches: true })),
+    );
+    sheets.placeChanged({ where: "app", teleported: true });
+    expect(screen.getByTestId("staged-screen").style.visibility).toBe("");
+    vi.unstubAllGlobals();
+  });
+
+  it("never shows the Open prompt in the app", () => {
+    const sheets = createPurchaseSheetStore();
+    render(<DeviceFrame {...props} sheets={sheets} />);
+    act(() => sheets.askToOpenApp());
+    expect(screen.queryByTestId("open-app-prompt")).toBeNull();
   });
 
   it("swaps at once when the layout changes without leaving the app, or the device changes", () => {

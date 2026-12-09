@@ -4,6 +4,7 @@ import { BrowserChrome } from "./BrowserChrome";
 import { DeviceChrome, duoLayout } from "./DeviceChrome";
 import { HostedIframe } from "./HostedIframe";
 import { HostedCheckout } from "../sheets/HostedCheckout";
+import { OpenAppPrompt } from "../sheets/OpenAppPrompt";
 import { PurchasedAlert } from "../sheets/PurchasedAlert";
 import { PurchaseSheet } from "../sheets/PurchaseSheet";
 import type { BrowserLayout, DeviceChromeSpec } from "../../lib/devices";
@@ -137,6 +138,45 @@ const Purchased = ({ store, theme }: { store: PurchaseSheetStore; theme: "light"
   );
 };
 
+const usePrompt = (store: PurchaseSheetStore) =>
+  React.useSyncExternalStore(store.subscribe, store.getPrompt);
+
+const AskToOpenApp = ({
+  store,
+  theme,
+  top,
+  bottom,
+  onOpen,
+  onCancel,
+}: {
+  store: PurchaseSheetStore;
+  theme: "light" | "dark";
+  top: number;
+  bottom: number;
+  onOpen: () => void;
+  onCancel: () => void;
+}) => {
+  const prompt = usePrompt(store);
+  if (prompt === undefined) return null;
+  return (
+    <OpenAppPrompt
+      key={prompt.id}
+      theme={theme}
+      top={top}
+      bottom={bottom}
+      {...(prompt.appName === undefined ? {} : { appName: prompt.appName })}
+      onOpen={() => {
+        store.answerPrompt();
+        onOpen();
+      }}
+      onCancel={() => {
+        store.answerPrompt();
+        onCancel();
+      }}
+    />
+  );
+};
+
 type AppSwitch = {
   layout: BrowserLayout | undefined;
   arriving: boolean;
@@ -245,6 +285,19 @@ export const useAppSwitch = (
   return state;
 };
 
+type Movable = HTMLElement & { moveBefore?: (node: Node, child: Node | null) => void };
+
+export const placeScreen = (holder: HTMLElement | null, screen: HTMLElement): void => {
+  if (!holder) return;
+  const target = holder as Movable;
+  if (typeof target.moveBefore === "function" && screen.isConnected) {
+    for (const child of Array.from(holder.childNodes)) if (child !== screen) child.remove();
+    if (screen.parentNode !== holder) target.moveBefore(screen, null);
+    return;
+  }
+  holder.replaceChildren(screen);
+};
+
 const FrozenScreen = ({
   screen,
   back,
@@ -258,7 +311,7 @@ const FrozenScreen = ({
 }) => {
   const holder = React.useRef<HTMLDivElement>(null);
   React.useLayoutEffect(() => {
-    holder.current?.replaceChildren(screen);
+    placeScreen(holder.current, screen);
   }, [screen]);
   return (
     <div
@@ -312,15 +365,18 @@ const usePageWatch = (
   page: React.RefObject<HTMLDivElement | null>,
   active: boolean,
   snapshot: React.MutableRefObject<PageSnapshot | undefined>,
+  onHold: () => void = () => {},
 ): { color: string | undefined; hold: () => void; held: () => boolean } => {
   const [color, setColor] = React.useState<string | undefined>(undefined);
   const heldUntil = React.useRef(0);
   const held = React.useCallback(() => Date.now() < heldUntil.current, []);
+  const holdHandler = React.useRef(onHold);
+  holdHandler.current = onHold;
   const hold = React.useCallback(() => {
-    if (held()) return;
     snapshot.current = snapshotPage(liveFrameOf(page.current)) ?? snapshot.current;
     heldUntil.current = Date.now() + HOLD_MS;
-  }, [page, snapshot, held]);
+    holdHandler.current();
+  }, [page, snapshot]);
   React.useEffect(() => {
     const holder = page.current;
     if (!holder) return;
@@ -393,9 +449,50 @@ export const DeviceFrame = ({
   const pageRef = React.useRef<HTMLDivElement>(null);
   const screenRef = React.useRef<HTMLDivElement>(null);
   const lastPage = React.useRef<PageSnapshot | undefined>(undefined);
+  const stagingRef = React.useRef<HTMLDivElement>(null);
+  const staged = React.useRef<{ screen: HTMLElement; at: number; inBrowser: boolean } | undefined>(
+    undefined,
+  );
   const [inBrowser, setInBrowser] = React.useState(browser !== undefined);
-  const { color, hold, held } = usePageWatch(pageRef, inBrowser, lastPage);
+  const inBrowserNow = React.useRef(inBrowser);
+  inBrowserNow.current = inBrowser;
+  const stage = React.useCallback(() => {
+    const screen = screenRef.current;
+    const staging = stagingRef.current;
+    if (!screen || !staging) return;
+    const copy = freezeScreen(screen, liveFrameOf(pageRef.current), lastPage.current);
+    staging.replaceChildren(copy);
+    staged.current = { screen: copy, at: Date.now(), inBrowser: inBrowserNow.current };
+  }, []);
+  const { color, hold, held } = usePageWatch(pageRef, inBrowser, lastPage, stage);
+  const freshStage = () => {
+    const ready = staged.current;
+    return ready !== undefined && Date.now() - ready.at < HOLD_MS ? ready : undefined;
+  };
+  React.useEffect(
+    () =>
+      sheets?.watchPlace((place) => {
+        const ready = freshStage();
+        const staging = stagingRef.current;
+        if (!ready || !staging || ready.inBrowser === (place.where === "browser")) return;
+        if (reducedMotion()) return;
+        staging.style.visibility = "visible";
+        setTimeout(() => {
+          staging.style.visibility = "";
+        }, SWITCH_MS);
+      }),
+    [sheets],
+  );
   const shownBrowser = useAppSwitch(browser, width, height, (leavingBrowser) => {
+    const ready = staged.current;
+    staged.current = undefined;
+    if (stagingRef.current) stagingRef.current.style.visibility = "";
+    if (
+      ready !== undefined &&
+      ready.inBrowser === leavingBrowser &&
+      Date.now() - ready.at < HOLD_MS
+    )
+      return ready.screen;
     const screen = screenRef.current;
     if (!screen) return undefined;
     const live = liveFrameOf(pageRef.current);
@@ -464,7 +561,8 @@ export const DeviceFrame = ({
   const switchRadius = chrome?.radius ?? 0;
   const crumb = hostedOpen
     ? (current.appName ?? "Your App")
-    : layout !== undefined || (shownBrowser.arriving && shownBrowser.back)
+    : (layout !== undefined && !shownBrowser.arriving) ||
+        (shownBrowser.arriving && shownBrowser.back)
       ? backTo
       : undefined;
   const radius = chrome?.duo
@@ -479,6 +577,7 @@ export const DeviceFrame = ({
       data-testid="device-frame"
       data-browser={layout ? layout.kind : undefined}
       data-switch={shownBrowser.arriving || hostedBack ? "arrive" : hostedOpen ? "away" : undefined}
+      onPointerDownCapture={hold}
       style={{
         width,
         height,
@@ -595,6 +694,13 @@ export const DeviceFrame = ({
           radius={switchRadius}
         />
       )}
+      <div
+        ref={stagingRef}
+        aria-hidden="true"
+        className="pointer-events-none invisible absolute inset-0"
+        data-testid="staged-screen"
+        inert
+      />
       {sheets && (
         <OpenSheet
           store={sheets}
@@ -607,6 +713,22 @@ export const DeviceFrame = ({
         />
       )}
       {sheets && <Purchased store={sheets} theme={theme} />}
+      {sheets && layout && (
+        <AskToOpenApp
+          store={sheets}
+          theme={theme}
+          top={layout.top}
+          bottom={layout.bottom}
+          onOpen={() => {
+            hold();
+            setBacks((count) => count + 1);
+          }}
+          onCancel={() => {
+            if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+            liveFrameOf(pageRef.current)?.contentWindow?.focus();
+          }}
+        />
+      )}
       {chrome && (
         <div className="pointer-events-none absolute inset-0" style={{ width, height, zIndex: 2 }}>
           <DeviceChrome
