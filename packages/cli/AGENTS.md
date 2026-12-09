@@ -220,7 +220,14 @@ skill.
   dropped, so the user's setup never changes what is committed. It also runs
   in the C locale (`LC_ALL=C`, no `LANGUAGE`): the clone fallback and the
   push-rejected check read git's English stderr, so a localized git would
-  otherwise fail a first push into an empty repo. Source sync needs git 2.9
+  otherwise fail a first push into an empty repo. Auto-maintenance and
+  auto-gc are off too (`maintenance.auto=false`, `gc.auto=0`): otherwise git
+  starts a detached gc after `commit`, `fetch` and `merge` that is still
+  writing into `.git/objects` when the temp clone is removed, and Node 24's
+  `rmSync` fails with `ENOTEMPTY`. The temp clone is removed by
+  `removeTempClone`, which retries busy directories and, if the clone still
+  stays, warns with its path: a leftover temp dir never turns a landed push,
+  a passed check or a pull into a failure. Source sync needs git 2.9
   or newer (`http.extraHeader` and `core.hooksPath`): `assertGit` and
   `artifacts push` refuse an older git with `GitTooOldError`, naming the
   version and the path `PATH` resolved, before any token is minted, and a
