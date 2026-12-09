@@ -5,7 +5,7 @@ import { teleportFor } from "../../../src/checkout/teleport/flow";
 import {
   createStudioTeleporter,
   provideInlineRouter,
-  STUDIO_APP_SWITCH_MS,
+  STUDIO_ROUTE_DELAY_MS,
 } from "../../../src/checkout/teleport/studio";
 import { usePurchase, useSuperwallSession, useTeleport } from "../../../src/hooks";
 import { PaywallRouter, useRouter, type RouteMap } from "../../../src/navigation/index";
@@ -92,13 +92,13 @@ const statusNow = () => {
 const settle = async () => {
   await Promise.resolve();
   await Promise.resolve();
-  vi.advanceTimersByTime(STUDIO_APP_SWITCH_MS);
+  vi.advanceTimersByTime(STUDIO_ROUTE_DELAY_MS);
   await Promise.resolve();
 };
 
 const switched = () =>
   act(async () => {
-    vi.advanceTimersByTime(STUDIO_APP_SWITCH_MS);
+    vi.advanceTimersByTime(STUDIO_ROUTE_DELAY_MS);
   });
 
 beforeEach(() => {
@@ -621,7 +621,7 @@ describe("the studio teleporter", () => {
     expect(off).toHaveBeenCalledOnce();
   });
 
-  it("shows the teleport route only once the app has switched to Safari, and not after a return", () => {
+  it("pushes the teleport route a moment after asking for Safari, so the studio can freeze the app first, and not after a return", () => {
     const paywall = session();
     const teleporter = createStudioTeleporter(paywall);
     const push = vi.fn();
@@ -629,13 +629,13 @@ describe("the studio teleporter", () => {
 
     void teleporter.begin({ query: {}, route: "checkout" });
     expect(push).not.toHaveBeenCalled();
-    vi.advanceTimersByTime(STUDIO_APP_SWITCH_MS);
+    vi.advanceTimersByTime(STUDIO_ROUTE_DELAY_MS);
     expect(push).toHaveBeenCalledWith("checkout");
 
     teleporter.endPresentation();
     void teleporter.begin({ query: {}, route: "checkout" });
     teleporter.endPresentation();
-    vi.advanceTimersByTime(STUDIO_APP_SWITCH_MS);
+    vi.advanceTimersByTime(STUDIO_ROUTE_DELAY_MS);
     expect(push).toHaveBeenCalledOnce();
   });
 

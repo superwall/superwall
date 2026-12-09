@@ -2,7 +2,7 @@ import type { PurchaseOutcome } from "@superwall/host";
 import * as React from "react";
 import type { PurchaseSheet } from "../../lib/purchaseSheet";
 import { ApplePayMark } from "../icons";
-import { SAFARI_LOAD_MS, SafariScreen, useLoaded } from "../preview/SafariBar";
+import { SafariScreen } from "../preview/SafariBar";
 import { CardForm, Summary, useStripePay } from "./EmbeddedSheet";
 
 export const STRIPE_CHECKOUT_HOST = "stripe.com";
@@ -40,7 +40,6 @@ export const HostedCheckout = ({
   now?: Date;
 }) => {
   const pay = useStripePay(onSettle);
-  const loaded = useLoaded(SAFARI_LOAD_MS);
   const leave = () => onSettle(pay.dismissed);
   return (
     <div
@@ -52,7 +51,7 @@ export const HostedCheckout = ({
       style={{ "--sw-switch-radius": `${screenRadius}px` } as React.CSSProperties}
       onPointerDown={(event) => event.stopPropagation()}
     >
-      <SafariScreen host={STRIPE_CHECKOUT_HOST} loaded={loaded}>
+      <SafariScreen host={STRIPE_CHECKOUT_HOST}>
         <div
           className="absolute inset-x-0 top-0 bottom-0 overflow-y-auto"
           style={{

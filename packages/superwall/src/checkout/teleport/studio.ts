@@ -20,7 +20,7 @@ export type InlineRouter = {
   back: (count: number) => void;
 };
 
-export const STUDIO_APP_SWITCH_MS = 680;
+export const STUDIO_ROUTE_DELAY_MS = 16;
 
 const inlineRouters = new WeakMap<object, InlineRouter>();
 
@@ -145,7 +145,7 @@ export const createStudioTeleporter = (paywall: TeleportSession): AppTeleport =>
       });
       setTimeout(() => {
         if (web === half) router.push(target);
-      }, STUDIO_APP_SWITCH_MS);
+      }, STUDIO_ROUTE_DELAY_MS);
       store.setStatus(
         request.productReference === undefined
           ? { status: "arrived" }

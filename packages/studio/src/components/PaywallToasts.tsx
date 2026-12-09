@@ -26,7 +26,7 @@ import {
 import { DEFAULT_DEVICE_ID, deviceById, notificationScreenFor } from "../lib/devices";
 import { noticeFor, type EventNotice, type PaywallMessageName } from "../lib/notices";
 import { createPurchaseSheetStore, type PurchaseSheetStore } from "../lib/purchaseSheet";
-import { createTeleportTracker, type TeleportTracker } from "../lib/teleport";
+import { createTeleportTracker, tappedProductOf, type TeleportTracker } from "../lib/teleport";
 import { timeUntil } from "../lib/time";
 
 const TINT: Record<EventNotice["tone"], string> = {
@@ -362,40 +362,49 @@ export const createStudioDelegate = (
   reminderTarget: () => ReminderTarget = () => DEFAULT_TARGET,
   tracker: TeleportTracker = createTeleportTracker(),
   sheets: PurchaseSheetStore = createPurchaseSheetStore(),
-): HostDelegate => ({
-  event: (message) => {
-    const change = tracker.feed(message);
-    if (change === "teleported") {
-      const place = tracker.getSnapshot();
-      showTeleported(place.where === "browser" ? place.route : undefined);
-      return;
-    }
-    if (change === "returned") showReturned();
-    if (message.event_name === "schedule_notification") {
-      showReminder(message, reminderTarget());
-      return;
-    }
-    const notice = noticeFor(message);
-    if (notice) toast.custom(() => <Notice notice={notice} />);
-  },
-  purchase: (product) => {
-    const outcome = sheets.open(product);
-    const warning = sheets.getSnapshot()?.domainWarning;
-    if (warning !== undefined) showDomainWarning(warning);
-    return outcome.then((settled) => {
-      if (settled !== "completed") showPurchaseOutcome(settled, product.productId);
-      return settled;
-    });
-  },
-  restore: () => ask("restore", "restore", "purchases", RESTORE),
-  close: () => {},
-  openUrl: () => {},
-  custom: () => {},
-  customPlacement: () => {},
-  permission: (type) => ask("request_permission", "permission", type, PERMISSION),
-  callback: (name) =>
-    ask("request_callback", "callback", name, CALLBACK).then((status) => ({ status })),
-});
+): HostDelegate => {
+  let teleporting: string | undefined;
+  return {
+    event: (message) => {
+      const change = tracker.feed(message);
+      if (change === "teleported") {
+        teleporting = tappedProductOf(message);
+        const place = tracker.getSnapshot();
+        showTeleported(place.where === "browser" ? place.route : undefined);
+        return;
+      }
+      if (change === "returned") {
+        showReturned();
+        if (teleporting !== undefined) showPurchaseOutcome("abandoned", teleporting);
+        teleporting = undefined;
+      }
+      if (message.event_name === "schedule_notification") {
+        showReminder(message, reminderTarget());
+        return;
+      }
+      const notice = noticeFor(message);
+      if (notice) toast.custom(() => <Notice notice={notice} />);
+    },
+    purchase: (product) => {
+      if (tracker.getSnapshot().where === "browser") teleporting = undefined;
+      const outcome = sheets.open(product);
+      const warning = sheets.getSnapshot()?.domainWarning;
+      if (warning !== undefined) showDomainWarning(warning);
+      return outcome.then((settled) => {
+        if (settled !== "completed") showPurchaseOutcome(settled, product.productId);
+        return settled;
+      });
+    },
+    restore: () => ask("restore", "restore", "purchases", RESTORE),
+    close: () => {},
+    openUrl: () => {},
+    custom: () => {},
+    customPlacement: () => {},
+    permission: (type) => ask("request_permission", "permission", type, PERMISSION),
+    callback: (name) =>
+      ask("request_callback", "callback", name, CALLBACK).then((status) => ({ status })),
+  };
+};
 
 export const useStudioDelegate = (
   reminderTarget?: ReminderTarget,
@@ -428,7 +437,7 @@ export const PaywallToasts = ({
       offset={raised ? 101 : 64}
       gap={12}
       visibleToasts={3}
-      style={{ zIndex: 5 }}
+      style={{ zIndex: 20 }}
       toastOptions={{ unstyled: true, classNames: { toast: "w-full" } }}
     />
   );

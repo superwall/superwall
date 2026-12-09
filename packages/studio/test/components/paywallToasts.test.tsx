@@ -384,6 +384,57 @@ describe("PaywallToasts teleports", () => {
     expect(tracker.getSnapshot()).toEqual({ where: "app", teleported: true });
   });
 
+  it("says a teleported purchase was abandoned when the shopper goes back without buying", async () => {
+    const tracker = createTeleportTracker();
+    const delegate = createStudioDelegate(undefined, tracker);
+    render(<PaywallToasts surfaceKey="a/pro" />);
+    await act(async () => {
+      delegate.event({ ...teleport, url: "http://localhost:5173/?sw_nav=plan&sw_ref=annual" });
+      delegate.event(view("plan", 1));
+      delegate.event({ ...view("index", 0), type: "back" });
+    });
+
+    expect(await screen.findByText("Back in the app")).toBeDefined();
+    const abandoned = await screen.findByText(/purchase abandoned\./);
+    expect(abandoned.textContent).toContain("annual");
+  });
+
+  it("leaves a teleported purchase to its sheet once the shopper buys in Safari", async () => {
+    const tracker = createTeleportTracker();
+    const sheets = createPurchaseSheetStore();
+    const delegate = createStudioDelegate(undefined, tracker, sheets);
+    render(<PaywallToasts surfaceKey="a/pro" />);
+    await act(async () => {
+      delegate.event({ ...teleport, url: "http://localhost:5173/?sw_nav=plan&sw_ref=annual" });
+      delegate.event(view("plan", 1));
+    });
+    let bought: unknown;
+    await act(async () => {
+      bought = delegate.purchase({ reference: "annual", productId: "test:price_1", variables: {} });
+    });
+    await act(async () => {
+      sheets.settle("completed");
+      await bought;
+      delegate.event({ ...view("index", 0), type: "back" });
+    });
+
+    expect(await screen.findByText("Back in the app")).toBeDefined();
+    expect(screen.queryByText(/purchase abandoned\./)).toBeNull();
+  });
+
+  it("says nothing was abandoned after a route teleport that tapped no product", async () => {
+    const delegate = createStudioDelegate(undefined, createTeleportTracker());
+    render(<PaywallToasts surfaceKey="a/pro" />);
+    await act(async () => {
+      delegate.event({ ...teleport, url: "not a url" });
+      delegate.event(view("plan", 1));
+      delegate.event({ ...view("index", 0), type: "back" });
+    });
+
+    expect(await screen.findByText("Back in the app")).toBeDefined();
+    expect(screen.queryByText(/purchase abandoned\./)).toBeNull();
+  });
+
   it("keeps showing the link for an external URL that is not a teleport", async () => {
     const delegate = mount();
     await act(async () => {

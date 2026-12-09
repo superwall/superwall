@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHostState, recordingDelegate, type HostState } from "@superwall/host";
 import {
@@ -8,7 +8,6 @@ import {
   SHEET_CLOSE_MS,
   SWITCH_MS,
 } from "../../../src/components/preview/DeviceFrame";
-import { SAFARI_LOAD_MS } from "../../../src/components/preview/SafariBar";
 import { deviceById } from "../../../src/lib/devices";
 import { createPurchaseSheetStore } from "../../../src/lib/purchaseSheet";
 import type { PreviewPlace } from "../../../src/lib/teleport";
@@ -54,6 +53,13 @@ const Harness = ({
 };
 
 const frames = () => screen.getAllByTitle("preview");
+
+const writePage = (frame: HTMLElement, body: string) => {
+  const doc = (frame as HTMLIFrameElement).contentDocument;
+  if (!doc) throw new Error("iframe without a document");
+  if (!doc.documentElement) doc.append(doc.createElement("html"));
+  doc.documentElement.innerHTML = `<head></head><body>${body}</body>`;
+};
 
 const frameWindow = (frame: HTMLElement): Window => {
   if (!(frame instanceof HTMLIFrameElement) || !frame.contentWindow) {
@@ -325,6 +331,7 @@ describe("DeviceFrame in a browser", () => {
     const drawer = { style: "drawer", height: 50, cornerRadius: 24 } as const;
     const view = render(<DeviceFrame {...props} chrome={pixel.chrome} presentation={drawer} />);
     const before = frames()[0];
+    writePage(before, "<h1>Paywall</h1>");
     expect(screen.getByTestId("presentation-backdrop")).toBeDefined();
 
     view.rerender(
@@ -335,20 +342,20 @@ describe("DeviceFrame in a browser", () => {
         browser={{ kind: "phone", top: 0, bottom: 0, statusBar: 64, right: 0 }}
       />,
     );
-    expect(screen.getByTestId("device-screen").className).toContain("sw-switch-away");
-    expect(screen.getByTestId("arriving-safari")).toBeDefined();
-    expect(screen.getByTestId("presentation-backdrop")).toBeDefined();
-    act(() => vi.advanceTimersByTime(SWITCH_MS));
-    expect(screen.getByTestId("device-screen").className).not.toContain("sw-switch");
+    expect(screen.getByTestId("device-screen").className).toContain("sw-switch-arrive");
+    expect(screen.getByTestId("device-frame").getAttribute("data-browser")).toBe("phone");
+    const leaving = screen.getByTestId("leaving-screen");
+    expect(within(leaving).getByTestId("presentation-backdrop")).toBeDefined();
+    expect(within(leaving).getByTestId("frozen-page")).toBeDefined();
+    expect(screen.getAllByTestId("presentation-backdrop")).toHaveLength(1);
     expect(frames()).toEqual([before]);
-    expect(screen.queryByTestId("presentation-backdrop")).toBeNull();
     expect(screen.queryByTestId("navigation-bar")).toBeNull();
     expect(before.getAttribute("height")).toBe(String(device.height));
-    expect(screen.getAllByTestId("browser-bottom-bar")).toHaveLength(2);
-    expect(screen.getByTestId("device-frame").getAttribute("data-browser")).toBe("phone");
-    act(() => vi.advanceTimersByTime(SAFARI_LOAD_MS + 240));
     expect(screen.getAllByTestId("browser-bottom-bar")).toHaveLength(1);
-    expect(screen.queryByTestId("arriving-safari")).toBeNull();
+    act(() => vi.advanceTimersByTime(SWITCH_MS));
+    expect(screen.getByTestId("device-screen").className).not.toContain("sw-switch");
+    expect(screen.queryByTestId("leaving-screen")).toBeNull();
+    expect(frames()).toEqual([before]);
     vi.useRealTimers();
   });
 
@@ -713,32 +720,108 @@ describe("DeviceFrame switching to Safari", () => {
     vi.useRealTimers();
   });
 
-  it("keeps the app's status bar until the app has switched to Safari", () => {
+  it("slides a frozen copy of the app away while the live page arrives in Safari, already loaded", () => {
     const view = render(<DeviceFrame {...props} />);
+    writePage(frames()[0], "<h1>What are you after?</h1>");
     view.rerender(<DeviceFrame {...props} browser={phone} backTo="Headless SW" />);
-    expect(screenClass()).toContain("sw-switch-away");
+    expect(browserOf()).toBe("phone");
+    expect(screenClass()).toContain("sw-switch-arrive");
     expect(screenClass()).not.toContain("sw-switch-back");
-    expect(screen.getByTestId("arriving-safari").className).not.toContain("sw-switch-back");
-    expect(screen.queryByTestId("status-breadcrumb")).toBeNull();
-    act(() => vi.advanceTimersByTime(SWITCH_MS));
+    const leaving = screen.getByTestId("leaving-screen");
+    expect(leaving.className).toContain("sw-switch-away");
+    expect(leaving.className).not.toContain("sw-switch-back");
+    const still = within(leaving).getByTestId("frozen-page") as HTMLIFrameElement;
+    expect(still.getAttribute("sandbox")).toBe("allow-same-origin");
+    expect(still.getAttribute("src")).toBeNull();
+    expect(still.srcdoc).toContain("What are you after?");
+    expect(within(leaving).queryByTestId("browser-bottom-bar")).toBeNull();
     expect(screen.getByTestId("status-breadcrumb").textContent).toBe("Headless SW");
+    act(() => vi.advanceTimersByTime(SWITCH_MS));
+    expect(screenClass()).not.toContain("sw-switch");
+    expect(screen.queryByTestId("leaving-screen")).toBeNull();
   });
 
-  it("slides a drawn Safari away over the app, which grows back to full size behind it", () => {
-    const view = render(<DeviceFrame {...props} browser={phone} backTo="Headless SW" />);
-    expect(screen.getByTestId("status-breadcrumb").textContent).toBe("Headless SW");
+  it("slides Safari's last page away and brings the app back as it was left", () => {
+    const view = render(<DeviceFrame {...props} />);
+    writePage(frames()[0], "<h1>What are you after?</h1>");
+    view.rerender(<DeviceFrame {...props} browser={phone} backTo="Headless SW" />);
+    act(() => vi.advanceTimersByTime(SWITCH_MS));
+    writePage(frames()[0], "<h1>Go Pro</h1>");
+    act(() => vi.advanceTimersByTime(400));
+    writePage(frames()[0], "<h1>Read more, faster</h1>");
     view.rerender(<DeviceFrame {...props} />);
     expect(browserOf()).toBeNull();
     expect(screenClass()).toContain("sw-switch-arrive");
     expect(screenClass()).toContain("sw-switch-back");
-    const leaving = screen.getByTestId("leaving-safari");
-    expect(leaving.className).toContain("sw-switch-away");
+    const leaving = screen.getByTestId("leaving-screen");
     expect(leaving.className).toContain("sw-switch-back");
-    expect(screen.queryByTestId("safari-progress")).toBeNull();
+    expect(within(leaving).getByTestId("browser-bottom-bar")).toBeDefined();
+    expect((within(leaving).getByTestId("frozen-page") as HTMLIFrameElement).srcdoc).toContain(
+      "Go Pro",
+    );
+    const returning = screen.getByTestId("returning-app");
+    expect(returning.className).toContain("sw-switch-arrive");
+    expect((within(returning).getByTestId("frozen-page") as HTMLIFrameElement).srcdoc).toContain(
+      "What are you after?",
+    );
     expect(screen.queryByTestId("status-breadcrumb")).toBeNull();
     act(() => vi.advanceTimersByTime(SWITCH_MS));
     expect(screenClass()).not.toContain("sw-switch");
-    expect(screen.queryByTestId("leaving-safari")).toBeNull();
+    expect(screen.queryByTestId("leaving-screen")).toBeNull();
+    expect(screen.queryByTestId("returning-app")).toBeNull();
+  });
+
+  it("keeps the page as it was when the shopper tapped, not as it navigates away", () => {
+    const view = render(<DeviceFrame {...props} browser={phone} backTo="Headless SW" />);
+    writePage(frames()[0], "<h1>Go Pro</h1>");
+    frameWindow(frames()[0]).dispatchEvent(new Event("pointerdown"));
+    act(() => vi.advanceTimersByTime(400));
+    writePage(frames()[0], "<h1>Read more, faster</h1>");
+    act(() => vi.advanceTimersByTime(800));
+    view.rerender(<DeviceFrame {...props} />);
+    expect(
+      (within(screen.getByTestId("leaving-screen")).getByTestId("frozen-page") as HTMLIFrameElement)
+        .srcdoc,
+    ).toContain("Go Pro");
+  });
+
+  it("freezes the app as it was at the tap, before its own page starts to leave", () => {
+    const view = render(<DeviceFrame {...props} />);
+    writePage(frames()[0], "<h1>What are you after?</h1>");
+    frameWindow(frames()[0]).dispatchEvent(new Event("pointerdown"));
+    writePage(frames()[0], "<h1>Leaving</h1>");
+    view.rerender(<DeviceFrame {...props} browser={phone} />);
+    expect(
+      (within(screen.getByTestId("leaving-screen")).getByTestId("frozen-page") as HTMLIFrameElement)
+        .srcdoc,
+    ).toContain("What are you after?");
+  });
+
+  it("watches every page that loads for the shopper's taps", () => {
+    const view = render(<DeviceFrame {...props} />);
+    view.rerender(<DeviceFrame {...props} src="/preview/paywall/b" />);
+    const next = frames()[1];
+    fireEvent.load(next);
+    writePage(next, "<h1>Next</h1>");
+    frameWindow(next).dispatchEvent(new Event("pointerdown"));
+    act(() => vi.advanceTimersByTime(400));
+    writePage(next, "<h1>Leaving</h1>");
+    view.rerender(<DeviceFrame {...props} src="/preview/paywall/b" browser={phone} />);
+    expect(screen.getByTestId("leaving-screen")).toBeDefined();
+  });
+
+  it("keeps Safari's page as it was when the breadcrumb was tapped", () => {
+    const view = render(<DeviceFrame {...props} browser={phone} backTo="Headless SW" />);
+    writePage(frames()[0], "<h1>Go Pro</h1>");
+    vi.spyOn(frameWindow(frames()[0]), "postMessage").mockImplementation(() => {});
+    fireEvent.click(screen.getByTestId("status-breadcrumb"));
+    writePage(frames()[0], "<h1>Read more, faster</h1>");
+    act(() => vi.advanceTimersByTime(400));
+    view.rerender(<DeviceFrame {...props} />);
+    expect(
+      (within(screen.getByTestId("leaving-screen")).getByTestId("frozen-page") as HTMLIFrameElement)
+        .srcdoc,
+    ).toContain("Go Pro");
   });
 
   it("swaps at once when the layout changes without leaving the app, or the device changes", () => {
@@ -750,7 +833,7 @@ describe("DeviceFrame switching to Safari", () => {
     view.rerender(<DeviceFrame {...props} width={820} height={1180} />);
     expect(browserOf()).toBeNull();
     expect(screenClass()).not.toContain("sw-switch");
-    expect(screen.queryByTestId("arriving-safari")).toBeNull();
+    expect(screen.queryByTestId("leaving-screen")).toBeNull();
   });
 
   it("swaps at once for reduced motion", () => {
@@ -759,17 +842,17 @@ describe("DeviceFrame switching to Safari", () => {
     const view = render(<DeviceFrame {...props} />);
     view.rerender(<DeviceFrame {...props} browser={phone} />);
     expect(browserOf()).toBe("phone");
-    expect(screen.queryByTestId("arriving-safari")).toBeNull();
+    expect(screen.queryByTestId("leaving-screen")).toBeNull();
     vi.unstubAllGlobals();
   });
 
   it("settles on where the preview ended up when a switch is cut short", () => {
     const view = render(<DeviceFrame {...props} />);
     view.rerender(<DeviceFrame {...props} browser={phone} />);
-    expect(screen.getByTestId("arriving-safari")).toBeDefined();
+    expect(screen.getByTestId("leaving-screen")).toBeDefined();
     view.rerender(<DeviceFrame {...props} />);
-    expect(screen.queryByTestId("arriving-safari")).toBeNull();
-    expect(screen.getByTestId("leaving-safari")).toBeDefined();
+    expect(screen.getAllByTestId("leaving-screen")).toHaveLength(1);
+    expect(screen.getByTestId("leaving-screen").className).toContain("sw-switch-back");
     expect(screenClass()).toContain("sw-switch-arrive");
     act(() => vi.advanceTimersByTime(SWITCH_MS));
     expect(browserOf()).toBeNull();

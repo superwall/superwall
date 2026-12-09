@@ -2,8 +2,6 @@ import * as React from "react";
 
 export const SAFARI_HOST = "superwall.com";
 
-export const SAFARI_LOAD_MS = 350;
-
 const BAR = { inset: 34, button: 48, gap: 7, bottom: 34 } as const;
 
 type GlassTone = {
@@ -111,12 +109,6 @@ const Reload = () => (
   </Glyph>
 );
 
-const Stop = () => (
-  <Glyph width={16} height={16} viewBox="-8 -8 16 16">
-    <path d="M-5.5 -5.5L5.5 5.5M5.5 -5.5L-5.5 5.5" />
-  </Glyph>
-);
-
 const Back = () => (
   <Glyph width={20} height={20} viewBox="-10 -10 20 20" weight={2.1}>
     <path d="M3.3 -8.5L-5.8 0L3.3 8.5" />
@@ -142,11 +134,9 @@ const Circle = ({ tone, children }: React.PropsWithChildren<{ tone: GlassTone }>
 
 export const SafariBottomBar = ({
   host = SAFARI_HOST,
-  loading = false,
   theme = "light",
 }: {
   host?: string;
-  loading?: boolean;
   theme?: "light" | "dark";
 }) => {
   const dark = theme === "dark";
@@ -156,7 +146,6 @@ export const SafariBottomBar = ({
     <div
       className="absolute inset-x-0 flex items-center"
       data-testid="browser-bottom-bar"
-      data-loading={loading || undefined}
       style={{
         bottom: BAR.bottom,
         height: BAR.button,
@@ -185,25 +174,9 @@ export const SafariBottomBar = ({
         >
           {host}
         </span>
-        <span className="flex w-[18px] justify-center">{loading ? <Stop /> : <Reload />}</span>
-        {loading && (
-          <span
-            className="pointer-events-none absolute inset-0 overflow-hidden"
-            style={{ borderRadius: "inherit" }}
-          >
-            <span
-              className="sw-safari-progress absolute bottom-0 left-0"
-              data-testid="safari-progress"
-              style={
-                {
-                  height: 2.5,
-                  background: "#0a84ff",
-                  "--sw-safari-load": `${SAFARI_LOAD_MS}ms`,
-                } as React.CSSProperties
-              }
-            />
-          </span>
-        )}
+        <span className="flex w-[18px] justify-center">
+          <Reload />
+        </span>
       </Glass>
       <Circle tone={tone}>
         <TabsGlyph />
@@ -215,31 +188,13 @@ export const SafariBottomBar = ({
 export const SafariScreen = ({
   host = SAFARI_HOST,
   theme = "light",
-  loaded,
-  page = "#ffffff",
   children,
 }: React.PropsWithChildren<{
   host?: string;
   theme?: "light" | "dark";
-  loaded: boolean;
-  page?: string;
 }>) => (
   <div className="absolute inset-0 overflow-hidden">
     {children}
-    <div
-      className="sw-safari-blank pointer-events-none absolute inset-0"
-      data-testid="safari-blank"
-      style={{ background: page, opacity: loaded ? 0 : 1 }}
-    />
-    <SafariBottomBar host={host} loading={!loaded} theme={theme} />
+    <SafariBottomBar host={host} theme={theme} />
   </div>
 );
-
-export const useLoaded = (delayMs: number): boolean => {
-  const [loaded, setLoaded] = React.useState(false);
-  React.useEffect(() => {
-    const timer = setTimeout(() => setLoaded(true), delayMs);
-    return () => clearTimeout(timer);
-  }, [delayMs]);
-  return loaded;
-};

@@ -5,7 +5,6 @@ import {
   HostedCheckout,
   STRIPE_CHECKOUT_HOST,
 } from "../../../src/components/sheets/HostedCheckout";
-import { SAFARI_LOAD_MS } from "../../../src/components/preview/SafariBar";
 import type { PurchaseSheet } from "../../../src/lib/purchaseSheet";
 
 const NOW = new Date(2026, 11, 4, 12);
@@ -33,7 +32,7 @@ afterEach(() => {
 });
 
 describe("HostedCheckout", () => {
-  it("slides Safari in and loads Stripe's page for the app, under a loading bar", () => {
+  it("slides Safari in with Stripe's page for the app already loaded", () => {
     render(
       <HostedCheckout
         sheet={sheetOf(true)}
@@ -47,12 +46,8 @@ describe("HostedCheckout", () => {
     expect(screen.getByText(STRIPE_CHECKOUT_HOST)).toBeTruthy();
     expect(screen.getByText("Headless SW")).toBeTruthy();
     expect(screen.getByText("Subscribe to Pro Annual")).toBeTruthy();
-    expect(screen.getByTestId("safari-progress")).toBeTruthy();
-    expect(screen.getByTestId("safari-blank").style.opacity).toBe("1");
-
-    act(() => vi.advanceTimersByTime(SAFARI_LOAD_MS));
     expect(screen.queryByTestId("safari-progress")).toBeNull();
-    expect(screen.getByTestId("safari-blank").style.opacity).toBe("0");
+    expect(screen.queryByTestId("safari-blank")).toBeNull();
   });
 
   it("pays with Apple Pay in one tap", () => {

@@ -1147,21 +1147,6 @@
   }
 }
 
-@keyframes sw-safari-progress {
-  0% {
-    width: 4%;
-  }
-  45% {
-    width: 68%;
-  }
-  85% {
-    width: 86%;
-  }
-  100% {
-    width: 100%;
-  }
-}
-
 @layer components {
   .sw-switch-away,
   .sw-switch-arrive {
@@ -1191,18 +1176,9 @@
     animation-name: sw-switch-in-back;
   }
 
-  .sw-safari-progress {
-    animation: sw-safari-progress var(--sw-safari-load, 800ms) cubic-bezier(0.3, 0, 0.3, 1) both;
-  }
-
-  .sw-safari-blank {
-    transition: opacity 220ms ease-out;
-  }
-
   @media (prefers-reduced-motion: reduce) {
     .sw-switch-away,
-    .sw-switch-arrive,
-    .sw-safari-progress {
+    .sw-switch-arrive {
       animation-duration: 1ms;
     }
   }

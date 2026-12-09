@@ -5,9 +5,9 @@ import { DeviceChrome, duoLayout } from "./DeviceChrome";
 import { HostedIframe } from "./HostedIframe";
 import { HostedCheckout } from "../sheets/HostedCheckout";
 import { PurchasedAlert } from "../sheets/PurchasedAlert";
-import { SAFARI_LOAD_MS, SafariScreen, useLoaded } from "./SafariBar";
 import { PurchaseSheet } from "../sheets/PurchaseSheet";
 import type { BrowserLayout, DeviceChromeSpec } from "../../lib/devices";
+import { snapshotPage, type PageSnapshot } from "../../lib/pageSnapshot";
 import { presentationRect, type StudioPresentation } from "../../lib/presentation";
 import type { PurchaseSheet as OpenedSheet, PurchaseSheetStore } from "../../lib/purchaseSheet";
 
@@ -35,8 +35,6 @@ const HOME_INDICATOR_INSET = 34;
 export const SHEET_CLOSE_MS = 590;
 
 export const SWITCH_MS = 680;
-
-const GHOST_MS = SWITCH_MS + SAFARI_LOAD_MS;
 
 const ALERT_CLOSE_MS = 200;
 
@@ -141,8 +139,10 @@ const Purchased = ({ store, theme }: { store: PurchaseSheetStore; theme: "light"
 
 type AppSwitch = {
   layout: BrowserLayout | undefined;
-  motion: "away" | "arrive" | undefined;
-  ghost: { id: number; leaving: boolean } | undefined;
+  arriving: boolean;
+  back: boolean;
+  leaving: { id: number; screen: HTMLElement } | undefined;
+  cover: { id: number; screen: HTMLElement } | undefined;
 };
 
 const layoutKeyOf = (browser: BrowserLayout | undefined): string =>
@@ -150,89 +150,124 @@ const layoutKeyOf = (browser: BrowserLayout | undefined): string =>
     ? "app"
     : `${browser.kind}:${browser.top}:${browser.bottom}:${browser.statusBar}:${browser.right}`;
 
+const SWITCH_CLASSES = ["sw-switch-away", "sw-switch-arrive", "sw-switch-back"];
+
+export const freezeScreen = (
+  screen: HTMLElement,
+  live: HTMLIFrameElement | undefined,
+  page: PageSnapshot | undefined,
+): HTMLElement => {
+  const copy = screen.cloneNode(true) as HTMLElement;
+  copy.classList.remove(...SWITCH_CLASSES);
+  copy.removeAttribute("data-testid");
+  const originals = Array.from(screen.querySelectorAll("iframe"));
+  Array.from(copy.querySelectorAll("iframe")).forEach((frame, index) => {
+    if (page === undefined || originals[index] !== live) {
+      frame.remove();
+      return;
+    }
+    const still = document.createElement("iframe");
+    for (const { name, value } of Array.from(frame.attributes)) {
+      if (name !== "src" && name !== "title") still.setAttribute(name, value);
+    }
+    still.setAttribute("sandbox", "allow-same-origin");
+    still.setAttribute("aria-hidden", "true");
+    still.tabIndex = -1;
+    still.dataset.testid = "frozen-page";
+    still.srcdoc = page.html;
+    still.addEventListener("load", () => {
+      const scrolling = still.contentDocument?.scrollingElement;
+      if (scrolling) scrolling.scrollTop = page.scrollTop;
+    });
+    frame.replaceWith(still);
+  });
+  return copy;
+};
+
 export const useAppSwitch = (
   browser: BrowserLayout | undefined,
   width: number,
   height: number,
+  freeze: (leavingBrowser: boolean) => HTMLElement | undefined = () => undefined,
 ): AppSwitch => {
   const [state, setState] = React.useState<AppSwitch>({
     layout: browser,
-    motion: undefined,
-    ghost: undefined,
+    arriving: false,
+    back: false,
+    leaving: undefined,
+    cover: undefined,
   });
+  const appCopy = React.useRef<HTMLElement | undefined>(undefined);
   const latest = React.useRef(browser);
   latest.current = browser;
+  const freezer = React.useRef(freeze);
+  freezer.current = freeze;
   const layoutKey = layoutKeyOf(browser);
   const sizeKey = `${width}x${height}`;
   const previous = React.useRef({ layoutKey, sizeKey });
   const switches = React.useRef(0);
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     const before = previous.current;
     previous.current = { layoutKey, sizeKey };
     if (before.layoutKey === layoutKey) return;
     const next = latest.current;
+    const settled: AppSwitch = {
+      layout: next,
+      arriving: false,
+      back: false,
+      leaving: undefined,
+      cover: undefined,
+    };
     const crossing = (before.layoutKey === "app") !== (layoutKey === "app");
     if (!crossing || before.sizeKey !== sizeKey || reducedMotion()) {
-      setState({ layout: next, motion: undefined, ghost: undefined });
+      setState(settled);
       return;
     }
     switches.current += 1;
+    const back = next === undefined;
     const id = switches.current;
-    const timers: ReturnType<typeof setTimeout>[] = [];
-    if (next !== undefined) {
-      setState((now) => ({ ...now, motion: "away", ghost: { id, leaving: false } }));
-      timers.push(
-        setTimeout(
-          () => setState((now) => ({ ...now, layout: next, motion: undefined })),
-          SWITCH_MS,
-        ),
-        setTimeout(() => setState((now) => ({ ...now, ghost: undefined })), GHOST_MS),
-      );
-    } else {
-      setState({ layout: undefined, motion: "arrive", ghost: { id, leaving: true } });
-      timers.push(
-        setTimeout(
-          () => setState({ layout: undefined, motion: undefined, ghost: undefined }),
-          SWITCH_MS,
-        ),
-      );
-    }
+    const screen = freezer.current(back);
+    const app = back ? appCopy.current : undefined;
+    appCopy.current = back ? undefined : screen;
+    setState({
+      layout: next,
+      arriving: true,
+      back,
+      leaving: screen === undefined ? undefined : { id, screen },
+      cover: app === undefined ? undefined : { id, screen: app },
+    });
+    const timer = setTimeout(() => setState(settled), SWITCH_MS);
     return () => {
-      for (const timer of timers) clearTimeout(timer);
-      setState({ layout: latest.current, motion: undefined, ghost: undefined });
+      clearTimeout(timer);
+      setState({ ...settled, layout: latest.current });
     };
   }, [layoutKey, sizeKey]);
   return state;
 };
 
-const DrawnSafari = ({
-  theme,
+const FrozenScreen = ({
+  screen,
+  back,
   radius,
-  leaving,
+  arriving = false,
 }: {
-  theme: "light" | "dark";
+  screen: HTMLElement;
+  back: boolean;
   radius: number;
-  leaving: boolean;
+  arriving?: boolean;
 }) => {
-  const loaded = useLoaded(SAFARI_LOAD_MS);
+  const holder = React.useRef<HTMLDivElement>(null);
+  React.useLayoutEffect(() => {
+    holder.current?.replaceChildren(screen);
+  }, [screen]);
   return (
     <div
-      className={`pointer-events-none absolute inset-0 ${leaving ? "sw-switch-away sw-switch-back" : "sw-switch-arrive"}`}
-      data-testid={leaving ? "leaving-safari" : "arriving-safari"}
+      ref={holder}
+      className={`pointer-events-none absolute inset-0 ${arriving ? "sw-switch-arrive" : "sw-switch-away"} ${back ? "sw-switch-back" : ""}`}
+      data-testid={arriving ? "returning-app" : "leaving-screen"}
+      inert
       style={{ "--sw-switch-radius": `${radius}px` } as React.CSSProperties}
-    >
-      <SafariScreen
-        loaded={leaving || loaded}
-        theme={theme}
-        page={theme === "dark" ? "#000000" : "#ffffff"}
-      />
-      {leaving && (
-        <div
-          className="absolute inset-0"
-          style={{ background: theme === "dark" ? "#000000" : "#ffffff", zIndex: -1 }}
-        />
-      )}
-    </div>
+    />
   );
 };
 
@@ -256,22 +291,66 @@ export const pageColorOf = (frame: HTMLIFrameElement | null | undefined): string
 
 const PAGE_COLOR_MS = 400;
 
-const usePageColor = (
+const liveFrameOf = (page: HTMLElement | null): HTMLIFrameElement | undefined => {
+  const frames = page?.querySelectorAll("iframe");
+  return frames?.[frames.length - 1];
+};
+
+const HOLD_MS = 1500;
+
+const animating = (frame: HTMLIFrameElement | undefined): boolean => {
+  try {
+    return (frame?.contentDocument?.getAnimations?.() ?? []).some(
+      (animation) => animation.playState === "running",
+    );
+  } catch {
+    return false;
+  }
+};
+
+const usePageWatch = (
   page: React.RefObject<HTMLDivElement | null>,
   active: boolean,
-): string | undefined => {
+  snapshot: React.MutableRefObject<PageSnapshot | undefined>,
+): { color: string | undefined; hold: () => void; held: () => boolean } => {
   const [color, setColor] = React.useState<string | undefined>(undefined);
+  const heldUntil = React.useRef(0);
+  const held = React.useCallback(() => Date.now() < heldUntil.current, []);
+  const hold = React.useCallback(() => {
+    if (held()) return;
+    snapshot.current = snapshotPage(liveFrameOf(page.current)) ?? snapshot.current;
+    heldUntil.current = Date.now() + HOLD_MS;
+  }, [page, snapshot, held]);
+  React.useEffect(() => {
+    const holder = page.current;
+    if (!holder) return;
+    const watch = (frame: HTMLIFrameElement) => {
+      try {
+        frame.contentWindow?.addEventListener("pointerdown", hold, true);
+      } catch {
+        return;
+      }
+    };
+    for (const frame of holder.querySelectorAll("iframe")) watch(frame);
+    const loaded = (event: Event) => {
+      if (event.target instanceof HTMLIFrameElement) watch(event.target);
+    };
+    holder.addEventListener("load", loaded, true);
+    return () => holder.removeEventListener("load", loaded, true);
+  }, [page, hold]);
   React.useEffect(() => {
     if (!active) return;
     const sample = () => {
-      const frames = page.current?.querySelectorAll("iframe");
-      setColor(pageColorOf(frames?.[frames.length - 1]));
+      const frame = liveFrameOf(page.current);
+      setColor(pageColorOf(frame));
+      if (held() || animating(frame)) return;
+      snapshot.current = snapshotPage(frame);
     };
     sample();
     const timer = setInterval(sample, PAGE_COLOR_MS);
     return () => clearInterval(timer);
-  }, [page, active]);
-  return active ? color : undefined;
+  }, [page, active, snapshot, held]);
+  return { color: active ? color : undefined, hold, held };
 };
 
 type Frame = {
@@ -311,7 +390,21 @@ export const DeviceFrame = ({
   sheets?: PurchaseSheetStore;
   backTo?: string;
 }) => {
-  const shownBrowser = useAppSwitch(browser, width, height);
+  const pageRef = React.useRef<HTMLDivElement>(null);
+  const screenRef = React.useRef<HTMLDivElement>(null);
+  const lastPage = React.useRef<PageSnapshot | undefined>(undefined);
+  const [inBrowser, setInBrowser] = React.useState(browser !== undefined);
+  const { color, hold, held } = usePageWatch(pageRef, inBrowser, lastPage);
+  const shownBrowser = useAppSwitch(browser, width, height, (leavingBrowser) => {
+    const screen = screenRef.current;
+    if (!screen) return undefined;
+    const live = liveFrameOf(pageRef.current);
+    return freezeScreen(
+      screen,
+      live,
+      leavingBrowser || held() ? lastPage.current : snapshotPage(live),
+    );
+  });
   const current = React.useSyncExternalStore(
     sheets?.subscribe ?? NO_STORE,
     sheets?.getSnapshot ?? NOTHING,
@@ -356,8 +449,8 @@ export const DeviceFrame = ({
   const [backs, setBacks] = React.useState(0);
 
   const layout = shownBrowser.layout;
-  const pageRef = React.useRef<HTMLDivElement>(null);
-  const pageColor = usePageColor(pageRef, layout !== undefined);
+  const pageColor = layout === undefined ? undefined : color;
+  React.useEffect(() => setInBrowser(layout !== undefined), [layout]);
   const sheet = layout ? undefined : presentationRect(presentation, { width, height });
   const navigationBar = landscape || layout ? 0 : (chrome?.navigationBarHeight ?? 0);
   const page = sheet ?? {
@@ -371,7 +464,7 @@ export const DeviceFrame = ({
   const switchRadius = chrome?.radius ?? 0;
   const crumb = hostedOpen
     ? (current.appName ?? "Your App")
-    : layout !== undefined || shownBrowser.ghost?.leaving === true
+    : layout !== undefined || (shownBrowser.arriving && shownBrowser.back)
       ? backTo
       : undefined;
   const radius = chrome?.duo
@@ -385,7 +478,7 @@ export const DeviceFrame = ({
       className="relative flex-none overflow-hidden bg-background outline outline-foreground/20"
       data-testid="device-frame"
       data-browser={layout ? layout.kind : undefined}
-      data-switch={shownBrowser.motion ?? (hostedOpen ? "away" : hostedBack ? "arrive" : undefined)}
+      data-switch={shownBrowser.arriving || hostedBack ? "arrive" : hostedOpen ? "away" : undefined}
       style={{
         width,
         height,
@@ -395,12 +488,15 @@ export const DeviceFrame = ({
     >
       <div
         className={`absolute inset-0 overflow-hidden bg-background ${
-          shownBrowser.motion === "away" || hostedOpen
+          hostedOpen
             ? "sw-switch-away"
-            : shownBrowser.motion === "arrive" || hostedBack
+            : hostedBack
               ? "sw-switch-arrive sw-switch-back"
-              : ""
+              : shownBrowser.arriving
+                ? `sw-switch-arrive ${shownBrowser.back ? "sw-switch-back" : ""}`
+                : ""
         }`}
+        ref={screenRef}
         data-testid="device-screen"
         style={
           {
@@ -482,12 +578,21 @@ export const DeviceFrame = ({
           />
         )}
       </div>
-      {shownBrowser.ghost !== undefined && (
-        <DrawnSafari
-          key={shownBrowser.ghost.id}
-          theme={theme}
+      {shownBrowser.cover !== undefined && (
+        <FrozenScreen
+          key={`cover-${shownBrowser.cover.id}`}
+          screen={shownBrowser.cover.screen}
+          back={shownBrowser.back}
           radius={switchRadius}
-          leaving={shownBrowser.ghost.leaving}
+          arriving
+        />
+      )}
+      {shownBrowser.leaving !== undefined && (
+        <FrozenScreen
+          key={shownBrowser.leaving.id}
+          screen={shownBrowser.leaving.screen}
+          back={shownBrowser.back}
+          radius={switchRadius}
         />
       )}
       {sheets && (
@@ -512,7 +617,12 @@ export const DeviceFrame = ({
             theme={hostedOpen ? "light" : theme}
             {...(crumb === undefined ? {} : { backTo: crumb })}
             {...(!hostedOpen && layout !== undefined && crumb !== undefined
-              ? { onBack: () => setBacks((count) => count + 1) }
+              ? {
+                  onBack: () => {
+                    hold();
+                    setBacks((count) => count + 1);
+                  },
+                }
               : {})}
           />
         </div>

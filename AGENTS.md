@@ -628,12 +628,16 @@ state, delegate })` answers the handshake, streams variables as a patch, and
     frame by frame from the capture, 680ms (`SWITCH_MS`); the way back is the same
     motion). `DeviceChrome`'s `backTo` draws "◀ App" under the clock once
     Safari is in front, which goes back too. A teleport uses the same switch
-    (`useAppSwitch`): the page and the app are one iframe, so Safari is
-    drawn for the half the iframe is not, loading behind the app as it
-    leaves (the layout swaps under it) and blank as it leaves for the app.
-    The studio teleporter (`checkout/teleport/studio.ts`) pushes the
-    teleport route only after `STUDIO_APP_SWITCH_MS` (the same 680ms), so the app's own page
-    is what slides away. A purchase made in Safari ends in that page's own
+    (`useAppSwitch`): the page and the app are one iframe, so as the
+    layout swaps the screen that leaves is frozen (`freezeScreen` clones
+    the screen and swaps the iframe for a script-free `srcdoc` copy from
+    `lib/pageSnapshot.ts`) and slides away while the live page slides in,
+    already loaded: Safari never shows a blank or loading page. The way
+    back uses the copy taken every 400ms while in Safari, since the page
+    has already navigated by the time the studio hears of it. The studio
+    teleporter (`checkout/teleport/studio.ts`) pushes the teleport route
+    `STUDIO_ROUTE_DELAY_MS` (16ms) after it asks for Safari, so the studio
+    freezes the app's page before it changes. A purchase made in Safari ends in that page's own
     state (the teleport success screen, or straight back with
     `completion: "direct"`), never an alert there; a teleported one's
     "You’re all set." alert is held by the sheet store (`placeChanged`) and

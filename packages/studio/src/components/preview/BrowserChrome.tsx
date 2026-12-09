@@ -217,18 +217,16 @@ export const BrowserChrome = ({
   statusBar,
   right = 0,
   theme = "light",
-  loading = false,
 }: {
   kind: BrowserKind;
   top: number;
   statusBar: number;
   right?: number;
   theme?: "light" | "dark";
-  loading?: boolean;
 }) => (
   <div className="pointer-events-none absolute inset-0" data-testid={`browser-chrome-${kind}`}>
     {kind === "desktop" && <DesktopTopBar />}
     {kind === "tablet" && <TabletTopBar height={top} statusBar={statusBar} right={right} />}
-    {kind === "phone" && <SafariBottomBar theme={theme} loading={loading} />}
+    {kind === "phone" && <SafariBottomBar theme={theme} />}
   </div>
 );

@@ -18,8 +18,8 @@ import type { StudioSource, StudioSurface } from "../../src/lib/surfaces";
 const switched = () =>
   waitFor(
     () => {
-      expect(screen.queryAllByTestId("arriving-safari")).toEqual([]);
-      expect(screen.queryAllByTestId("leaving-safari")).toEqual([]);
+      expect(screen.queryAllByTestId("leaving-screen")).toEqual([]);
+      expect(screen.queryAllByTestId("returning-app")).toEqual([]);
       for (const frame of screen.getAllByTestId("device-screen"))
         expect(frame.className).not.toContain("sw-switch");
     },
