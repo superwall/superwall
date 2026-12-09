@@ -5,36 +5,26 @@ export const TRANSITION_CAP = 5000;
 export const stillness = (): boolean =>
   typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export const milliseconds = (value: string): number[] =>
-  value.split(",").map((one) => {
-    const time = Number.parseFloat(one);
-    if (!Number.isFinite(time)) return 0;
-    return one.includes("ms") ? time : time * 1000;
-  });
-
-export const animationMs = (element: Element): number => {
-  const style = getComputedStyle(element);
-  if (style.animationName === "none" || style.animationName === "") return 0;
-  const durations = milliseconds(style.animationDuration);
-  const delays = milliseconds(style.animationDelay);
-  return style.animationName.split(",").reduce((longest, _name, index) => {
-    const total = durations[index % durations.length] + delays[index % delays.length];
-    return Math.max(longest, total);
-  }, 0);
-};
-
-export const longestAnimationMs = (container: HTMLElement | null): number =>
-  [...(container?.children ?? [])].reduce(
-    (longest, child) => Math.max(longest, animationMs(child)),
-    0,
-  );
-
 const FROZEN = ["--sw-from-transform", "--sw-from-filter", "--sw-from-opacity"] as const;
 
 const children = (container: HTMLElement | null): HTMLElement[] =>
   [...(container?.children ?? [])].filter((child): child is HTMLElement =>
     Boolean(child instanceof HTMLElement),
   );
+
+const remainingMs = (animation: Animation): number => {
+  const end = Number(animation.effect?.getComputedTiming().endTime ?? 0);
+  const elapsed = Number(animation.currentTime ?? 0);
+  return Math.max(0, end - elapsed);
+};
+
+export const remainingAnimationMs = (container: HTMLElement | null): number | undefined => {
+  const animations = children(container).flatMap((child) =>
+    typeof child.getAnimations === "function" ? child.getAnimations() : [],
+  );
+  if (animations.length === 0) return undefined;
+  return Math.max(...animations.map(remainingMs));
+};
 
 export const freeze = (container: HTMLElement | null): void => {
   for (const child of children(container)) {
