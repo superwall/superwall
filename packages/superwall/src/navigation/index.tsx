@@ -15,7 +15,7 @@ import { flowQuery } from "../checkout/teleport/teleporter";
 import { useHostStateArrived, useSuperwallSession } from "../provider/context";
 import {
   freeze,
-  longestAnimationMs,
+  remainingAnimationMs,
   stillness,
   thaw,
   TRANSITION_CAP,
@@ -611,9 +611,17 @@ const Router = ({
       return;
     }
 
-    const measured = longestAnimationMs(container);
-    const timer = setTimeout(done, Math.min(measured || TRANSITION_MS, TRANSITION_CAP));
-    return () => clearTimeout(timer);
+    const started = performance.now();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const frame = requestAnimationFrame(() => {
+      const elapsed = performance.now() - started;
+      const remaining = remainingAnimationMs(container) ?? TRANSITION_MS - elapsed;
+      timer = setTimeout(done, Math.max(0, Math.min(remaining, TRANSITION_CAP - elapsed)));
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+    };
   }, [movement, settled, moving]);
 
   const phaseOf = (state: LayerState): string | undefined => {

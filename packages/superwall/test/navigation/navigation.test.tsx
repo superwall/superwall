@@ -644,6 +644,63 @@ describe("interrupting a transition", () => {
   });
 });
 
+const animate = (endTime: number) => {
+  Object.defineProperty(HTMLElement.prototype, "getAnimations", {
+    configurable: true,
+    value: () => [{ currentTime: 0, effect: { getComputedTiming: () => ({ endTime }) } }],
+  });
+};
+
+describe("how long a transition lasts", () => {
+  afterEach(() => {
+    Reflect.deleteProperty(HTMLElement.prototype, "getAnimations");
+  });
+
+  it("starts a transition without reading computed style", () => {
+    mount();
+    const read = vi.spyOn(window, "getComputedStyle");
+
+    fireEvent.click(screen.getByText("To plans"));
+    settle();
+
+    expect(read).not.toHaveBeenCalled();
+    expect(attribute("plans", "data-sw-settled")).toBe("");
+  });
+
+  it("stays unsettled for as long as the route's own animation runs", () => {
+    mount();
+    animate(800);
+
+    fireEvent.click(screen.getByText("To plans"));
+    act(() => vi.advanceTimersByTime(TRANSITION_MS));
+    expect(attribute("plans", "data-sw-settled")).toBeNull();
+
+    act(() => vi.advanceTimersByTime(800));
+    expect(attribute("plans", "data-sw-settled")).toBe("");
+  });
+
+  it("settles at once when every animation has already finished", () => {
+    mount();
+    animate(0);
+
+    fireEvent.click(screen.getByText("To plans"));
+    act(() => vi.advanceTimersByTime(50));
+    expect(attribute("plans", "data-sw-settled")).toBe("");
+  });
+
+  it("caps an animation that never ends", () => {
+    mount();
+    animate(Number.POSITIVE_INFINITY);
+
+    fireEvent.click(screen.getByText("To plans"));
+    act(() => vi.advanceTimersByTime(4900));
+    expect(attribute("plans", "data-sw-settled")).toBeNull();
+
+    act(() => vi.advanceTimersByTime(100));
+    expect(attribute("plans", "data-sw-settled")).toBe("");
+  });
+});
+
 describe("a route that disappears while it is on screen", () => {
   it("renders nothing for it rather than crashing the paywall", () => {
     const full: RouteMap = {
