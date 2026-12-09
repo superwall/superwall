@@ -86,14 +86,16 @@
  *   }
  */
 @media (prefers-reduced-motion: no-preference) {
-  [data-sw-route][data-sw-phase] {
+  [data-sw-route][data-sw-phase],
+  [data-sw-routes]::before {
     animation-duration: var(--sw-transition, 350ms);
     animation-timing-function: var(--sw-ease, cubic-bezier(0.28, 0.4, 0.08, 1));
     animation-fill-mode: forwards;
   }
 
   @supports (animation-timing-function: linear(0, 1)) {
-    [data-sw-route][data-sw-phase] {
+    [data-sw-route][data-sw-phase],
+    [data-sw-routes]::before {
       animation-timing-function: var(
         --sw-ease,
         linear(
@@ -148,15 +150,36 @@
   }
 
   [data-sw-route][data-sw-transition="push"][data-sw-phase="recede"] {
+    z-index: -1 !important;
     animation-name: sw-push-stack;
   }
 
   [data-sw-route][data-sw-transition="push"][data-sw-phase="return"] {
+    z-index: -1 !important;
     animation-name: sw-push-unstack;
   }
 
   [data-sw-route][data-sw-transition="push"][data-sw-phase="leave"] {
     animation-name: sw-push-leave;
+  }
+
+  [data-sw-routes]:has(> [data-sw-transition="push"][data-sw-phase="recede"])::before,
+  [data-sw-routes]:has(> [data-sw-transition="push"][data-sw-phase="return"])::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background-color: #000;
+    opacity: 0;
+  }
+
+  [data-sw-routes]:has(> [data-sw-transition="push"][data-sw-phase="recede"])::before {
+    animation-name: sw-push-dim;
+  }
+
+  [data-sw-routes]:has(> [data-sw-transition="push"][data-sw-phase="return"])::before {
+    animation-name: sw-push-undim;
   }
 
   [data-sw-route][data-sw-transition="slide"][data-sw-phase="enter"] {
@@ -229,24 +252,32 @@
 @keyframes sw-push-stack {
   from {
     transform: var(--sw-from-transform, translateX(0));
-    opacity: var(--sw-from-opacity, 1);
   }
 
   to {
     transform: translateX(max(-30%, -300px));
-    opacity: var(--sw-stack-dim, 0.925);
+  }
+}
+
+@keyframes sw-push-dim {
+  to {
+    opacity: calc(1 - var(--sw-stack-dim, 0.925));
   }
 }
 
 @keyframes sw-push-unstack {
   from {
     transform: var(--sw-from-transform, translateX(max(-30%, -300px)));
-    opacity: var(--sw-from-opacity, var(--sw-stack-dim, 0.925));
   }
 
   to {
     transform: translateX(0);
-    opacity: 1;
+  }
+}
+
+@keyframes sw-push-undim {
+  from {
+    opacity: calc(1 - var(--sw-stack-dim, 0.925));
   }
 }
 

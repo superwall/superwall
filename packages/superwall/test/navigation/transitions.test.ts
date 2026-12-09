@@ -52,7 +52,14 @@ const keyframeProperties = (name: string): string[] => {
 };
 
 const forTransition = (name: string) =>
-  animationRules().filter((rule) => rule.selector.includes(`[data-sw-transition="${name}"]`));
+  animationRules().filter(
+    (rule) =>
+      rule.selector.startsWith("[data-sw-route]") &&
+      rule.selector.includes(`[data-sw-transition="${name}"]`),
+  );
+
+const dimRules = () =>
+  animationRules().filter((rule) => rule.selector.startsWith("[data-sw-routes]:has("));
 
 const phase = (selector: string): string | undefined =>
   /\[data-sw-phase="([a-z]+)"\]/.exec(selector)?.[1];
@@ -118,7 +125,7 @@ describe("routes.css keeps each transition's layers coherent", () => {
   });
 
   it("animates push only on transform and opacity, which composite without repainting the page", () => {
-    const names = forTransition("push").flatMap((rule) =>
+    const names = [...forTransition("push"), ...dimRules()].flatMap((rule) =>
       rule.animation.split(",").map((one) => one.trim()),
     );
 
@@ -130,6 +137,30 @@ describe("routes.css keeps each transition's layers coherent", () => {
     }
     expect(css).not.toMatch(/box-shadow/);
     expect(css).not.toMatch(/filter:/);
+  });
+
+  it("dims the page behind a push with one overlay between the two pages", () => {
+    const rules = dimRules();
+
+    expect(rules.map((rule) => [phase(rule.selector), rule.animation]).toSorted()).toEqual([
+      ["recede", "sw-push-dim"],
+      ["return", "sw-push-undim"],
+    ]);
+    for (const rule of rules) {
+      expect(rule.selector).toContain('[data-sw-transition="push"]');
+      expect(rule.selector.endsWith("::before")).toBe(true);
+    }
+    expect(reducedMotionBlock).toMatch(
+      /:has\(> \[data-sw-transition="push"\]\[data-sw-phase="return"\]\)::before \{[^}]*z-index: 0;[^}]*pointer-events: none;/,
+    );
+    for (const behind of ["recede", "return"]) {
+      expect(reducedMotionBlock).toMatch(
+        new RegExp(
+          `\\[data-sw-transition="push"\\]\\[data-sw-phase="${behind}"\\] \\{\\s*z-index: -1 !important;`,
+        ),
+      );
+    }
+    expect(css).toMatch(/opacity: calc\(1 - var\(--sw-stack-dim, 0\.925\)\)/);
   });
 
   it("defaults the transition duration to TRANSITION_MS", () => {
