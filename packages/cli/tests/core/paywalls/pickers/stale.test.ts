@@ -25,14 +25,14 @@ function answering(pick: (opts: SelectOpts) => string | null): SelectOpts[] {
   return asked;
 }
 
-test("the prompt says removing forgets it locally, not on Superwall", async () => {
+test("the prompt says removing forgets it here and drops its shared folder, not the paywall on Superwall", async () => {
   const asked = answering((opts) => opts.options[0]?.value ?? null);
 
   await pickStaleOption(ORPHAN);
 
   const message = asked[0]?.message ?? "";
   assert.match(message, /`pro-upgrade` is bound to paywall 208540 but no longer exists on disk/);
-  assert.match(message, /only forgets it locally/);
+  assert.match(message, /forgets it here and takes its folder out of the app's shared source/);
   assert.match(message, /stays on Superwall/);
   assert.match(message, /keeps serving devices/);
   assert.doesNotMatch(message, /delete|deleted|removed from Superwall/i);
@@ -46,7 +46,7 @@ test("removing is the default, and the options say what each one costs", async (
   const opts = asked[0];
   assert.equal(opts?.options[0]?.label, "Remove the binding");
   assert.equal(opts?.initialValue, opts?.options[0]?.value);
-  assert.match(opts?.options[0]?.hint ?? "", /re-binds it on the next push/);
+  assert.match(opts?.options[0]?.hint ?? "", /its folder also leaves the app's shared source/);
   assert.equal(opts?.options[1]?.label, "Keep it");
 });
 

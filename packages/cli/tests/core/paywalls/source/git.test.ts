@@ -24,7 +24,7 @@ import {
 } from "@/core/paywalls/source/git";
 import type { SourceFile } from "@/core/paywalls/source/source";
 import { SourceLockUnreadableError } from "@/core/paywalls/source/scope";
-import { formatLock, type SurfaceBindings } from "@/core/paywalls/project/lock";
+import { formatLock, type LockFile, type SurfaceBindings } from "@/core/paywalls/project/lock";
 
 const dirs: string[] = [];
 
@@ -1210,6 +1210,52 @@ test("a paywall push also removes another surface folder deleted locally and unb
 
   assert.deepEqual(treeFiles(repo.dir), ["package.json", "paywalls/a/app/index.tsx", "superwall.lock"]);
   assert.equal(blob(repo.dir, "paywalls/a/app/index.tsx"), "a2\n");
+});
+
+const twoApps = (paywalls: Record<string, SurfaceBindings>) =>
+  file("superwall.lock", formatLock({ version: 1, apps: { ios: "42", android: "77" }, paywalls, funnels: {} }));
+
+test("a removed folder bound on two apps also leaves the repo's lock, so a pull gets no binding without a folder", async () => {
+  const repo = bareRepo();
+  const both: SurfaceBindings = { ios: { paywallId: "2" }, android: { paywallId: "5" } };
+  const base = seed(repo, [
+    file("package.json", "shared\n"),
+    file("paywalls/a/app/index.tsx", "a\n"),
+    file("paywalls/gone/app/index.tsx", "gone\n"),
+    twoApps({ a: bound("1"), gone: both }),
+  ]);
+
+  await pushSourceTree({
+    access: access(repo.remote),
+    base,
+    files: [file("package.json", "shared\n"), file("paywalls/a/app/index.tsx", "a\n"), twoApps({ a: bound("1") })],
+    message: projectMessage,
+  });
+
+  assert.deepEqual(treeFiles(repo.dir), ["package.json", "paywalls/a/app/index.tsx", "superwall.lock"]);
+  assert.deepEqual(Object.keys((JSON.parse(blob(repo.dir, "superwall.lock")) as LockFile).paywalls), ["a"]);
+});
+
+test("a paywall bound only on another app never lands in this app's repo, and never refuses a paywall push", async () => {
+  const repo = bareRepo();
+  const base = seed(repo, [
+    file("package.json", "shared\n"),
+    file("paywalls/a/app/index.tsx", "a\n"),
+    twoApps({ a: bound("1") }),
+  ]);
+  const files = [
+    file("package.json", "shared\n"),
+    file("paywalls/a/app/index.tsx", "a2\n"),
+    file("paywalls/c/app/index.tsx", "android only\n"),
+    twoApps({ a: bound("1"), c: { android: { paywallId: "5" } } }),
+  ];
+
+  await pushSourceTree({ access: access(repo.remote), base, files, message: messageFor("a", 8) });
+  assert.ok(!treeFiles(repo.dir).includes("paywalls/c/app/index.tsx"));
+  assert.equal(blob(repo.dir, "paywalls/a/app/index.tsx"), "a2\n");
+
+  await pushSourceTree({ access: access(repo.remote), base: headOf(repo.dir), files, message: projectMessage });
+  assert.ok(!treeFiles(repo.dir).includes("paywalls/c/app/index.tsx"));
 });
 
 test("a surface folder deleted locally but still bound in the lock stays in the repo", async () => {

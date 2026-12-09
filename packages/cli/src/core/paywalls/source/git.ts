@@ -270,6 +270,7 @@ export function materializeSourceTree(
           base: keepShared ? undefined : repoLock,
           application: options.application,
           added: options.added,
+          removed: options.removed,
         }),
       );
     } else {
@@ -428,7 +429,7 @@ export async function pushSourceTree(input: DirectPushInput): Promise<DirectPush
     const onRemote = head !== undefined && !base;
     const synced = base ? listSyncedSurfaces(dir) : [];
     const removed = base ? listRemovedSurfaces(synced, input.files, scope) : [];
-    const added = base ? listAddedSurfaces(synced, input.files, scope) : [];
+    const added = base ? listAddedSurfaces(synced, input.files, scope, application) : [];
     const local = onRemote
       ? await snapshotLocal(run, dir, input.files, scope, head, committing)
       : undefined;
@@ -499,6 +500,8 @@ export async function pushSourceTree(input: DirectPushInput): Promise<DirectPush
           scope,
           base,
           application,
+          removed,
+          added,
         });
         await confirmIncoming(parent ?? own, upstream);
       }
@@ -628,6 +631,8 @@ async function mergeUpstream(
     scope,
     base,
     application,
+    removed,
+    added,
   }: {
     run: Run;
     committing: NodeJS.ProcessEnv;
@@ -636,6 +641,8 @@ async function mergeUpstream(
     scope: SourceScope;
     base: string | undefined;
     application: string | undefined;
+    removed: readonly SurfaceScope[];
+    added: readonly SurfaceScope[];
   },
 ): Promise<void> {
   let failure: unknown;
@@ -672,7 +679,7 @@ async function mergeUpstream(
     const lock =
       mineLock === undefined
         ? theirsLock
-        : mergeLockText(theirsLock, mineLock, scope, { base: baseLock, application });
+        : mergeLockText(theirsLock, mineLock, scope, { base: baseLock, application, removed, added });
     await settle(run, dir, LOCK_FILE, lock);
   }
   for (const file of derived) {

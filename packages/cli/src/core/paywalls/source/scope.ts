@@ -103,6 +103,7 @@ export function mergeLockText(
     base?: string;
     application?: string;
     added?: readonly SurfaceScope[];
+    removed?: readonly SurfaceScope[];
   } = {},
 ): string {
   const own = readable(mine);
@@ -121,6 +122,7 @@ export function mergeLockText(
     base && "lock" in base ? base.lock : undefined,
     options.application,
     options.added,
+    options.removed,
   );
 }
 
@@ -140,12 +142,14 @@ export function listAddedSurfaces(
   synced: readonly SurfaceScope[],
   files: readonly SourceFile[],
   scope: SourceScope,
+  application: string | undefined,
 ): SurfaceScope[] {
+  if (scope.kind !== "project" || application === undefined) return [];
   const local = readLocal(files, scope);
   if (!local) return [];
   const inTree = new Set(synced.map(surfaceDirOf));
   return [...local.present.values()].filter(
-    (surface) => !isScope(surface, scope) && !inTree.has(surfaceDirOf(surface)) && local.bound(surface),
+    (surface) => !inTree.has(surfaceDirOf(surface)) && local.boundTo(surface, application),
   );
 }
 
@@ -155,7 +159,13 @@ const isScope = (surface: SurfaceScope, scope: SourceScope): boolean =>
 function readLocal(
   files: readonly SourceFile[],
   scope: SourceScope,
-): { present: Map<string, SurfaceScope>; bound: (surface: SurfaceScope) => boolean } | undefined {
+):
+  | {
+      present: Map<string, SurfaceScope>;
+      bound: (surface: SurfaceScope) => boolean;
+      boundTo: (surface: SurfaceScope, application: string) => boolean;
+    }
+  | undefined {
   if (scope.kind === "artifact") return undefined;
   const lockFile = files.find((file) => file.path === LOCK_FILE);
   if (!lockFile) return undefined;
@@ -167,9 +177,13 @@ function readLocal(
     const surface = surfaceOf(file.path);
     if (surface) present.set(surfaceDirOf(surface), surface);
   }
+  const entryOf = (surface: SurfaceScope) =>
+    (surface.kind === "paywall" ? lock.paywalls : lock.funnels)[surface.id];
   return {
     present,
-    bound: (surface) => Object.hasOwn(surface.kind === "paywall" ? lock.paywalls : lock.funnels, surface.id),
+    bound: (surface) => entryOf(surface) !== undefined,
+    boundTo: (surface, application) =>
+      Object.keys(entryOf(surface) ?? {}).some((platform) => lock.apps[platform] === application),
   };
 }
 
@@ -230,6 +244,7 @@ function mergeLocks(
   base?: LockFile,
   application?: string,
   added: readonly SurfaceScope[] = [],
+  removed: readonly SurfaceScope[] = [],
 ): string {
   const section = (lock: LockFile, kind: SurfaceKind) => (kind === "paywall" ? lock.paywalls : lock.funnels);
   const conflicting = new Set(
@@ -249,6 +264,14 @@ function mergeLocks(
     funnels: { ...other.funnels },
   };
   if (base && application !== undefined) dropRemoved(merged, own, base, application);
+  for (const surface of removed) {
+    const target = section(merged, surface.kind);
+    const theirs = target[surface.id];
+    const synced = base === undefined ? undefined : section(base, surface.kind)[surface.id];
+    if (theirs !== undefined && (synced === undefined || sameBindings(theirs, synced))) {
+      delete target[surface.id];
+    }
+  }
   const origins = { ...other.origins };
   const surfaces = scope.kind === "project" ? added : [scope, ...added];
   for (const surface of surfaces) {
