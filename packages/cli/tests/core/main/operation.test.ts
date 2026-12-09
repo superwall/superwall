@@ -70,6 +70,7 @@ const SPEC: DocOperation[] = [
         fields: [
           { name: "amount", type: "integer", required: true },
           { name: "currency", type: "string", required: true },
+          { name: "period", type: "object", required: false, fields: [{ name: "count", type: "integer", required: false }] },
         ],
       },
     ],
@@ -345,6 +346,19 @@ test("an operation's help names the keys of its object flags", async () => {
   assert.match(help, /\n\s+ {2}meta <object> *\n/);
   assert.match(help, /\n\s+ {4}note <string> *\n/);
   assert.doesNotMatch(help, /--variant-id/);
+  assert.doesNotMatch(help, /--weights\.|keys one by one/);
+});
+
+test("an operation's help draws an object flag's keys as dotted flags and says how to set it", async () => {
+  const help = (await products.help(["update"])).replace(/\x1b\[[0-9;]*m/g, "");
+  assert.match(help, /\n {2}--trial-price <object>/);
+  assert.match(help, /\n {2}--trial-price\.amount <integer>\s+required/);
+  assert.match(help, /\n {2}--trial-price\.currency <string>\s+required/);
+  assert.match(help, /\n {2}--trial-price\.period <object>/);
+  assert.match(help, /\n {2}--trial-price\.period\.count <integer>/);
+  assert.match(help, /Set an object flag's keys one by one with dots: --trial-price\.amount 1\./);
+  assert.match(help, /Or pass the whole object as JSON: --trial-price '\{"amount":1\}'\./);
+  assert.match(help, /null clears an object flag that takes null\./);
 });
 
 test("apps update --bundle-id asks first when reported builds would run in test mode", async () => {
@@ -805,7 +819,7 @@ test("products update parses --trial-price from the command line: key=value refu
     assert.equal(calls.length, 0, given);
     assert.match(
       (out.json as any).error.message,
-      /^--trial-price takes an object, .*--trial-price\.amount <integer> --trial-price\.currency <string>, or pass it as JSON\. Nothing was sent\.$/,
+      /^--trial-price takes an object, .*--trial-price\.amount <integer> --trial-price\.currency <string> --trial-price\.period <object>, or pass it as JSON\. Nothing was sent\.$/,
     );
     assert.equal(process.exitCode, 1);
   }
