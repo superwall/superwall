@@ -223,6 +223,11 @@
     animation-name: sw-push-unstack;
   }
 
+  [data-sw-route][data-sw-state="behind"][data-sw-phase="recede"]
+    ~ [data-sw-route][data-sw-state="exiting"][data-sw-transition="push"][data-sw-phase="recede"] {
+    animation-name: sw-push-cover;
+  }
+
   [data-sw-route][data-sw-transition="push"][data-sw-state="behind"]:not([data-sw-phase]):not(
       [data-sw-settled]
     ) {
@@ -309,6 +314,18 @@
   to {
     transform: translateX(max(-30%, -300px));
     opacity: var(--sw-stack-dim, 0.9);
+  }
+}
+
+@keyframes sw-push-cover {
+  from {
+    transform: var(--sw-from-transform, translateX(0));
+    opacity: var(--sw-from-opacity, 1);
+  }
+
+  to {
+    transform: translateX(max(-30%, -300px));
+    opacity: var(--sw-from-opacity, 1);
   }
 }
 

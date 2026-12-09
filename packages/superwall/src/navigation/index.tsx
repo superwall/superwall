@@ -153,6 +153,7 @@ type Nav = {
   direction: Direction;
   transition?: Transition;
   sync: QueryHistory | "skip";
+  interrupted?: boolean;
   /** The `reset` this state came from; page views wait for the latest one to commit. */
   reset?: number;
 };
@@ -315,6 +316,7 @@ const Router = ({
   const layers = React.useRef<HTMLDivElement>(null);
   const resets = React.useRef(0);
   const landing = React.useRef<number | undefined>(undefined);
+  const inTransition = React.useRef(false);
 
   const top = entries[entries.length - 1];
 
@@ -340,6 +342,7 @@ const Router = ({
         return;
       }
       const key = nextKey.current++;
+      const interrupted = inTransition.current;
       landing.current = undefined;
       freeze(layers.current);
       setNav((current) => {
@@ -352,6 +355,7 @@ const Router = ({
               : current.entries[current.entries.length - 1],
           direction: "forward",
           sync: keep === undefined ? "push" : "replace",
+          interrupted,
         };
       });
     };
@@ -451,7 +455,6 @@ const Router = ({
     };
   }, [session]);
 
-  const inTransition = React.useRef(false);
   React.useEffect(
     () =>
       session.on("back_button_input", () => {
@@ -629,7 +632,9 @@ const Router = ({
     if (state === "active") return direction === "back" ? "return" : "enter";
     if (state === "exiting") return direction === "back" ? "leave" : "recede";
     if (state === "behind") {
-      return direction === "forward" && !(exiting && moving === "push") ? "recede" : undefined;
+      return direction === "forward" && !(exiting && moving === "push" && !nav.interrupted)
+        ? "recede"
+        : undefined;
     }
     return undefined;
   };

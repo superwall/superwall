@@ -401,6 +401,25 @@ describe("PaywallRouter", () => {
     expect(attribute("index", "data-sw-settled")).toBe("");
   });
 
+  it("keeps the page under a push replace receding when the push it was in had not landed", () => {
+    mount({
+      routes: {
+        index: { default: Index },
+        plans: { default: SwapToGoals },
+        "onboarding/goals": { default: Deep },
+      },
+    });
+    fireEvent.click(screen.getByText("To plans"));
+
+    fireEvent.click(screen.getByText("Swap"));
+
+    expect(attribute("index", "data-sw-phase")).toBe("recede");
+    expect(attribute("plans", "data-sw-phase")).toBe("recede");
+    expect(attribute("onboarding/goals", "data-sw-phase")).toBe("enter");
+    settle();
+    expect(attribute("index", "data-sw-settled")).toBe("");
+  });
+
   it("lets the page under a slide replace recede with the one it covers", () => {
     mount({
       routes: {

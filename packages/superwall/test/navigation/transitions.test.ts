@@ -162,7 +162,12 @@ describe("routes.css keeps each transition's layers coherent", () => {
 
   it("moves both layers for push and slide, which is what makes them read as one gesture", () => {
     for (const name of ["push", "slide"]) {
-      expect(phasesOf(name).toSorted()).toEqual(["enter", "leave", "recede", "return"]);
+      expect([...new Set(phasesOf(name))].toSorted()).toEqual([
+        "enter",
+        "leave",
+        "recede",
+        "return",
+      ]);
     }
   });
 
@@ -215,6 +220,7 @@ describe("routes.css keeps each transition's layers coherent", () => {
     );
 
     expect(names.toSorted()).toEqual([
+      "sw-push-cover",
       "sw-push-enter",
       "sw-push-leave",
       "sw-push-stack",
@@ -249,6 +255,13 @@ describe("routes.css keeps each transition's layers coherent", () => {
     expect(reducedMotionBlock).toMatch(
       /\[data-sw-route\]\[data-sw-transition="push"\]\[data-sw-state="behind"\]:not\(\[data-sw-phase\]\):not\(\s*\[data-sw-settled\]\s*\) \{\s*visibility: hidden;\s*\}/,
     );
+  });
+
+  it("slides a page the replace covers over a still-receding page without fading it", () => {
+    expect(reducedMotionBlock).toMatch(
+      /\[data-sw-route\]\[data-sw-state="behind"\]\[data-sw-phase="recede"\]\s*~ \[data-sw-route\]\[data-sw-state="exiting"\]\[data-sw-transition="push"\]\[data-sw-phase="recede"\] \{\s*animation-name: sw-push-cover;/,
+    );
+    expect(keyframeProperties("sw-push-cover").toSorted()).toEqual(["opacity", "transform"]);
   });
 
   it("follows UIKit's push and pop to within 1.5px on a 402pt screen", () => {
