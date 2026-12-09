@@ -58,21 +58,12 @@ const forTransition = (name: string) =>
       rule.selector.includes(`[data-sw-transition="${name}"]`),
   );
 
-const dimRules = () =>
-  animationRules().filter(
-    (rule) =>
-      rule.selector.startsWith("[data-sw-routes]:has(") && rule.selector.endsWith("::before"),
-  );
-
-const shadowRules = () =>
-  animationRules().filter(
-    (rule) =>
-      rule.selector.startsWith("[data-sw-routes]:has(") && rule.selector.endsWith("::after"),
-  );
-
-/** The default curve, as the linear() stops routes.css declares. */
+/** Push's curve, as the linear() stops routes.css declares for it. */
 const curve = ((): [number, number][] => {
-  const body = /--sw-ease,\s*linear\(([^)]*)\)/.exec(reducedMotionBlock)?.[1] ?? "";
+  const body =
+    /\[data-sw-transition="push"\]\[data-sw-phase\] \{\s*animation-timing-function: var\(\s*--sw-ease,\s*linear\(([^)]*)\)/.exec(
+      reducedMotionBlock,
+    )?.[1] ?? "";
   const stops = body.split(",").map((stop) => stop.trim().split(/\s+/));
   return stops.map(([value, at], index) => [
     at ? Number.parseFloat(at) / 100 : index === 0 ? 0 : 1,
@@ -224,36 +215,33 @@ describe("routes.css keeps each transition's layers coherent", () => {
   });
 
   it("animates push only on transform and opacity, which composite without repainting the page", () => {
-    const names = [...forTransition("push"), ...dimRules()].flatMap((rule) =>
+    const names = forTransition("push").flatMap((rule) =>
       rule.animation.split(",").map((one) => one.trim()),
     );
 
-    expect(names.length).toBeGreaterThan(0);
+    expect(names.toSorted()).toEqual([
+      "sw-push-enter",
+      "sw-push-leave",
+      "sw-push-stack",
+      "sw-push-unstack",
+    ]);
     for (const name of names) {
       for (const property of keyframeProperties(name)) {
         expect(["transform", "opacity"]).toContain(property);
       }
     }
-    expect(css).not.toMatch(/box-shadow/);
     expect(css).not.toMatch(/filter:/);
+    expect(css).not.toMatch(/::before|::after/);
   });
 
-  it("dims the page behind a push with one overlay that travels with the top page", () => {
-    const rules = dimRules();
-
-    expect(rules.map((rule) => [phase(rule.selector), rule.animation]).toSorted()).toEqual([
-      ["recede", "sw-push-dim"],
-      ["return", "sw-push-undim"],
-    ]);
-    for (const rule of rules) {
-      expect(rule.selector).toContain('[data-sw-transition="push"]');
-      expect(rule.selector.endsWith("::before")).toBe(true);
-    }
+  it("dims the page behind by fading it over black, read from the page's own --sw-stack-dim", () => {
+    expect(keyframeProperties("sw-push-stack")).toEqual(["transform", "opacity"]);
+    expect(css).toMatch(/opacity: var\(--sw-stack-dim, 0\.9\);/);
+    expect(css).toMatch(/opacity: var\(--sw-from-opacity, var\(--sw-stack-dim, 0\.9\)\);/);
     expect(reducedMotionBlock).toMatch(
-      /:has\(> \[data-sw-transition="push"\]\[data-sw-phase="return"\]\)::before \{[^}]*z-index: 2147483647;[^}]*pointer-events: none;/,
+      /\[data-sw-routes\]:has\(\s*> \[data-sw-transition="push"\]\[data-sw-phase="recede"\],\s*> \[data-sw-transition="push"\]\[data-sw-phase="return"\]\s*\) \{\s*background-color: rgb\(from var\(--sw-background, Canvas\) 0 0 0\);/,
     );
-    expect(css).not.toMatch(/z-index: -1/);
-    expect(css).toMatch(/opacity: calc\(1 - var\(--sw-stack-dim, 0\.9\)\)/);
+    expect(css).not.toMatch(/z-index/);
   });
 
   it("follows UIKit's push and pop to within 1.5px on a 402pt screen", () => {
@@ -262,48 +250,27 @@ describe("routes.css keeps each transition's layers coherent", () => {
     expect(nativeGap(NATIVE_POP, (progress) => 402 * progress)).toBeLessThanOrEqual(1.5);
   });
 
-  it("draws UIKit's edge shadow beside the top page, at one strength as it moves", () => {
-    const rules = shadowRules();
-
-    expect(rules.map((rule) => [phase(rule.selector), rule.animation]).toSorted()).toEqual([
-      ["recede", "sw-push-shadow"],
-      ["return", "sw-push-unshadow"],
-    ]);
+  it("keeps slide and the other transitions on the shared curve", () => {
     expect(reducedMotionBlock).toMatch(
-      /to left,\s*rgb\(0 0 0 \/ 1\.9%\),[^;]*transparent 28px\s*\)/,
+      /\[data-sw-route\]\[data-sw-phase\] \{\s*animation-duration: var\(--sw-transition, 500ms\);\s*animation-timing-function: var\(--sw-ease, cubic-bezier\(0\.28, 0\.4, 0\.08, 1\)\);/,
     );
-    for (const name of ["sw-push-shadow", "sw-push-unshadow"]) {
-      const at = css.indexOf(`@keyframes ${name} {`);
-      const body = css.slice(at, css.indexOf("\n}\n", at));
-      expect([...body.matchAll(/^\s+([a-z-]+):/gm)].map((match) => match[1])).toEqual([
-        "transform",
-        "transform",
-      ]);
+    expect(reducedMotionBlock).toMatch(/linear\(\s*0,\s*0\.019 2\.5%/);
+  });
+
+  it("gives the top page a static edge shadow, never an animated one", () => {
+    expect(reducedMotionBlock).toMatch(
+      /\[data-sw-transition="push"\]\[data-sw-phase="enter"\],\s*\[data-sw-route\]\[data-sw-transition="push"\]\[data-sw-phase="leave"\] \{\s*box-shadow: [^;]+;/,
+    );
+    for (const name of ["sw-push-enter", "sw-push-leave", "sw-push-stack", "sw-push-unstack"]) {
+      expect(keyframeProperties(name)).not.toContain("box-shadow");
     }
   });
 
-  it("rounds the top page like UIKit's card while it moves, and only then", () => {
-    expect(reducedMotionBlock).toMatch(
-      /\[data-sw-transition="push"\]\[data-sw-phase="enter"\],\s*\[data-sw-route\]\[data-sw-transition="push"\]\[data-sw-phase="leave"\] \{\s*border-radius: var\(--sw-push-radius, 62px\);/,
-    );
+  it("rounds the top page only when --sw-push-radius asks for it", () => {
+    expect(reducedMotionBlock).toMatch(/border-radius: var\(--sw-push-radius, 0\);/);
     expect(css.slice(0, css.indexOf("@media (prefers-reduced-motion"))).not.toMatch(
       /border-radius/,
     );
-  });
-
-  it("keeps the overlay's edge on the top page's edge, so it never covers the page on top", () => {
-    const travel = (name: string): string[] => {
-      const at = css.indexOf(`@keyframes ${name} {`);
-      const body = css.slice(at, css.indexOf("\n}\n", at));
-      return [...body.matchAll(/translateX\((-?\d+%?)\)/g)].map((match) => match[1]);
-    };
-
-    expect(travel("sw-push-enter")).toEqual(["100%"]);
-    expect(travel("sw-push-dim")).toEqual(["0", "-100%"]);
-    expect(travel("sw-push-leave")).toEqual(["0", "100%"]);
-    expect(travel("sw-push-undim")).toEqual(["-100%", "0"]);
-    expect(travel("sw-push-shadow")).toEqual(["0", "-100%"]);
-    expect(travel("sw-push-unshadow")).toEqual(["-100%", "0"]);
   });
 
   it("defaults the transition duration to TRANSITION_MS", () => {
