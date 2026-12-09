@@ -239,9 +239,15 @@ describe("routes.css keeps each transition's layers coherent", () => {
     expect(css).not.toMatch(/z-index/);
   });
 
-  it("hides the page two below a push back, so only black shows through the returning page", () => {
+  it("skips the dim where the stack cannot turn black, so a light page never fades toward white", () => {
     expect(reducedMotionBlock).toMatch(
-      /\[data-sw-route\]\[data-sw-transition="push"\]\[data-sw-state="behind"\]\[data-sw-direction="back"\] \{\s*visibility: hidden;\s*\}/,
+      /@supports not \(\(color: rgb\(from red 0 0 0\)\) and selector\(:has\(a\)\)\) \{\s*\[data-sw-route\]\[data-sw-transition="push"\] \{\s*--sw-stack-dim: 1;\s*\}\s*\}/,
+    );
+  });
+
+  it("hides a page under the moving pair of a push back or replace, so only black shows through", () => {
+    expect(reducedMotionBlock).toMatch(
+      /\[data-sw-route\]\[data-sw-transition="push"\]\[data-sw-state="behind"\]:not\(\[data-sw-phase\]\):not\(\s*\[data-sw-settled\]\s*\) \{\s*visibility: hidden;\s*\}/,
     );
   });
 

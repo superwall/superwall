@@ -209,6 +209,12 @@
     background-color: rgb(from var(--sw-background, Canvas) 0 0 0);
   }
 
+  @supports not ((color: rgb(from red 0 0 0)) and selector(:has(a))) {
+    [data-sw-route][data-sw-transition="push"] {
+      --sw-stack-dim: 1;
+    }
+  }
+
   [data-sw-route][data-sw-transition="push"][data-sw-phase="recede"] {
     animation-name: sw-push-stack;
   }
@@ -217,7 +223,9 @@
     animation-name: sw-push-unstack;
   }
 
-  [data-sw-route][data-sw-transition="push"][data-sw-state="behind"][data-sw-direction="back"] {
+  [data-sw-route][data-sw-transition="push"][data-sw-state="behind"]:not([data-sw-phase]):not(
+      [data-sw-settled]
+    ) {
     visibility: hidden;
   }
 

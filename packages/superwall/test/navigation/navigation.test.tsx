@@ -86,6 +86,24 @@ const Deep = () => {
   );
 };
 
+const SwapToGoals = () => {
+  const router = useRouter();
+  return (
+    <button type="button" onClick={() => router.replace("onboarding/goals")}>
+      Swap
+    </button>
+  );
+};
+
+const SwapToTerms = () => {
+  const router = useRouter();
+  return (
+    <button type="button" onClick={() => router.replace("terms")}>
+      Swap
+    </button>
+  );
+};
+
 const Terms = () => {
   const router = useRouter();
   return (
@@ -359,6 +377,44 @@ describe("PaywallRouter", () => {
     expect(attribute("plans", "data-sw-phase")).toBe("return");
     settle();
     expect(attribute("index", "data-sw-settled")).toBe("");
+  });
+
+  it("keeps the page under a push replace from receding, so routes.css can hide it", () => {
+    mount({
+      routes: {
+        index: { default: Index },
+        plans: { default: SwapToGoals },
+        "onboarding/goals": { default: Deep },
+      },
+    });
+    tap("To plans");
+
+    fireEvent.click(screen.getByText("Swap"));
+
+    expect(attribute("index", "data-sw-state")).toBe("behind");
+    expect(attribute("index", "data-sw-transition")).toBe("push");
+    expect(attribute("index", "data-sw-phase")).toBeNull();
+    expect(attribute("index", "data-sw-settled")).toBeNull();
+    expect(attribute("plans", "data-sw-phase")).toBe("recede");
+    expect(attribute("onboarding/goals", "data-sw-phase")).toBe("enter");
+    settle();
+    expect(attribute("index", "data-sw-settled")).toBe("");
+  });
+
+  it("lets the page under a slide replace recede with the one it covers", () => {
+    mount({
+      routes: {
+        index: { default: Index },
+        plans: { default: SwapToTerms, transition: "slide" },
+        terms: { default: Terms, transition: "slide" },
+      },
+    });
+    tap("To plans");
+
+    fireEvent.click(screen.getByText("Swap"));
+
+    expect(attribute("index", "data-sw-phase")).toBe("recede");
+    settle();
   });
 
   it("puts the incoming route on top when going forward", () => {

@@ -628,7 +628,9 @@ const Router = ({
     if (settled) return undefined;
     if (state === "active") return direction === "back" ? "return" : "enter";
     if (state === "exiting") return direction === "back" ? "leave" : "recede";
-    if (state === "behind") return direction === "forward" ? "recede" : undefined;
+    if (state === "behind") {
+      return direction === "forward" && !(exiting && moving === "push") ? "recede" : undefined;
+    }
     return undefined;
   };
 
