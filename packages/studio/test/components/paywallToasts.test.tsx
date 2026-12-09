@@ -108,6 +108,22 @@ describe("PaywallToasts", () => {
     expect(await screen.findByText(/purchase failed\./)).toBeTruthy();
   });
 
+  it("warns when the Stripe payment domains are not set up as a Stripe sheet opens", async () => {
+    const sheets = createPurchaseSheetStore(() => ({
+      platform: "iOS",
+      web: true,
+      place: { where: "app", teleported: false },
+      paymentDomains: { stripe: "not_configured" },
+    }));
+    const delegate = createStudioDelegate(undefined, undefined, sheets);
+    render(<PaywallToasts surfaceKey="a/pro" />);
+    await act(async () => {
+      void delegate.purchase({ reference: "annual", productId: "test:price_1", variables: {} });
+    });
+    expect(await screen.findByText(/no Stripe keys/)).toBeTruthy();
+    await act(async () => sheets.settle("completed"));
+  });
+
   it("asks you whether a restore finds anything", async () => {
     const delegate = mount();
     let outcome: string | undefined;

@@ -1,6 +1,8 @@
 import * as React from "react";
 import type { HostProduct, PurchaseOutcome } from "@superwall/host";
+import type { PaymentDomains } from "./contract";
 import type { StudioCheckout } from "./surfaces";
+import { paymentDomainWarning } from "./paymentDomains";
 import type { PreviewPlace, TeleportTracker } from "./teleport";
 
 export type PurchaseSheetKind =
@@ -18,6 +20,7 @@ export type PurchaseSheetContext = {
   checkout?: StudioCheckout;
   applePayOff?: boolean;
   appName?: string;
+  paymentDomains?: PaymentDomains;
 };
 
 export type PurchaseSheet = {
@@ -28,6 +31,8 @@ export type PurchaseSheet = {
   appName?: string;
   wallet?: boolean;
   inBrowser?: boolean;
+  teleported?: boolean;
+  domainWarning?: string;
 };
 
 const STRIPE_PRODUCT = /^(stripe\|)?(test|live):price_[^:]+/;
@@ -54,6 +59,7 @@ export type PurchaseSheetStore = {
   open: (product: HostProduct) => Promise<PurchaseOutcome>;
   settle: (outcome: PurchaseOutcome) => void;
   acknowledge: () => void;
+  placeChanged: (place: PreviewPlace) => void;
   reset: () => void;
 };
 
@@ -68,6 +74,7 @@ export const createPurchaseSheetStore = (
 ): PurchaseSheetStore => {
   let sheet: PurchaseSheet | undefined;
   let purchased: PurchaseSheet | undefined;
+  let inSafari: PurchaseSheet | undefined;
   let answer: ((outcome: PurchaseOutcome) => void) | undefined;
   let opened = 0;
   const listeners = new Set<() => void>();
@@ -77,7 +84,8 @@ export const createPurchaseSheetStore = (
   const settle = (outcome: PurchaseOutcome) => {
     const resolve = answer;
     if (resolve === undefined) return;
-    if (outcome === "completed" && sheet?.kind !== "appStore" && sheet?.inBrowser !== true) {
+    if (outcome === "completed" && sheet?.teleported === true) inSafari = sheet;
+    else if (outcome === "completed" && sheet?.kind !== "appStore" && sheet?.inBrowser !== true) {
       purchased = sheet;
     }
     sheet = undefined;
@@ -97,16 +105,21 @@ export const createPurchaseSheetStore = (
     open: (product) => {
       settle("abandoned");
       purchased = undefined;
+      inSafari = undefined;
       const current = context();
       opened += 1;
+      const kind = sheetFor(product.productId, current);
+      const domainWarning = paymentDomainWarning(current.paymentDomains, kind);
       sheet = {
         id: opened,
-        kind: sheetFor(product.productId, current),
+        kind,
         product,
         platform: current.platform,
         wallet: current.platform === "iOS" && current.applePayOff !== true,
         ...(current.web || current.place.where === "browser" ? { inBrowser: true } : {}),
+        ...(!current.web && current.place.where === "browser" ? { teleported: true } : {}),
         ...(current.appName === undefined ? {} : { appName: current.appName }),
+        ...(domainWarning === undefined ? {} : { domainWarning }),
       };
       const outcome = new Promise<PurchaseOutcome>((resolve) => {
         answer = resolve;
@@ -120,8 +133,15 @@ export const createPurchaseSheetStore = (
       purchased = undefined;
       notify();
     },
+    placeChanged: (place) => {
+      if (place.where !== "app" || inSafari === undefined) return;
+      purchased = inSafari;
+      inSafari = undefined;
+      notify();
+    },
     reset: () => {
       settle("abandoned");
+      inSafari = undefined;
       if (purchased === undefined) return;
       purchased = undefined;
       notify();
@@ -141,5 +161,9 @@ export const usePurchaseSheets = (
     [tracker],
   );
   React.useEffect(() => store.reset, [store, resetKey]);
+  React.useEffect(
+    () => tracker.subscribe(() => store.placeChanged(tracker.getSnapshot())),
+    [store, tracker],
+  );
   return store;
 };

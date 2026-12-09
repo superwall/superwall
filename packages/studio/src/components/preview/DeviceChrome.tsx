@@ -158,6 +158,7 @@ export const DeviceChrome = ({
   landscape,
   theme,
   backTo,
+  onBack,
 }: {
   spec: DeviceChromeSpec;
   width: number;
@@ -165,6 +166,7 @@ export const DeviceChrome = ({
   landscape: boolean;
   theme: "light" | "dark";
   backTo?: string;
+  onBack?: () => void;
 }) => {
   const ink = theme === "dark" ? "rgba(255,255,255,0.95)" : "rgba(0,0,0,0.95)";
   const sidePadding = Math.max(28, spec.radius * 0.6);
@@ -194,10 +196,16 @@ export const DeviceChrome = ({
           <span style={backTo === undefined ? undefined : { marginTop: -8 }}>9:41</span>
           <StatusCluster />
           {backTo !== undefined && (
-            <span
-              className="absolute flex items-center"
+            <button
+              type="button"
+              className={`absolute flex cursor-default items-center border-0 bg-transparent p-0 ${onBack === undefined ? "" : "pointer-events-auto"}`}
               data-testid="status-breadcrumb"
+              onClick={onBack}
+              onPointerDown={(event) => event.stopPropagation()}
+              disabled={onBack === undefined}
               style={{
+                color: "inherit",
+                fontFamily: "inherit",
                 left: 16,
                 top: spec.statusBarHeight / 2 + 3,
                 gap: 3,
@@ -211,7 +219,7 @@ export const DeviceChrome = ({
                 <path d="M6.5 0.5v8L0.5 4.5Z" fill="currentColor" />
               </svg>
               {backTo}
-            </span>
+            </button>
           )}
         </div>
       )}

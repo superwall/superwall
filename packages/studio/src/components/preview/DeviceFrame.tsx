@@ -9,7 +9,7 @@ import { SAFARI_LOAD_MS, SafariScreen, useLoaded } from "./SafariBar";
 import { PurchaseSheet } from "../sheets/PurchaseSheet";
 import type { BrowserLayout, DeviceChromeSpec } from "../../lib/devices";
 import { presentationRect, type StudioPresentation } from "../../lib/presentation";
-import type { PurchaseSheetStore } from "../../lib/purchaseSheet";
+import type { PurchaseSheet as OpenedSheet, PurchaseSheetStore } from "../../lib/purchaseSheet";
 
 const SWAP_DELAY_MS = 250;
 
@@ -104,6 +104,9 @@ const NOTHING = () => undefined;
 const usePurchased = (store: PurchaseSheetStore | undefined) =>
   React.useSyncExternalStore(store?.subscribe ?? NO_STORE, store?.getPurchased ?? NOTHING);
 
+const afterSwitch = (purchase: OpenedSheet): boolean =>
+  purchase.kind === "hosted" || purchase.teleported === true;
+
 const Purchased = ({ store, theme }: { store: PurchaseSheetStore; theme: "light" | "dark" }) => {
   const purchased = usePurchased(store);
   const last = React.useRef(purchased);
@@ -117,14 +120,14 @@ const Purchased = ({ store, theme }: { store: PurchaseSheetStore; theme: "light"
   }, [purchased]);
   const [backInApp, setBackInApp] = React.useState<number | undefined>(undefined);
   React.useEffect(() => {
-    if (purchased?.kind !== "hosted") return;
+    if (purchased === undefined || !afterSwitch(purchased)) return;
     const id = purchased.id;
     const timer = setTimeout(() => setBackInApp(id), reducedMotion() ? 0 : SWITCH_MS);
     return () => clearTimeout(timer);
   }, [purchased]);
   const visible = purchased ?? (last.current?.id === gone ? undefined : last.current);
   if (visible === undefined) return null;
-  if (visible.kind === "hosted" && backInApp !== visible.id) return null;
+  if (afterSwitch(visible) && backInApp !== visible.id) return null;
   return (
     <PurchasedAlert
       key={visible.id}
@@ -350,6 +353,7 @@ export const DeviceFrame = ({
   };
 
   const visible = frames.findLast((frame) => frame.ready);
+  const [backs, setBacks] = React.useState(0);
 
   const layout = shownBrowser.layout;
   const pageRef = React.useRef<HTMLDivElement>(null);
@@ -452,6 +456,7 @@ export const DeviceFrame = ({
               }`}
               title={title}
               src={frame.src}
+              backs={backs}
               width={page.width}
               height={page.height}
               onLoad={() => {
@@ -506,6 +511,9 @@ export const DeviceFrame = ({
             landscape={landscape}
             theme={hostedOpen ? "light" : theme}
             {...(crumb === undefined ? {} : { backTo: crumb })}
+            {...(!hostedOpen && layout !== undefined && crumb !== undefined
+              ? { onBack: () => setBacks((count) => count + 1) }
+              : {})}
           />
         </div>
       )}

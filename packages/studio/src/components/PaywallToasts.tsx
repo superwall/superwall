@@ -351,6 +351,13 @@ const ask = <T,>(
     );
   });
 
+const showDomainWarning = (warning: string) =>
+  toast.custom(() => (
+    <Toast action="purchase" tone="warning">
+      {warning}
+    </Toast>
+  ));
+
 export const createStudioDelegate = (
   reminderTarget: () => ReminderTarget = () => DEFAULT_TARGET,
   tracker: TeleportTracker = createTeleportTracker(),
@@ -371,11 +378,15 @@ export const createStudioDelegate = (
     const notice = noticeFor(message);
     if (notice) toast.custom(() => <Notice notice={notice} />);
   },
-  purchase: (product) =>
-    sheets.open(product).then((outcome) => {
-      if (outcome !== "completed") showPurchaseOutcome(outcome, product.productId);
-      return outcome;
-    }),
+  purchase: (product) => {
+    const outcome = sheets.open(product);
+    const warning = sheets.getSnapshot()?.domainWarning;
+    if (warning !== undefined) showDomainWarning(warning);
+    return outcome.then((settled) => {
+      if (settled !== "completed") showPurchaseOutcome(settled, product.productId);
+      return settled;
+    });
+  },
   restore: () => ask("restore", "restore", "purchases", RESTORE),
   close: () => {},
   openUrl: () => {},

@@ -768,26 +768,42 @@ test("samples carry the app's name, live properties and the products its project
       ? { status: 200, body: { properties: { osVersion: "18.0" }, live: true } }
       : url.startsWith("/v2/users/properties-sample?application_id=42")
         ? { status: 200, body: { properties: { plan: "free" } } }
-        : url.startsWith("/v2/projects")
-          ? { status: 200, body: PROJECTS }
-          : url.startsWith("/v2/products?project_id=9")
-            ? {
-                status: 200,
-                body: {
-                  data: [
-                    {
-                      identifier: "pro_annual",
-                      name: "Pro Annual",
-                      platform: "ios",
-                      store: "app_store",
-                      price: { amount: 5999, currency: "USD" },
-                    },
-                    { identifier: "grant", platform: "promotional", store: null },
-                    { price: { amount: 100, currency: "USD" } },
-                  ],
-                },
-              }
-            : undefined;
+        : url.startsWith("/v2/stripe/payment-method-domains?application_id=42")
+          ? {
+              status: 200,
+              body: {
+                stripe: "configured",
+                domains: [
+                  {
+                    domain: "acme.superwall.app",
+                    livemode: true,
+                    enabled: false,
+                    apple_pay: "inactive",
+                    reason: "not registered",
+                  },
+                ],
+              },
+            }
+          : url.startsWith("/v2/projects")
+            ? { status: 200, body: PROJECTS }
+            : url.startsWith("/v2/products?project_id=9")
+              ? {
+                  status: 200,
+                  body: {
+                    data: [
+                      {
+                        identifier: "pro_annual",
+                        name: "Pro Annual",
+                        platform: "ios",
+                        store: "app_store",
+                        price: { amount: 5999, currency: "USD" },
+                      },
+                      { identifier: "grant", platform: "promotional", store: null },
+                      { price: { amount: 100, currency: "USD" } },
+                    ],
+                  },
+                }
+              : undefined;
   const project = boundProject();
 
   const samples = await createStudioActions(framework, project).samples?.();
@@ -802,6 +818,12 @@ test("samples carry the app's name, live properties and the products its project
     grant: {},
   });
   assert.equal(samples?.appName, "Acme");
+  assert.deepEqual(samples?.paymentDomains, {
+    stripe: "configured",
+    domains: [
+      { domain: "acme.superwall.app", livemode: true, ready: false, reason: "not registered" },
+    ],
+  });
   assert.equal(samples?.unreachable, undefined);
 });
 
@@ -824,6 +846,7 @@ test("samples say why the products could not be read, and keep the properties", 
   assert.equal(samples?.products, undefined);
   assert.equal(samples?.appName, "Acme");
   assert.match(samples?.unreachable ?? "", /500/);
+  assert.ok(samples?.paymentDomains !== undefined && "unreachable" in samples.paymentDomains);
 });
 
 test("a build that throws something other than an Error still fails the action with it", async () => {

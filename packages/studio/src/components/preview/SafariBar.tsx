@@ -2,7 +2,7 @@ import * as React from "react";
 
 export const SAFARI_HOST = "superwall.com";
 
-export const SAFARI_LOAD_MS = 800;
+export const SAFARI_LOAD_MS = 350;
 
 const BAR = { inset: 34, button: 48, gap: 7, bottom: 34 } as const;
 
@@ -46,8 +46,6 @@ const Glass = ({
       borderRadius: BAR.button / 2,
       height: BAR.button,
       background: tone.base,
-      backdropFilter: "blur(2px)",
-      WebkitBackdropFilter: "blur(2px)",
       boxShadow: tone.shadow,
       ...style,
     }}

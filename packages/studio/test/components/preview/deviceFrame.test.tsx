@@ -11,6 +11,7 @@ import {
 import { SAFARI_LOAD_MS } from "../../../src/components/preview/SafariBar";
 import { deviceById } from "../../../src/lib/devices";
 import { createPurchaseSheetStore } from "../../../src/lib/purchaseSheet";
+import type { PreviewPlace } from "../../../src/lib/teleport";
 
 /**
  * The double-buffer contract: a src change loads a second, hidden iframe
@@ -801,6 +802,46 @@ describe("DeviceFrame switching to Safari", () => {
     expect(screen.getByTestId("purchased-alert").dataset.sheet).toBe("hosted");
     await act(async () => vi.advanceTimersByTime(SHEET_CLOSE_MS));
     expect(screen.queryByTestId("hosted-checkout")).toBeNull();
+  });
+
+  it("sends the paywall back when the app breadcrumb is tapped, and only in Safari", () => {
+    const view = render(<DeviceFrame {...props} browser={phone} backTo="Headless SW" />);
+    const target = frameWindow(frames()[0]);
+    const post = vi.spyOn(target, "postMessage").mockImplementation(() => {});
+    const crumb = screen.getByTestId("status-breadcrumb");
+    expect(crumb.className).toContain("pointer-events-auto");
+    fireEvent.click(crumb);
+    expect(
+      posted(post)
+        .flat()
+        .map((event) => event.event_name),
+    ).toEqual(["back_button_input"]);
+    fireEvent.click(crumb);
+    expect(posted(post)).toHaveLength(2);
+
+    view.rerender(<DeviceFrame {...props} />);
+    act(() => vi.advanceTimersByTime(SWITCH_MS));
+    expect(screen.queryByTestId("status-breadcrumb")).toBeNull();
+  });
+
+  it("shows a teleported purchase's alert only once the app has switched back", async () => {
+    let place: PreviewPlace = { where: "browser", teleported: true };
+    const sheets = createPurchaseSheetStore(() => ({ platform: "iOS", web: false, place }));
+    const view = render(
+      <DeviceFrame {...props} browser={phone} backTo="Headless SW" sheets={sheets} />,
+    );
+    await act(async () => {
+      void sheets.open(stripe);
+    });
+    await act(async () => sheets.settle("completed"));
+    expect(screen.queryByTestId("purchased-alert")).toBeNull();
+
+    place = { where: "app", teleported: true };
+    view.rerender(<DeviceFrame {...props} sheets={sheets} />);
+    await act(async () => sheets.placeChanged(place));
+    expect(screen.queryByTestId("purchased-alert")).toBeNull();
+    await act(async () => vi.advanceTimersByTime(SWITCH_MS));
+    expect(screen.getByTestId("purchased-alert").dataset.state).toBe("open");
   });
 });
 

@@ -633,12 +633,21 @@ state, delegate })` answers the handshake, streams variables as a patch, and
     leaves (the layout swaps under it) and blank as it leaves for the app.
     The studio teleporter (`checkout/teleport/studio.ts`) pushes the
     teleport route only after `STUDIO_APP_SWITCH_MS`, so the app's own page
-    is what slides away. A purchase made in Safari, on a teleport page or a
-    web surface, ends in that page's own state (the teleport success screen,
-    or straight back with `completion: "direct"`), never the app's alert.
-    The breadcrumb on a
-    teleport is drawn only: a paywall in the studio cannot see its app
-    leave the foreground, so the teleport page's own way back returns. The sheets in `src/components/sheets/` stand
+    is what slides away. A purchase made in Safari ends in that page's own
+    state (the teleport success screen, or straight back with
+    `completion: "direct"`), never an alert there; a teleported one's
+    "You’re all set." alert is held by the sheet store (`placeChanged`) and
+    shows once the tracker is back in the app, after the switch. A web
+    surface has no app, so it shows none. Tapping the breadcrumb on a
+    teleport sends the paywall `back_button_input` (`HostedIframe`'s
+    `backs`), which steps the router back and returns to the app as the
+    page's own Back does. The breadcrumb names `Samples.appName`, else
+    `StudioSource.app`, else "Your App". `Samples.paymentDomains` (the CLI
+    reads `/v2/stripe/payment-method-domains`) feeds `paymentDomainWarning`:
+    opening Apple Pay or the embedded sheet toasts a warning when a Stripe
+    payment domain is not ready, the app has no Stripe keys, or the check
+    failed (never read as set up); absent means nobody checked, so nothing
+    shows. The sheets in `src/components/sheets/` stand
     for what a shopper sees: Apple Pay and the App Store are rebuilt 1:1 from
     iOS simulator captures, the embedded sheet is
     rebuilt from a capture of Stripe's embedded checkout (summary, Apple

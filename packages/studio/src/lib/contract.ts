@@ -31,12 +31,25 @@ export type ProductListing = {
   stores?: readonly ProductStore[];
 };
 
+export type PaymentDomain = {
+  domain: string;
+  livemode: boolean;
+  ready: boolean;
+  reason?: string;
+};
+
+export type PaymentDomains =
+  | { stripe: "configured"; domains: PaymentDomain[] }
+  | { stripe: "not_configured" }
+  | { unreachable: string };
+
 export type Samples = {
   device?: Record<string, unknown>;
   user?: Record<string, unknown>;
   products?: Record<string, Record<string, unknown>>;
   catalog?: Record<string, ProductListing>;
   appName?: string;
+  paymentDomains?: PaymentDomains;
   live?: { device: boolean; user: boolean };
   unreachable?: string;
 };

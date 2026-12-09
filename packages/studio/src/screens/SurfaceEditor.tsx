@@ -386,13 +386,15 @@ export const SurfaceEditor = ({
   const compareWeb =
     compareWith?.type === "surface" ? previewsAsWeb(device, compareWith.surface.platforms) : web;
   const sheetPlatform = device.device?.platform ?? "iOS";
+  const appName = samples.appName ?? source.app?.name;
   const applePayOff = !applePayOn(sheetPlatform, edited.device?.isApplePayAvailable);
   const localSheets = usePurchaseSheets(`${previewSrc}#${reloadKey}|${deviceId}`, local.tracker, {
     platform: sheetPlatform,
     web,
     applePayOff,
     ...(surface.checkout === undefined ? {} : { checkout: surface.checkout }),
-    ...(samples.appName === undefined ? {} : { appName: samples.appName }),
+    ...(appName === undefined ? {} : { appName }),
+    ...(samples.paymentDomains === undefined ? {} : { paymentDomains: samples.paymentDomains }),
   });
   const compareCheckout =
     compareWith?.type === "surface" ? compareWith.surface.checkout : surface.checkout;
@@ -404,7 +406,8 @@ export const SurfaceEditor = ({
       web: compareWeb,
       applePayOff,
       ...(compareCheckout === undefined ? {} : { checkout: compareCheckout }),
-      ...(samples.appName === undefined ? {} : { appName: samples.appName }),
+      ...(appName === undefined ? {} : { appName }),
+      ...(samples.paymentDomains === undefined ? {} : { paymentDomains: samples.paymentDomains }),
     },
   );
   const delegate = useStudioDelegate(reminder, local.tracker, localSheets);
@@ -416,7 +419,7 @@ export const SurfaceEditor = ({
       ? browserLayoutFor(device, { teleported: true, landscape })
       : undefined;
   };
-  const crumbName = samples.appName ?? "Your App";
+  const crumbName = appName ?? "Your App";
   const frame = landscape ? { width: upright.height, height: upright.width } : upright;
   const chooseDevice = (id: string) => {
     setDeviceId(id);

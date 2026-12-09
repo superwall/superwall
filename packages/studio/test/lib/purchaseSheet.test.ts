@@ -176,6 +176,53 @@ describe("createPurchaseSheetStore", () => {
     }
   });
 
+  it("holds a teleported purchase's alert until the shopper is back in the app", async () => {
+    let place: PreviewPlace = SAFARI;
+    const store = createPurchaseSheetStore(() => on({ place }));
+    const listener = vi.fn();
+    store.subscribe(listener);
+    const outcome = store.open(product(STRIPE));
+    expect(store.getSnapshot()?.teleported).toBe(true);
+    store.settle("completed");
+    await expect(outcome).resolves.toBe("completed");
+    expect(store.getPurchased()).toBeUndefined();
+
+    listener.mockClear();
+    store.placeChanged(SAFARI);
+    expect(listener).not.toHaveBeenCalled();
+    place = IN_APP;
+    store.placeChanged(IN_APP);
+    expect(store.getPurchased()?.teleported).toBe(true);
+    expect(listener).toHaveBeenCalledTimes(1);
+    store.placeChanged(IN_APP);
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it("drops a held teleport alert on reset or the next purchase", () => {
+    const store = createPurchaseSheetStore(() => on({ place: SAFARI }));
+    void store.open(product(STRIPE));
+    store.settle("completed");
+    store.reset();
+    store.placeChanged(IN_APP);
+    expect(store.getPurchased()).toBeUndefined();
+
+    void store.open(product(STRIPE));
+    store.settle("completed");
+    void store.open(product(STRIPE));
+    store.placeChanged(IN_APP);
+    expect(store.getPurchased()).toBeUndefined();
+  });
+
+  it("warns at open when the Stripe payment domains are not set up", () => {
+    const store = createPurchaseSheetStore(() =>
+      on({ place: SAFARI, paymentDomains: { unreachable: "404" } }),
+    );
+    void store.open(product(STRIPE));
+    expect(store.getSnapshot()?.domainWarning).toMatch(/Couldn't check/);
+    void store.open(product(STORE));
+    expect(store.getSnapshot()?.domainWarning).toBeUndefined();
+  });
+
   it("remembers no purchase that was abandoned or failed", () => {
     const store = createPurchaseSheetStore();
     void store.open(product(STORE));
@@ -238,6 +285,21 @@ describe("usePurchaseSheets", () => {
       void store.open(product(STRIPE));
     });
     expect(store.getSnapshot()?.kind).toBe("applePay");
+  });
+
+  it("shows a teleported purchase's alert when the tracker returns to the app", () => {
+    const tracker = createTeleportTracker();
+    const { result } = renderHook(() => usePurchaseSheets("a", tracker, ios));
+    tracker.feed({ event_name: "open_url_external", url: "http://x/", teleport: true });
+    act(() => {
+      void result.current.open(product(STRIPE));
+      result.current.settle("completed");
+    });
+    expect(result.current.getPurchased()).toBeUndefined();
+    act(() => {
+      tracker.feed({ event_name: "close" });
+    });
+    expect(result.current.getPurchased()?.kind).toBe("applePay");
   });
 
   it("follows the context it is given on each render", () => {
