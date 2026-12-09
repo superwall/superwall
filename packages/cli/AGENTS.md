@@ -197,7 +197,9 @@ skill.
   the repo left it as it was synced, even if another app also binds it;
   otherwise a pull would get a binding with no folder. A teammate's change
   to that dir since the sync point refuses through the merge, as any
-  conflict does. A project commit also writes each surface the local lock
+  conflict does, and so does a change to its entry in the repo's lock
+  alone (`listReboundSurfaces`): deleting the dir there would leave a
+  binding with no folder. A project commit also writes each surface the local lock
   binds to this app that the tree lacked at the sync point
   (`listAddedSurfaces`), so a rename whose build is unchanged still lands
   its new dir and entry; a surface bound only to another app never enters

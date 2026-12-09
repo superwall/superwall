@@ -6,6 +6,7 @@ import {
   isOtherSurfaceDir,
   isSurfaceRoot,
   listAddedSurfaces,
+  listReboundSurfaces,
   listRemovedSurfaces,
   mergeLockText,
   SourceLockUnreadableError,
@@ -546,6 +547,31 @@ test("a removed surface a teammate rebound since the sync point keeps its entry"
     }),
   ) as LockFile;
   assert.deepEqual(result.paywalls.gone, rebound);
+});
+
+test("a removed surface counts as rebound when the repo binds it differently than at the sync point", () => {
+  const removed = [
+    { kind: "paywall" as const, id: "same" },
+    { kind: "paywall" as const, id: "rebound" },
+    { kind: "paywall" as const, id: "unbound" },
+    { kind: "paywall" as const, id: "newly" },
+    { kind: "funnel" as const, id: "constructor" },
+  ];
+  const base = formatLock(lock({ paywalls: { same: binding, rebound: binding, unbound: binding } }));
+  const theirs = formatLock(
+    lock({ paywalls: { same: binding, rebound: { ios: { paywallId: "11" } }, newly: binding } }),
+  );
+  assert.deepEqual(listReboundSurfaces(removed, theirs, base).map(surfaceDirOf), [
+    "paywalls/rebound",
+    "paywalls/newly",
+  ]);
+  assert.deepEqual(listReboundSurfaces(removed, theirs, undefined).map(surfaceDirOf), [
+    "paywalls/same",
+    "paywalls/rebound",
+    "paywalls/newly",
+  ]);
+  assert.deepEqual(listReboundSurfaces(removed, undefined, base), []);
+  assert.deepEqual(listReboundSurfaces(removed, "{nope", base), []);
 });
 
 test("a project push carries an added surface's lock entry and drops the name it replaced", () => {

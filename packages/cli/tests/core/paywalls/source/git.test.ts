@@ -1452,6 +1452,24 @@ test("removing a folder a teammate changed since the sync point is refused with 
   assert.equal(headOf(repo.dir), teammate);
 });
 
+test("removing a folder whose binding a teammate changed since the sync point is refused with the conflict error", async () => {
+  const repo = bareRepo();
+  const base = syncedWithThrowaway(repo);
+  const teammate = seed(repo, [lockWith({ a: bound("1"), "zz-throwaway": bound("99") })]);
+
+  await assert.rejects(
+    pushSourceTree({
+      access: access(repo.remote),
+      base,
+      files: [file("package.json", "shared\n"), file("paywalls/a/app/index.tsx", "a\n"), lockWith({ a: bound("1") })],
+      message: projectMessage,
+    }),
+    (error: unknown) => error instanceof SourceConflictError && error.files.join() === "paywalls/zz-throwaway/",
+  );
+  assert.equal(headOf(repo.dir), teammate);
+  assert.equal(blob(repo.dir, "paywalls/zz-throwaway/app/index.tsx"), "gone\n");
+});
+
 test("a surface a teammate added after the sync point is never removed", async () => {
   const repo = bareRepo();
   const base = syncedWithThrowaway(repo);

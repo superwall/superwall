@@ -14,6 +14,7 @@ import {
   isSurfaceRoot,
   listAddedSurfaces,
   listRemovedSurfaces,
+  listReboundSurfaces,
   LOCK_FILE,
   mergeLockText,
   surfaceDirOf,
@@ -698,6 +699,11 @@ async function mergeUpstream(
     const theirsLock = await show(upstream, LOCK_FILE);
     const mineLock = await show(own, LOCK_FILE);
     const baseLock = base === undefined ? undefined : await show(base, LOCK_FILE);
+    const rebound = listReboundSurfaces(removed, theirsLock, baseLock);
+    if (rebound.length > 0) {
+      await run(["merge", "--abort"]).catch(() => undefined);
+      throw new SourceConflictError(rebound.map((surface) => `${surfaceDirOf(surface)}/`), scope.kind);
+    }
     const lock =
       mineLock === undefined
         ? theirsLock

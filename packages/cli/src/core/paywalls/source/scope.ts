@@ -153,6 +153,27 @@ export function listRemovedSurfaces(
   });
 }
 
+export function listReboundSurfaces(
+  removed: readonly SurfaceScope[],
+  theirs: string | undefined,
+  base: string | undefined,
+): SurfaceScope[] {
+  const upstream = theirs === undefined ? undefined : readable(theirs);
+  if (!upstream || !("lock" in upstream)) return [];
+  const synced = base === undefined ? undefined : readable(base);
+  const atSync = synced && "lock" in synced ? synced.lock : undefined;
+  const entryOf = (lock: LockFile, surface: SurfaceScope) => {
+    const section = surface.kind === "paywall" ? lock.paywalls : lock.funnels;
+    return Object.hasOwn(section, surface.id) ? section[surface.id] : undefined;
+  };
+  return removed.filter((surface) => {
+    const now = entryOf(upstream.lock, surface);
+    if (now === undefined) return false;
+    const then = atSync === undefined ? undefined : entryOf(atSync, surface);
+    return then === undefined || !sameBindings(now, then);
+  });
+}
+
 export function listAddedSurfaces(
   synced: readonly SurfaceScope[],
   files: readonly SourceFile[],
