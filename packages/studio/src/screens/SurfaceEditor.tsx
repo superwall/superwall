@@ -628,9 +628,11 @@ export const SurfaceEditor = ({
         />
       )}
       <TopBar
-        title={`${surface.project ?? source.title} / ${surface.label ?? surface.id}${
-          surface.label ? ` · ${surface.id}` : ""
-        }`}
+        title={{
+          name: surface.project ?? source.title,
+          label: surface.label ?? surface.id,
+          ...(surface.label ? { slug: surface.id } : {}),
+        }}
         actions={
           <>
             {actions}
