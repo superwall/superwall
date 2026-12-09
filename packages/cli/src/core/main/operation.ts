@@ -1,9 +1,9 @@
 import type { CommandContext } from "@/program/command";
 import { boundOrganization, pickOrganization, pickScope } from "@/core/account/scope";
 import { parseParams } from "@/core/api/params";
-import type { DocOperation } from "@/core/api/reference";
+import type { DocField, DocOperation } from "@/core/api/reference";
 import { RESOURCES, type ResourceName } from "@/core/api/resources";
-import { parseJson } from "@/core/json";
+import { isRecord, parseJson } from "@/core/json";
 import { testModeWarning } from "@/core/main/bundle-id";
 import { apiCall } from "@/ui/spinner";
 import { showApp } from "./app-view";
@@ -284,7 +284,7 @@ async function callOperation(
     const queryParam = spec?.params.find((param) => param.in === "query" && param.name === field);
     const bodyField = bodyFields.get(field);
     if (queryParam) query[field] = coerce(raw, queryParam.type, toFlag(field));
-    else if (bodyField) body[field] = coerce(raw, bodyField.type, toFlag(field));
+    else if (bodyField) body[field] = coerce(raw, bodyField.type, toFlag(field), bodyField.fields);
     else if (!spec) (sendsBody ? body : query)[field] = raw;
     else
       throw new Error(
@@ -385,16 +385,27 @@ async function fillScope(
   }
 }
 
-function coerce(raw: unknown, type: string, flag: string): unknown {
+function coerce(raw: unknown, type: string, flag: string, fields?: DocField[]): unknown {
   const parts = type.split("|").map((part) => part.trim());
   const nullable = parts.includes("null");
   const values = parts.filter((part) => part !== "null");
   const item = values.length && values.every((part) => part.endsWith("[]")) ? values[0]!.slice(0, -2) : undefined;
   const takesJson = (types: string[]) => types.some((part) => part === "object" || part === "any");
-  if (Array.isArray(raw)) return raw.map((value) => coerce(value, item ?? type, flag));
+  const objectOnly = values.length > 0 && values.every((part) => part === "object");
+  if (Array.isArray(raw)) {
+    if (objectOnly) throw new Error(objectRefusal(flag, fields, "given more than once"));
+    return raw.map((value) => coerce(value, item ?? type, flag, fields));
+  }
+  if (isRecord(raw)) return objectOnly || item === "object" ? typedObject(raw, flag, fields) : raw;
   if (raw !== null && typeof raw === "object") return raw;
   const text = String(raw);
   if (nullable && text === "null") return null;
+  if (item === "object") {
+    const parsed = parseJson(text);
+    if (isRecord(parsed)) return [typedObject(parsed, flag, fields)];
+    if (Array.isArray(parsed) && parsed.every(isRecord)) return parsed.map((value) => typedObject(value, flag, fields));
+    throw new Error(`${flag} takes a JSON object or a JSON array of objects, not ${text}. Nothing was sent.`);
+  }
   if (item !== undefined) {
     const parsed = takesJson([item]) ? coerce(raw, "any", flag) : raw;
     if (parsed !== raw) return Array.isArray(parsed) ? parsed : [parsed];
@@ -405,6 +416,11 @@ function coerce(raw: unknown, type: string, flag: string): unknown {
   if (/\b(number|integer)\b/.test(type) && text.trim() !== "" && !Number.isNaN(Number(text))) {
     return Number(text);
   }
+  if (objectOnly) {
+    const parsed = /^\s*\{/.test(text) ? parseJson(text) : undefined;
+    if (!isRecord(parsed)) throw new Error(objectRefusal(flag, fields, `not ${text}`));
+    return typedObject(parsed, flag, fields);
+  }
   if (takesJson(parts) && /^[[{]/.test(text)) {
     try {
       return JSON.parse(text);
@@ -414,6 +430,25 @@ function coerce(raw: unknown, type: string, flag: string): unknown {
   }
   if (type === "null") return null;
   return typeof raw === "number" && !/\b(number|integer)\b/.test(type) ? text : raw;
+}
+
+function typedObject(raw: Record<string, unknown>, flag: string, fields?: DocField[]): Record<string, unknown> {
+  if (!fields?.length) return raw;
+  const typed: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(raw)) {
+    const snake = key.replace(/-/g, "_").replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
+    const field = fields.find((candidate) => candidate.name === key) ?? fields.find((candidate) => candidate.name === snake);
+    if (!field) typed[key] = value;
+    else typed[field.name] = coerce(value, field.type, `${flag}.${field.name}`, field.fields);
+  }
+  return typed;
+}
+
+function objectRefusal(flag: string, fields: DocField[] | undefined, got: string): string {
+  const dotted = fields?.length
+    ? fields.map((field) => `${flag}.${field.name} <${field.type}>`).join(" ")
+    : `${flag}.<key> <value>`;
+  return `${flag} takes an object, ${got}: set its keys as ${dotted}, or pass it as JSON. Nothing was sent.`;
 }
 
 function parseListJson(text: string, item: string, flag: string): unknown[] {
