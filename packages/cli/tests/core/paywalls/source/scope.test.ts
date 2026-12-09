@@ -5,6 +5,7 @@ import {
   classifyPath,
   isOtherSurfaceDir,
   isSurfaceRoot,
+  listAddedSurfaces,
   listRemovedSurfaces,
   mergeLockText,
   SourceLockUnreadableError,
@@ -457,4 +458,41 @@ test("surface folders map to their kind and back", () => {
   assert.equal(surfaceKindOf("funnels"), "funnel");
   assert.equal(surfaceKindOf("components"), undefined);
   assert.equal(surfaceDirOf({ kind: "funnel", id: "f" }), "funnels/f");
+});
+
+test("a local surface is added only when it is bound and missing from the sync point", () => {
+  const files = [
+    sourceFile("paywalls/renamed/app/index.tsx"),
+    sourceFile("paywalls/kept/app/index.tsx"),
+    sourceFile("paywalls/unbound/app/index.tsx"),
+    sourceFile("funnels/new/config.ts"),
+    lockFile({ paywalls: { renamed: binding, kept: binding }, funnels: { new: binding } }),
+  ];
+  assert.deepEqual(listAddedSurfaces(atSyncPoint, files, { kind: "project" }), [
+    { kind: "paywall", id: "renamed" },
+    { kind: "funnel", id: "new" },
+  ]);
+  assert.deepEqual(listAddedSurfaces(atSyncPoint, files, { kind: "paywall", id: "renamed" }), [
+    { kind: "funnel", id: "new" },
+  ]);
+  assert.deepEqual(listAddedSurfaces(atSyncPoint, files.slice(0, 4), { kind: "project" }), []);
+});
+
+test("a project push carries an added surface's lock entry and drops the name it replaced", () => {
+  const theirs = formatLock(lock({ paywalls: { old: binding, other: { ios: { paywallId: "5" } } } }));
+  const mine = formatLock(
+    lock({
+      paywalls: { renamed: binding, other: { ios: { paywallId: "5" } } },
+      origins: { "paywall/renamed": { paywallId: "9", url: "https://x" } },
+    }),
+  );
+  const result = JSON.parse(
+    mergeLockText(theirs, mine, { kind: "project" }, { added: [{ kind: "paywall", id: "renamed" }] }),
+  ) as LockFile;
+  assert.deepEqual(Object.keys(result.paywalls).sort(), ["other", "renamed"]);
+  assert.deepEqual(result.paywalls.renamed, binding);
+  assert.deepEqual(result.origins, { "paywall/renamed": { paywallId: "9", url: "https://x" } });
+
+  const untouched = JSON.parse(mergeLockText(theirs, mine, { kind: "project" })) as LockFile;
+  assert.deepEqual(Object.keys(untouched.paywalls).sort(), ["old", "other"]);
 });

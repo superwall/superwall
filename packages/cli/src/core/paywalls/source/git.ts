@@ -12,11 +12,13 @@ import {
   derivedFilesOf,
   isOtherSurfaceDir,
   isSurfaceRoot,
+  listAddedSurfaces,
   listRemovedSurfaces,
   LOCK_FILE,
   mergeLockText,
   surfaceDirOf,
   surfaceKindOf,
+  surfaceOf,
   type SourceScope,
   type SurfaceScope,
 } from "./scope";
@@ -206,6 +208,7 @@ export function materializeSourceTree(
     overwrite?: boolean;
     application?: string;
     removed?: readonly SurfaceScope[];
+    added?: readonly SurfaceScope[];
   } = {},
 ): void {
   const theirs = new Map<string, Buffer>();
@@ -216,6 +219,12 @@ export function materializeSourceTree(
   const remove = (target: string) => fs.rmSync(target, { recursive: true, force: true });
   const keepShared = options.onRemote === true;
   const removed = new Set((options.removed ?? []).map(surfaceDirOf));
+  const added = new Set((options.added ?? []).map(surfaceDirOf));
+  const skipped = (relative: string): boolean => {
+    if (classifyPath(relative, scope) !== "other") return false;
+    const surface = surfaceOf(relative);
+    return surface === undefined || !added.has(surfaceDirOf(surface));
+  };
 
   for (const entry of fs.readdirSync(dir)) {
     if (entry === ".git") continue;
@@ -250,7 +259,7 @@ export function materializeSourceTree(
 
   const large: string[] = [];
   for (const file of files) {
-    if (classifyPath(file.path, scope) === "other") continue;
+    if (skipped(file.path)) continue;
     if (file.content.byteLength > LARGE_FILE_BYTES) large.push(file.path);
     if (file.path === LOCK_FILE && scope.kind !== "artifact") {
       const repoLock = theirs.get(LOCK_FILE)?.toString("utf8");
@@ -260,6 +269,7 @@ export function materializeSourceTree(
           replaceUnreadable: options.overwrite,
           base: keepShared ? undefined : repoLock,
           application: options.application,
+          added: options.added,
         }),
       );
     } else {
@@ -416,7 +426,9 @@ export async function pushSourceTree(input: DirectPushInput): Promise<DirectPush
     fs.writeFileSync(messageFile, buildCommitMessage(input.message));
 
     const onRemote = head !== undefined && !base;
-    const removed = base ? listRemovedSurfaces(listSyncedSurfaces(dir), input.files, scope) : [];
+    const synced = base ? listSyncedSurfaces(dir) : [];
+    const removed = base ? listRemovedSurfaces(synced, input.files, scope) : [];
+    const added = base ? listAddedSurfaces(synced, input.files, scope) : [];
     const local = onRemote
       ? await snapshotLocal(run, dir, input.files, scope, head, committing)
       : undefined;
@@ -428,6 +440,7 @@ export async function pushSourceTree(input: DirectPushInput): Promise<DirectPush
       overwrite: input.overwrite,
       application,
       removed,
+      added,
     });
 
     await run(["add", "-A"]);

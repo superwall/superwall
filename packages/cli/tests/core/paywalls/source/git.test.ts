@@ -1332,3 +1332,21 @@ test("materializing deletes the removed surface folders and keeps the others", (
   assert.ok(fs.existsSync(path.join(dir, "paywalls/b/index.tsx")));
   assert.ok(!fs.existsSync(path.join(dir, "funnels/f")));
 });
+
+test("materializing writes an added surface's files even under a project scope", () => {
+  const dir = temp("superwall-materialize-");
+  fs.mkdirSync(path.join(dir, "paywalls/b"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "paywalls/b/index.tsx"), "b");
+
+  materializeSourceTree(
+    dir,
+    [file("paywalls/new/index.tsx", "new"), file("paywalls/skip/index.tsx", "skip"), file("DESIGN.md", "d")],
+    { kind: "project" },
+    { added: [{ kind: "paywall", id: "new" }] },
+  );
+
+  assert.equal(fs.readFileSync(path.join(dir, "paywalls/new/index.tsx"), "utf8"), "new");
+  assert.ok(!fs.existsSync(path.join(dir, "paywalls/skip")));
+  assert.equal(fs.readFileSync(path.join(dir, "paywalls/b/index.tsx"), "utf8"), "b");
+  assert.equal(fs.readFileSync(path.join(dir, "DESIGN.md"), "utf8"), "d");
+});

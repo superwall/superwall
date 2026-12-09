@@ -77,7 +77,8 @@ function unresolvedError(
       ),
       "",
       "If one of these paywalls is genuinely gone, remove its entry from",
-      "superwall.lock by hand and run again.",
+      "superwall.lock by hand and run `superwall push --source`, which also",
+      "removes its folder from the app's shared source.",
       "",
       "Refusing to create — the bound paywalls are what production serves.",
     ].join("\n"),
@@ -165,7 +166,8 @@ export async function resolveRenames(input: {
     if (!input.chooseStale) {
       input.notice?.(
         `\`${orphan.id}\` is still bound to ${describeBindings(orphan.bindings)} but no longer exists on ` +
-          `disk — remove it from superwall.lock if that paywall is gone.`,
+          `disk — if that paywall is gone, remove it from superwall.lock and run \`superwall push --source\` ` +
+          `to remove its folder from the app's shared source.`,
       );
       kept.push(orphan);
       continue;
