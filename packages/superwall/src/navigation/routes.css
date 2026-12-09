@@ -87,58 +87,50 @@
  */
 @media (prefers-reduced-motion: no-preference) {
   [data-sw-route][data-sw-phase],
-  [data-sw-routes]::before {
-    animation-duration: var(--sw-transition, 350ms);
-    animation-timing-function: var(--sw-ease, cubic-bezier(0.28, 0.4, 0.08, 1));
+  [data-sw-routes]::before,
+  [data-sw-routes]::after {
+    animation-duration: var(--sw-transition, 500ms);
+    animation-timing-function: var(--sw-ease, cubic-bezier(0.25, 0.6, 0, 1));
     animation-fill-mode: forwards;
   }
 
   @supports (animation-timing-function: linear(0, 1)) {
     [data-sw-route][data-sw-phase],
-    [data-sw-routes]::before {
+    [data-sw-routes]::before,
+    [data-sw-routes]::after {
       animation-timing-function: var(
         --sw-ease,
         linear(
           0,
-          0.019 2.5%,
-          0.0662 5%,
-          0.1305 7.5%,
-          0.2037 10%,
-          0.2802 12.5%,
-          0.3562 15%,
-          0.4291 17.5%,
-          0.4974 20%,
-          0.5604 22.5%,
-          0.6175 25%,
-          0.6687 27.5%,
-          0.7143 30%,
-          0.7545 32.5%,
-          0.7898 35%,
-          0.8206 37.5%,
-          0.8473 40%,
-          0.8704 42.5%,
-          0.8903 45%,
-          0.9074 47.5%,
-          0.922 50%,
-          0.9344 52.5%,
-          0.9451 55%,
-          0.9541 57.5%,
-          0.9617 60%,
-          0.9682 62.5%,
-          0.9737 65%,
-          0.9783 67.5%,
-          0.9822 70%,
-          0.9855 72.5%,
-          0.9882 75%,
-          0.9905 77.5%,
-          0.9925 80%,
-          0.9941 82.5%,
-          0.9955 85%,
-          0.9966 87.5%,
-          0.9975 90%,
-          0.9983 92.5%,
-          0.999 95%,
-          0.9995 97.5%,
+          0.0026 0.6%,
+          0.01 1.2%,
+          0.0235 1.9%,
+          0.0442 2.7%,
+          0.0728 3.6%,
+          0.1131 4.7%,
+          0.174 6.2%,
+          0.3485 10.3%,
+          0.4248 12.2%,
+          0.4882 13.9%,
+          0.5432 15.5%,
+          0.5934 17.1%,
+          0.6416 18.8%,
+          0.6848 20.5%,
+          0.7255 22.3%,
+          0.7631 24.2%,
+          0.7975 26.2%,
+          0.8285 28.3%,
+          0.8572 30.6%,
+          0.8831 33.1%,
+          0.906 35.8%,
+          0.9263 38.8%,
+          0.9441 42.2%,
+          0.9597 46.2%,
+          0.9726 50.9%,
+          0.9831 56.7%,
+          0.9911 64.3%,
+          0.9967 75.4%,
+          0.9998 96%,
           1
         )
       );
@@ -147,6 +139,19 @@
 
   [data-sw-route][data-sw-transition="push"][data-sw-phase="enter"] {
     animation-name: sw-push-enter;
+  }
+
+  [data-sw-route][data-sw-transition="push"][data-sw-phase="enter"],
+  [data-sw-route][data-sw-transition="push"][data-sw-phase="leave"] {
+    border-radius: var(--sw-push-radius, 62px);
+  }
+
+  @supports (corner-shape: superellipse(2)) {
+    [data-sw-route][data-sw-transition="push"][data-sw-phase="enter"],
+    [data-sw-route][data-sw-transition="push"][data-sw-phase="leave"] {
+      border-radius: calc(var(--sw-push-radius, 62px) * 1.26);
+      corner-shape: superellipse(1.43);
+    }
   }
 
   [data-sw-route][data-sw-transition="push"][data-sw-phase="recede"] {
@@ -178,6 +183,33 @@
 
   [data-sw-routes]:has(> [data-sw-transition="push"][data-sw-phase="return"])::before {
     animation-name: sw-push-undim;
+  }
+
+  [data-sw-routes]:has(> [data-sw-transition="push"][data-sw-phase="recede"])::after,
+  [data-sw-routes]:has(> [data-sw-transition="push"][data-sw-phase="return"])::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 2147483647;
+    pointer-events: none;
+    background-image: linear-gradient(
+      to left,
+      rgb(0 0 0 / 1.9%),
+      rgb(0 0 0 / 1.5%) 4px,
+      rgb(0 0 0 / 1%) 8px,
+      rgb(0 0 0 / 0.65%) 12px,
+      rgb(0 0 0 / 0.37%) 16px,
+      rgb(0 0 0 / 0.2%) 20px,
+      transparent 28px
+    );
+  }
+
+  [data-sw-routes]:has(> [data-sw-transition="push"][data-sw-phase="recede"])::after {
+    animation-name: sw-push-shadow;
+  }
+
+  [data-sw-routes]:has(> [data-sw-transition="push"][data-sw-phase="return"])::after {
+    animation-name: sw-push-unshadow;
   }
 
   [data-sw-route][data-sw-transition="slide"][data-sw-phase="enter"] {
@@ -265,7 +297,27 @@
 
   to {
     transform: translateX(-100%);
-    opacity: calc(1 - var(--sw-stack-dim, 0.925));
+    opacity: calc(1 - var(--sw-stack-dim, 0.9));
+  }
+}
+
+@keyframes sw-push-shadow {
+  from {
+    transform: var(--sw-shadow-from-transform, translateX(0));
+  }
+
+  to {
+    transform: translateX(-100%);
+  }
+}
+
+@keyframes sw-push-unshadow {
+  from {
+    transform: var(--sw-shadow-from-transform, translateX(-100%));
+  }
+
+  to {
+    transform: translateX(0);
   }
 }
 
@@ -282,7 +334,7 @@
 @keyframes sw-push-undim {
   from {
     transform: var(--sw-dim-from-transform, translateX(-100%));
-    opacity: var(--sw-dim-from-opacity, calc(1 - var(--sw-stack-dim, 0.925)));
+    opacity: var(--sw-dim-from-opacity, calc(1 - var(--sw-stack-dim, 0.9)));
   }
 
   to {

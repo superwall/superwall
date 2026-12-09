@@ -1,4 +1,4 @@
-export const TRANSITION_MS = 350;
+export const TRANSITION_MS = 500;
 
 export const TRANSITION_CAP = 5000;
 
@@ -26,16 +26,28 @@ export const remainingAnimationMs = (container: HTMLElement | null): number | un
   return Math.max(...animations.map(remainingMs));
 };
 
-const DIM = ["--sw-dim-from-transform", "--sw-dim-from-opacity"] as const;
+const OVERLAYS: { pseudo: string; properties: [string, "transform" | "opacity"][] }[] = [
+  {
+    pseudo: "::before",
+    properties: [
+      ["--sw-dim-from-transform", "transform"],
+      ["--sw-dim-from-opacity", "opacity"],
+    ],
+  },
+  { pseudo: "::after", properties: [["--sw-shadow-from-transform", "transform"]] },
+];
+
+const DIM = OVERLAYS.flatMap(({ properties }) => properties.map(([name]) => name));
 
 const freezeDim = (container: HTMLElement): void => {
-  const overlay = getComputedStyle(container, "::before");
-  if (!overlay.content || overlay.content === "none") {
-    for (const property of DIM) container.style.removeProperty(property);
-    return;
+  for (const { pseudo, properties } of OVERLAYS) {
+    const overlay = getComputedStyle(container, pseudo);
+    const showing = Boolean(overlay.content) && overlay.content !== "none";
+    for (const [name, read] of properties) {
+      if (showing) container.style.setProperty(name, overlay[read]);
+      else container.style.removeProperty(name);
+    }
   }
-  container.style.setProperty("--sw-dim-from-transform", overlay.transform);
-  container.style.setProperty("--sw-dim-from-opacity", overlay.opacity);
 };
 
 export const freeze = (container: HTMLElement | null): void => {

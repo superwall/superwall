@@ -118,23 +118,35 @@ describe("freeze and thaw", () => {
     const child = document.createElement("div");
     Object.assign(child, { getAnimations: () => [{}] });
     container.append(child);
-    vi.stubGlobal("getComputedStyle", (_element: Element, pseudo?: string) =>
-      pseudo === "::before"
-        ? ({
-            content: '""',
-            transform: "matrix(1, 0, 0, 1, -78, 0)",
-            opacity: "0.015",
-          } as CSSStyleDeclaration)
-        : ({ transform: "none", filter: "none", opacity: "1" } as CSSStyleDeclaration),
-    );
+    vi.stubGlobal("getComputedStyle", (_element: Element, pseudo?: string) => {
+      if (pseudo === "::before") {
+        return {
+          content: '""',
+          transform: "matrix(1, 0, 0, 1, -78, 0)",
+          opacity: "0.015",
+        } as CSSStyleDeclaration;
+      }
+      if (pseudo === "::after") {
+        return {
+          content: '""',
+          transform: "matrix(1, 0, 0, 1, -78, 0)",
+          opacity: "1",
+        } as CSSStyleDeclaration;
+      }
+      return { transform: "none", filter: "none", opacity: "1" } as CSSStyleDeclaration;
+    });
 
     freeze(container);
     expect(container.style.getPropertyValue("--sw-dim-from-transform")).toBe(
       "matrix(1, 0, 0, 1, -78, 0)",
     );
     expect(container.style.getPropertyValue("--sw-dim-from-opacity")).toBe("0.015");
+    expect(container.style.getPropertyValue("--sw-shadow-from-transform")).toBe(
+      "matrix(1, 0, 0, 1, -78, 0)",
+    );
 
     thaw(container);
+    expect(container.style.getPropertyValue("--sw-shadow-from-transform")).toBe("");
     expect(container.style.getPropertyValue("--sw-dim-from-transform")).toBe("");
     expect(container.style.getPropertyValue("--sw-dim-from-opacity")).toBe("");
   });
@@ -143,9 +155,11 @@ describe("freeze and thaw", () => {
     const container = document.createElement("div");
     container.append(styled({ content: "none" }));
     container.style.setProperty("--sw-dim-from-opacity", "0.05");
+    container.style.setProperty("--sw-shadow-from-transform", "none");
 
     freeze(container);
     expect(container.style.getPropertyValue("--sw-dim-from-opacity")).toBe("");
+    expect(container.style.getPropertyValue("--sw-shadow-from-transform")).toBe("");
   });
 
   it("leaves computed style alone when nothing is moving", () => {

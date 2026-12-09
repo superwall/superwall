@@ -17,13 +17,13 @@ renders undefined, and publishing stays disabled.
 
 ## The five built-ins
 
-| transition | what it does                                                                                                  |
-| ---------- | ------------------------------------------------------------------------------------------------------------- |
-| `push`     | the iOS navigation push — the new route comes in from the right while the one behind drifts left and dims     |
-| `slide`    | both routes move as one, flat: no parallax, no dim, no shadow                                                 |
-| `fade`     | a crossfade, shorter than the movement transitions and on a plain ease                                        |
-| `shift`    | the funnel step — the new route fades in as it drifts 44px into place, and the one it replaces is simply gone |
-| `none`     | instant                                                                                                       |
+| transition | what it does                                                                                                                  |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `push`     | the iOS navigation push — the new route comes in from the right with an edge shadow while the one behind drifts left and dims |
+| `slide`    | both routes move as one, flat: no parallax, no dim, no shadow                                                                 |
+| `fade`     | a crossfade, shorter than the movement transitions and on a plain ease                                                        |
+| `shift`    | the funnel step — the new route fades in as it drifts 44px into place, and the one it replaces is simply gone                 |
+| `none`     | instant                                                                                                                       |
 
 `push` is the default. Set one for a whole surface, override it per route, or
 override that at the call site:
@@ -64,7 +64,7 @@ about. It stamps `data-sw-transition="zoom"` on the route plus a
 ```
 
 Leave the duration and easing out and the route inherits the router's defaults
-(350ms on its own curve); set them on the three-attribute selector above to
+(500ms on its own curve); set them on the three-attribute selector above to
 own them. Keep the keyframes to `transform` and `opacity` only.
 
 The phase attribute disappears the moment a transition ends, so a rule can never
