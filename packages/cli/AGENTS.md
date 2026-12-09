@@ -195,9 +195,9 @@ skill.
   no file in this project and no entry in the local `superwall.lock` is
   deleted (`listRemovedSurfaces`), and its entry leaves the repo's lock when
   the repo left it as it was synced, even if another app also binds it;
-  otherwise a pull would get a binding with no folder. A teammate's change
-  to that dir since the sync point refuses through the merge, as any
-  conflict does, and so does a change to its entry in the repo's lock
+  otherwise a pull would get a binding with no folder. Any teammate change
+  under that dir since the sync point, an added file too, refuses with the
+  conflict error before the merge commits, and so does a change to its entry in the repo's lock
   alone (`listReboundSurfaces`): deleting the dir there would leave a
   binding with no folder. A project commit also writes each surface the local lock
   binds to this app that the tree lacked at the sync point

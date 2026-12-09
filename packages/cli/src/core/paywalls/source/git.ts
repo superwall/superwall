@@ -695,6 +695,17 @@ async function mergeUpstream(
       (text) => text,
       () => undefined,
     );
+  if (base !== undefined && removed.length > 0) {
+    const touched = (
+      await run(["diff", "--name-only", "--no-renames", "-z", base, upstream, "--", ...removed.map(surfaceDirOf)])
+    )
+      .split("\0")
+      .filter(Boolean);
+    if (touched.length > 0) {
+      await run(["merge", "--abort"]).catch(() => undefined);
+      throw new SourceConflictError(touched, scope.kind);
+    }
+  }
   if (scope.kind !== "artifact") {
     const theirsLock = await show(upstream, LOCK_FILE);
     const mineLock = await show(own, LOCK_FILE);
