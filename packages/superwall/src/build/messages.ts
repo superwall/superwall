@@ -8,15 +8,17 @@ import type { DiscoveredSurface, Project } from "../discover";
 
 export type MessageKeyUse = { key: string; file: string; line: number };
 
-const T_CALL = /(?<![\w$])t\(\s*(["'`])([A-Za-z_$][\w$-]*(?:\.[\w$-]+)+)\1\s*[,)]/g;
+const T_CALL = /(?<![\w$])t\(\s*(["'`])([A-Za-z_$][\w$-]*(?:\.[A-Za-z_$][\w$-]*)+)\1\s*[,)]/g;
+const COMMENT_LINE = /^\s*(?:\/\/|\/?\*)/;
 const SOURCE_FILE = /\.(?:[cm]?[jt]sx?)$/;
 const SKIPPED_DIRS = new Set(["messages", "node_modules"]);
 
 export const dottedKeysIn = (source: string): { key: string; line: number }[] =>
-  [...source.matchAll(T_CALL)].map((match) => ({
-    key: match[2]!,
-    line: source.slice(0, match.index).split("\n").length,
-  }));
+  [...source.matchAll(T_CALL)].flatMap((match) => {
+    const before = source.slice(0, match.index);
+    if (COMMENT_LINE.test(before.slice(before.lastIndexOf("\n") + 1))) return [];
+    return [{ key: match[2]!, line: before.split("\n").length }];
+  });
 
 export const sourceFilesOf = (dir: string): string[] =>
   fs
@@ -59,7 +61,10 @@ export const missingMessageWarnings = async (
   for (const entry of [...project.sharedMessages, ...surface.messages]) {
     if (entry.locale !== defaultLocale) continue;
     const messages = await load<SuperwallMessages>(entry.file);
-    if (messages === undefined) return [];
+    if (messages === undefined)
+      return [
+        `${surface.kind}s/${surface.id}: could not load ${path.relative(project.superwallDir, entry.file)} to check its t() keys, so missing messages are not reported`,
+      ];
     catalog = mergeMessages(catalog, messages);
   }
   catalog = mergeMessages(catalog, definition?.localization?.messages?.[defaultLocale]);

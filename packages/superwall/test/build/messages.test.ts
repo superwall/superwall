@@ -78,6 +78,18 @@ describe("dottedKeysIn", () => {
     ].join("\n");
     expect(dottedKeysIn(source)).toEqual([]);
   });
+
+  it("skips calls on comment lines and segments that start with a digit", () => {
+    const source = [
+      `// t("old.key")`,
+      ` * t("doc.key")`,
+      `/* t("block.key") */`,
+      `t("v1.2")`,
+      `t("app.2fa")`,
+      `t("kept.key")`,
+    ].join("\n");
+    expect(dottedKeysIn(source)).toEqual([{ key: "kept.key", line: 6 }]);
+  });
 });
 
 describe("sourceFilesOf", () => {
@@ -154,14 +166,16 @@ describe("missingMessageWarnings", () => {
     expect(await missingMessageWarnings(built.project, built.surface, undefined)).toEqual([]);
   });
 
-  it("says nothing when a catalog could not be read, rather than calling every key missing", async () => {
+  it("says it could not check when a catalog could not be read, rather than calling every key missing", async () => {
     const built = project({
       "paywalls/sale/messages/en.mjs": `export default { "sale.title": "A little gift" };`,
       "paywalls/sale/app/index.tsx": `t("sale.title")`,
     });
     expect(
       await missingMessageWarnings(built.project, built.surface, undefined, unreadable),
-    ).toEqual([]);
+    ).toEqual([
+      `paywalls/sale: could not load paywalls/sale/messages/en.mjs to check its t() keys, so missing messages are not reported`,
+    ]);
   });
 
   it("collects uses from every source of the surface", () => {
