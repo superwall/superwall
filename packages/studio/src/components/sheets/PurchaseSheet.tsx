@@ -3,8 +3,6 @@ import * as React from "react";
 import type { PurchaseSheet as Sheet } from "../../lib/purchaseSheet";
 import { ApplePaySheet } from "./ApplePaySheet";
 import { AppStoreSheet } from "./AppStoreSheet";
-import { CustomStoreSheet } from "./CustomStoreSheet";
-import { EmbeddedSheet } from "./EmbeddedSheet";
 import { PlayStoreSheet } from "./PlayStoreSheet";
 
 export const PurchaseSheet = ({
@@ -66,7 +64,7 @@ export const PurchaseSheet = ({
           screenRadius={cornerRadius}
           {...named}
         />
-      ) : sheet.kind === "playStore" ? (
+      ) : (
         <PlayStoreSheet
           sheet={sheet}
           theme={theme}
@@ -74,24 +72,6 @@ export const PurchaseSheet = ({
           onBackdrop={setBackdrop}
           onSettle={onSettle}
           {...named}
-        />
-      ) : sheet.kind === "embedded" ? (
-        <EmbeddedSheet
-          sheet={sheet}
-          bottomInset={bottomInset}
-          wallet={sheet.wallet === true}
-          onBackdrop={setBackdrop}
-          onSettle={onSettle}
-          {...named}
-          {...(cornerRadius === undefined ? {} : { cornerRadius })}
-        />
-      ) : (
-        <CustomStoreSheet
-          sheet={sheet}
-          bottomInset={bottomInset}
-          screenRadius={cornerRadius}
-          onBackdrop={setBackdrop}
-          onSettle={onSettle}
         />
       )}
     </div>

@@ -352,7 +352,11 @@ The stack, bottom to top — each layer depends only on the one below it:
       quote and nothing exists in Stripe until the shopper pays, and every
       submit, wallet included, goes through `flow.purchaseWithElements`, so a
       form purchase reports the same `usePurchase` callbacks and
-      `stripe_checkout_*` messages as Apple Pay and the sheet. A project never
+      `stripe_checkout_*` messages as Apple Pay and the sheet. In the studio
+      (`hostOf() === "studio"`) a Stripe product's form is `StudioForm`
+      instead: ready at once, Stripe's fields render nothing, and submit is
+      `usePurchase().purchase()` with the form's callbacks, so the studio
+      host answers it in its purchase toast. A project never
       installs Stripe. Every form purchase carries the shopper's email, as
       the sheet and Apple Pay do: the `email` prop, the payment method's,
       the wired `LinkAuthenticationElement.tsx`'s, the wallet's
@@ -608,8 +612,10 @@ state, delegate })` answers the handshake, streams variables as a patch, and
     asks the pane's sheet store (`src/lib/purchaseSheet.ts`, one per pane,
     shaped like `TeleportTracker`), and `DeviceFrame` draws its open sheet
     above the page and below the device chrome. `sheetFor` is the one pure
-    picker, and it follows the framework's `checkoutModeFor`: a `custom|` id
-    is the custom store sheet; a Stripe id inside an iOS app is `external`
+    picker over `checkoutFor`, which follows the framework's
+    `checkoutModeFor`, and draws only the native sheets (`applePay`,
+    `appStore`, `playStore`); every other checkout (`embedded`, `hosted`,
+    `customStore`) is `external`: a `custom|` id is `customStore`; a Stripe id inside an iOS app is `hosted`
     (the SDK sends it to Stripe's hosted checkout in Safari, which the
     studio does not draw: `open` returns nothing and the delegate asks
     Abandon / Fail / Complete in a toast, as before the sheets), on
@@ -619,7 +625,8 @@ state, delegate })` answers the handshake, streams variables as a patch, and
     `checkout: "applePay"`; with `isApplePayAvailable` switched off
     (`applePayOn` in `lib/host.ts`: on by default for iOS, off for Android,
     the same value the Variables switch shows and the paywall's
-    `useApplePay()` hears) or on Android it is the embedded sheet; any other
+    `useApplePay()` hears) or on Android it is `embedded`, which the toast
+    answers too; any other
     id is the App Store on iOS and Google Play on Android. A teleport's
     Safari is drawn by `preview/SafariBar.tsx` (Safari's iPhone bar measured
     from the iOS 27.2 simulator), and `DeviceFrame` plays iOS's app switch, captured from the
@@ -649,9 +656,12 @@ state, delegate })` answers the handshake, streams variables as a patch, and
     Safari (Return to App, Back from the first web route, `returnToApp()`,
     a direct completion) follows the app's return link, which the studio
     puts in the preview URL as `sw_return_link` (`universal`, `scheme`,
-    `none`; from `Samples.returnLink`, which the CLI derives from the bound
-    iOS app's team and bundle IDs and URL scheme as the teleport backend
-    does, or Variables › App): `universal` returns at once, `scheme` posts
+    `none`; `universal` unless Variables › App picks another).
+    `Samples.returnLink`, which the CLI derives from the bound iOS app's
+    team and bundle IDs and URL scheme as the teleport backend does, is the
+    sheet store's `appReturnLink`: a teleported purchase toasts once when it
+    is `scheme` or `none`, so a missing app link shows without breaking the
+    flow: `universal` returns at once, `scheme` posts
     `open_deep_link` so the studio shows Safari's prompt (Open sends
     `back_button_input`, which the teleporter takes as the app opening;
     Cancel refocuses the frame), and `none` leaves the success screen
@@ -666,28 +676,18 @@ state, delegate })` answers the handshake, streams variables as a patch, and
     page's own Back does. The breadcrumb names `Samples.appName`, else
     `StudioSource.app`, else "Your App". `Samples.paymentDomains` (the CLI
     reads `/v2/stripe/payment-method-domains`) feeds `paymentDomainWarning`:
-    opening Apple Pay or the embedded sheet toasts a warning when a Stripe
+    opening Apple Pay or Stripe's embedded sheet toasts a warning when a Stripe
     payment domain is not ready, and every Stripe purchase (the external
     one's toast included) when the app has no Stripe keys or the check failed (never
     read as set up). Each warning toasts once per pane until a reload;
     absent means nobody checked, so nothing shows. The sheets in `src/components/sheets/` stand
     for what a shopper sees: Apple Pay and the App Store are rebuilt 1:1 from
-    iOS simulator captures, the embedded sheet is
-    rebuilt from a capture of Stripe's embedded checkout (summary, Apple
-    Pay express button on iOS, contact, card accordion, Link box, submit) in
-    the framework's sheet shell, Google Play follows Play's billing sheet
-    (not captured), and the custom store sheet is a studio-styled stand-in
-    since every vendor's checkout differs. Pay completes and closing abandons.
-    With the wallet on (iOS, Apple Pay on), Stripe's sheet opens on its
-    compact Apple Pay / Pay another way view and either button completes at
-    once, so a test purchase is one tap; the card form is the view without
-    the wallet.
-    Failure is chosen inside a sheet, never by a studio switch: Stripe's card
-    number toggles to the declining test card, Google Play's payment method
-    to its declining test card, and the custom store sheet has a decline box;
-    Apple Pay and the App Store offer no such control on a device, so they
-    never fail. Once a sheet has failed, closing it settles `failed`, as a
-    Stripe decline keeps the sheet open for another card. A store reset
+    iOS simulator captures and Google Play follows Play's billing sheet (not
+    captured); a store sheet without `Samples.appIcon` draws Apple's icon
+    template grid. Pay completes and closing abandons. Failure is chosen
+    inside a sheet, never by a studio switch: Google Play's payment method
+    toggles to its declining test card; Apple Pay and the App Store offer no
+    such control on a device, so they never fail. Once a sheet has failed, closing it settles `failed`. A store reset
     (reload, device, surface) settles an open sheet `abandoned`. A `completed`
     settle of any sheet but the App Store's (which ends in the alert itself)
     is kept as `getPurchased()` until `acknowledge()`, the next purchase or a

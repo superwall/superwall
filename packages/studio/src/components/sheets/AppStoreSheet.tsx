@@ -42,6 +42,28 @@ const Block = ({
   </div>
 );
 
+const ICON_GRID_LINE = "rgba(60,60,67,0.22)";
+
+const IconGrid = () => (
+  <svg
+    viewBox="0 0 100 100"
+    className="absolute inset-0 size-full"
+    fill="none"
+    stroke={ICON_GRID_LINE}
+    strokeWidth={0.8}
+    aria-hidden
+  >
+    <path d="M0 0L100 100M100 0L0 100M50 0V100M0 50H100" />
+    <path d="M27.5 0V100M72.5 0V100M0 27.5H100M0 72.5H100" />
+    <rect x={9.5} y={9.5} width={81} height={81} rx={18} />
+    <rect x={18.5} y={9.5} width={63} height={81} />
+    <rect x={9.5} y={18.5} width={81} height={63} />
+    <circle cx={50} cy={50} r={36.5} />
+    <circle cx={50} cy={50} r={22.5} />
+    <circle cx={50} cy={50} r={13.5} />
+  </svg>
+);
+
 export const APP_ICON_SIZE = 76;
 const APP_ICON_RADIUS = 17;
 
@@ -77,15 +99,18 @@ export const AppIcon = ({
     )}
     {src === undefined ? (
       <span
-        className="absolute inset-0"
+        data-testid="app-icon-grid"
+        className="absolute inset-0 overflow-hidden"
         style={{
           borderRadius: radius,
-          background: "linear-gradient(180deg, #fdfdfd 0%, #e9e9ee 100%)",
+          background: "linear-gradient(180deg, #fdfdfd 0%, #ececf0 100%)",
           boxShadow: glow
             ? "inset 0 0 0 1px rgba(0,0,0,0.08), 0 4px 12px rgba(0,0,0,0.12)"
             : "inset 0 0 0 1px rgba(0,0,0,0.08)",
         }}
-      />
+      >
+        <IconGrid />
+      </span>
     ) : (
       <img
         src={src}

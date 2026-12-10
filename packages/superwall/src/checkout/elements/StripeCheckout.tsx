@@ -14,7 +14,7 @@ import type {
 import { useSuperwallSession } from "../../provider/context";
 import { useSuperwallSnapshot } from "../../hooks/useSuperwallSnapshot";
 import { listenToPurchases } from "../../hooks/purchaseListener";
-import type { PurchaseCallbacks } from "../../hooks/usePurchase";
+import { usePurchase, type PurchaseCallbacks } from "../../hooks/usePurchase";
 import type { ProductReference } from "../../hooks";
 import { hostOf } from "../../host";
 import { readStripeError } from "../api/decode";
@@ -509,6 +509,64 @@ const Form = ({ reference, product, blocked, stored, callbacks, children }: Form
   );
 };
 
+const nothingToRegister = () => () => {};
+
+const STUDIO_EXPRESS: ExpressHandlers = {
+  onClick: (event) => event.reject(),
+  onConfirm: async (event) => event.paymentFailed({ reason: "fail" }),
+  onCancel: () => {},
+  register: nothingToRegister,
+};
+
+const STUDIO_EMAIL = { knownEmail: undefined, setEmail: () => {}, register: nothingToRegister };
+
+type StudioFormProps = {
+  reference: string;
+  product: SuperwallProduct;
+  callbacks: React.RefObject<StripeCheckoutProps>;
+  children?: React.ReactNode;
+};
+
+const StudioForm = ({ reference, product, callbacks, children }: StudioFormProps) => {
+  const { purchase } = usePurchase();
+  const [paying, setPaying] = React.useState(false);
+  const busy = React.useRef(false);
+  const submit = async (): Promise<CheckoutSubmitResult> => {
+    if (busy.current) return { status: "unavailable", reason: "paying", product };
+    busy.current = true;
+    setPaying(true);
+    const {
+      product: _product,
+      options: _options,
+      email: _email,
+      children: _children,
+      ...purchaseOptions
+    } = callbacks.current;
+    try {
+      const result = await purchase(reference, purchaseOptions);
+      const status =
+        result.status === "completed" || result.status === "failed" ? result.status : "abandoned";
+      return { status, product };
+    } finally {
+      busy.current = false;
+      setPaying(false);
+    }
+  };
+  const checkout: UseCheckoutResult = {
+    status: paying ? "paying" : "ready",
+    canSubmit: !paying,
+    submit,
+    product,
+  };
+  return (
+    <CheckoutContext.Provider value={checkout}>
+      <ExpressContext.Provider value={STUDIO_EXPRESS}>
+        <EmailContext.Provider value={STUDIO_EMAIL}>{children}</EmailContext.Provider>
+      </ExpressContext.Provider>
+    </CheckoutContext.Provider>
+  );
+};
+
 /**
  * A checkout form for one Stripe product, built from Stripe's own elements:
  * superwall prices it, takes the payment, handles 3D Secure and free trials,
@@ -544,12 +602,8 @@ export const StripeCheckout = <TProduct extends SuperwallProduct = SuperwallProd
   const host = React.useMemo(() => hostOf(), []);
   const reference = typeof input === "string" ? input : input.reference;
   const product = snapshot.productsByReference[reference];
-  const blocked = blockedReason(
-    snapshot,
-    host,
-    sessionsFor(session).isStripeProduct(reference),
-    reference,
-  );
+  const isStripeProduct = sessionsFor(session).isStripeProduct(reference);
+  const blocked = blockedReason(snapshot, host, isStripeProduct, reference);
   const store = blocked === undefined ? elementsFor(session) : undefined;
   const read = React.useCallback(
     () => (store ? store.quoteOf(reference) : NOT_PREPARED),
@@ -573,6 +627,16 @@ export const StripeCheckout = <TProduct extends SuperwallProduct = SuperwallProd
     () => (shown ? elementsOptionsOf(shown.quote, options, snapshot.locale) : undefined),
     [shown, options, snapshot.locale],
   );
+
+  if (host === "studio" && product !== undefined && isStripeProduct) {
+    return (
+      <Elements stripe={null}>
+        <StudioForm reference={reference} product={product} callbacks={callbacks}>
+          {children}
+        </StudioForm>
+      </Elements>
+    );
+  }
 
   return (
     <Elements

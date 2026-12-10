@@ -1,6 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import {
+  checkoutFor,
   createPurchaseSheetStore,
   sheetFor,
   usePurchaseSheets,
@@ -27,26 +28,84 @@ const product = (productId: string, reference = "annual") => ({
   variables: {},
 });
 
-describe("sheetFor", () => {
+describe("checkoutFor", () => {
   it("pays with Apple Pay on a teleport page unless the paywall asks for Stripe's sheet", () => {
+    expect(checkoutFor(STRIPE, on({ place: SAFARI }))).toBe("applePay");
+    expect(checkoutFor(STRIPE, on({ place: SAFARI, checkout: "applePay" }))).toBe("applePay");
+    expect(checkoutFor(STRIPE, on({ place: SAFARI, checkout: "external" }))).toBe("applePay");
+    expect(checkoutFor(STRIPE, on({ place: SAFARI, checkout: "sheet" }))).toBe("embedded");
+  });
+
+  it("shows Apple Pay on a web surface only when the paywall pays with Apple Pay", () => {
+    expect(checkoutFor(BARE_STRIPE, on({ web: true, checkout: "applePay" }))).toBe("applePay");
+    expect(checkoutFor(STRIPE, on({ web: true, checkout: "sheet" }))).toBe("embedded");
+    expect(checkoutFor(STRIPE, on({ web: true }))).toBe("embedded");
+  });
+
+  it("falls back to Stripe's sheet when Apple Pay is switched off in the variables", () => {
+    expect(
+      checkoutFor(STRIPE, on({ place: SAFARI, checkout: "applePay", applePayOff: true })),
+    ).toBe("embedded");
+    expect(checkoutFor(STRIPE, on({ web: true, checkout: "applePay", applePayOff: true }))).toBe(
+      "embedded",
+    );
+    expect(
+      checkoutFor(STRIPE, on({ place: SAFARI, checkout: "applePay", applePayOff: false })),
+    ).toBe("applePay");
+  });
+
+  it("sends a Stripe purchase in an iOS app to Stripe's hosted checkout in Safari", () => {
+    expect(checkoutFor(STRIPE, on({}))).toBe("hosted");
+    expect(checkoutFor(STRIPE, on({ checkout: "applePay" }))).toBe("hosted");
+    expect(checkoutFor(STRIPE, on({ checkout: "sheet", applePayOff: true }))).toBe("hosted");
+  });
+
+  it("shows Stripe's sheet for a Stripe purchase on Android", () => {
+    expect(checkoutFor(STRIPE, on({ platform: "Android" }))).toBe("embedded");
+    expect(checkoutFor(STRIPE, on({ platform: "Android", web: true, checkout: "applePay" }))).toBe(
+      "embedded",
+    );
+    expect(checkoutFor(STRIPE, on({ platform: "Android", place: SAFARI }))).toBe("embedded");
+  });
+
+  it("shows the store's own sheet for a store product, by the device's platform", () => {
+    expect(checkoutFor(STORE, on({}))).toBe("appStore");
+    expect(checkoutFor(STORE, on({ place: SAFARI }))).toBe("appStore");
+    expect(checkoutFor(STORE, on({ platform: "Android" }))).toBe("playStore");
+  });
+
+  it("shows the custom store sheet for a custom store product, wherever it is bought", () => {
+    expect(checkoutFor(CUSTOM, on({}))).toBe("customStore");
+    expect(checkoutFor(CUSTOM, on({ place: SAFARI, checkout: "applePay" }))).toBe("customStore");
+    expect(checkoutFor(CUSTOM, on({ platform: "Android" }))).toBe("customStore");
+  });
+
+  it("reads a product that only looks like a Stripe price as a store product", () => {
+    expect(checkoutFor("price_1Pro", on({ place: SAFARI, checkout: "applePay" }))).toBe("appStore");
+    expect(checkoutFor("custom|", on({}))).toBe("appStore");
+  });
+});
+
+describe("sheetFor", () => {
+  it("pays with Apple Pay on a teleport page unless the paywall asks for a toast", () => {
     expect(sheetFor(STRIPE, on({ place: SAFARI }))).toBe("applePay");
     expect(sheetFor(STRIPE, on({ place: SAFARI, checkout: "applePay" }))).toBe("applePay");
     expect(sheetFor(STRIPE, on({ place: SAFARI, checkout: "external" }))).toBe("applePay");
-    expect(sheetFor(STRIPE, on({ place: SAFARI, checkout: "sheet" }))).toBe("embedded");
+    expect(sheetFor(STRIPE, on({ place: SAFARI, checkout: "sheet" }))).toBe("external");
   });
 
   it("shows Apple Pay on a web surface only when the paywall pays with Apple Pay", () => {
     expect(sheetFor(BARE_STRIPE, on({ web: true, checkout: "applePay" }))).toBe("applePay");
-    expect(sheetFor(STRIPE, on({ web: true, checkout: "sheet" }))).toBe("embedded");
-    expect(sheetFor(STRIPE, on({ web: true }))).toBe("embedded");
+    expect(sheetFor(STRIPE, on({ web: true, checkout: "sheet" }))).toBe("external");
+    expect(sheetFor(STRIPE, on({ web: true }))).toBe("external");
   });
 
-  it("falls back to Stripe's sheet when Apple Pay is switched off in the variables", () => {
+  it("falls back to a toast when Apple Pay is switched off in the variables", () => {
     expect(sheetFor(STRIPE, on({ place: SAFARI, checkout: "applePay", applePayOff: true }))).toBe(
-      "embedded",
+      "external",
     );
     expect(sheetFor(STRIPE, on({ web: true, checkout: "applePay", applePayOff: true }))).toBe(
-      "embedded",
+      "external",
     );
     expect(sheetFor(STRIPE, on({ place: SAFARI, checkout: "applePay", applePayOff: false }))).toBe(
       "applePay",
@@ -59,12 +118,12 @@ describe("sheetFor", () => {
     expect(sheetFor(STRIPE, on({ checkout: "sheet", applePayOff: true }))).toBe("external");
   });
 
-  it("shows Stripe's sheet for a Stripe purchase on Android", () => {
-    expect(sheetFor(STRIPE, on({ platform: "Android" }))).toBe("embedded");
+  it("shows a toast for a Stripe purchase on Android", () => {
+    expect(sheetFor(STRIPE, on({ platform: "Android" }))).toBe("external");
     expect(sheetFor(STRIPE, on({ platform: "Android", web: true, checkout: "applePay" }))).toBe(
-      "embedded",
+      "external",
     );
-    expect(sheetFor(STRIPE, on({ platform: "Android", place: SAFARI }))).toBe("embedded");
+    expect(sheetFor(STRIPE, on({ platform: "Android", place: SAFARI }))).toBe("external");
   });
 
   it("shows the store's own sheet for a store product, by the device's platform", () => {
@@ -73,10 +132,10 @@ describe("sheetFor", () => {
     expect(sheetFor(STORE, on({ platform: "Android" }))).toBe("playStore");
   });
 
-  it("shows the custom store sheet for a custom store product, wherever it is bought", () => {
-    expect(sheetFor(CUSTOM, on({}))).toBe("customStore");
-    expect(sheetFor(CUSTOM, on({ place: SAFARI, checkout: "applePay" }))).toBe("customStore");
-    expect(sheetFor(CUSTOM, on({ platform: "Android" }))).toBe("customStore");
+  it("leaves a custom store product to the toast, wherever it is bought", () => {
+    expect(sheetFor(CUSTOM, on({}))).toBe("external");
+    expect(sheetFor(CUSTOM, on({ place: SAFARI, checkout: "applePay" }))).toBe("external");
+    expect(sheetFor(CUSTOM, on({ platform: "Android" }))).toBe("external");
   });
 
   it("reads a product that only looks like a Stripe price as a store product", () => {
@@ -151,13 +210,13 @@ describe("createPurchaseSheetStore", () => {
   });
 
   it("remembers a completed purchase until the shopper taps OK on its alert", async () => {
-    const store = createPurchaseSheetStore();
+    const store = createPurchaseSheetStore(() => on({ platform: "Android" }));
     const listener = vi.fn();
     store.subscribe(listener);
     store.acknowledge();
     expect(listener).not.toHaveBeenCalled();
 
-    const outcome = store.open(product(CUSTOM));
+    const outcome = store.open(product(STORE));
     const sheet = store.getSnapshot();
     store.settle("completed");
     await expect(outcome).resolves.toBe("completed");
@@ -178,7 +237,7 @@ describe("createPurchaseSheetStore", () => {
   });
 
   it("shows no app alert for a purchase made in Safari or on a web surface", async () => {
-    for (const context of [on({ place: SAFARI }), on({ web: true })]) {
+    for (const context of [on({ place: SAFARI }), on({ web: true, checkout: "applePay" })]) {
       const store = createPurchaseSheetStore(() => context);
       const outcome = store.open(product(STRIPE));
       expect(store.getSnapshot()?.inBrowser).toBe(true);
@@ -257,11 +316,34 @@ describe("createPurchaseSheetStore", () => {
       on({ place: SAFARI, paymentDomains: { unreachable: "404" } }),
     );
     void store.open(product(STRIPE));
-    expect(store.getWarning()).toMatch(/Couldn't check/);
+    expect(store.getWarnings()).toEqual([expect.stringMatching(/Couldn't check/)]);
     void store.open(product(STORE));
-    expect(store.getWarning()).toBeUndefined();
+    expect(store.getWarnings()).toEqual([]);
     void store.open(product(STRIPE));
-    expect(store.getWarning()).toBeUndefined();
+    expect(store.getWarnings()).toEqual([]);
+  });
+
+  it("warns once on a teleport when the app's settings can't bring Safari back to it", () => {
+    for (const [link, text] of [
+      ["none", /no universal link or URL scheme/],
+      ["scheme", /only a URL scheme/],
+    ] as const) {
+      const store = createPurchaseSheetStore(() => on({ place: SAFARI, appReturnLink: link }));
+      void store.open(product(STRIPE));
+      expect(store.getWarnings()).toEqual([expect.stringMatching(text)]);
+      void store.open(product(STRIPE));
+      expect(store.getWarnings()).toEqual([]);
+    }
+    const universal = createPurchaseSheetStore(() =>
+      on({ place: SAFARI, appReturnLink: "universal" }),
+    );
+    void universal.open(product(STRIPE));
+    expect(universal.getWarnings()).toEqual([]);
+    const web = createPurchaseSheetStore(() =>
+      on({ web: true, checkout: "applePay", appReturnLink: "none" }),
+    );
+    void web.open(product(STRIPE));
+    expect(web.getWarnings()).toEqual([]);
   });
 
   it("opens no sheet for a Stripe purchase in an iOS app, but still warns about it", () => {
@@ -272,7 +354,7 @@ describe("createPurchaseSheetStore", () => {
     store.subscribe(listener);
     expect(store.open(product(STRIPE))).toBeUndefined();
     expect(store.getSnapshot()).toBeUndefined();
-    expect(store.getWarning()).toMatch(/no Stripe keys/);
+    expect(store.getWarnings()).toEqual([expect.stringMatching(/no Stripe keys/)]);
     expect(listener).toHaveBeenCalledTimes(1);
   });
 
@@ -286,21 +368,21 @@ describe("createPurchaseSheetStore", () => {
   });
 
   it("forgets a completed purchase on reset or on the next purchase", () => {
-    const store = createPurchaseSheetStore();
+    const store = createPurchaseSheetStore(() => on({ platform: "Android" }));
     const listener = vi.fn();
     store.subscribe(listener);
-    void store.open(product(CUSTOM));
+    void store.open(product(STORE));
     store.settle("completed");
     listener.mockClear();
     store.reset();
     expect(store.getPurchased()).toBeUndefined();
     expect(listener).toHaveBeenCalledTimes(1);
 
-    void store.open(product(CUSTOM));
+    void store.open(product(STORE));
     store.settle("completed");
-    void store.open(product(CUSTOM));
+    void store.open(product(STORE));
     expect(store.getPurchased()).toBeUndefined();
-    expect(store.getSnapshot()?.kind).toBe("customStore");
+    expect(store.getSnapshot()?.kind).toBe("playStore");
   });
 
   it("stops telling a listener once it unsubscribes", () => {

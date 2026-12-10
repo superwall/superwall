@@ -89,31 +89,30 @@ changed; nothing reloads. A purchase opens a simulated pay sheet inside the
 device frame, the one a shopper on that device would see. A Stripe product
 bought inside an iOS app goes to Stripe's hosted checkout in Safari on a
 device, which the studio does not draw: it asks Abandon, Fail or Complete in
-a toast instead. On a
-teleport page it is Apple Pay (Stripe's sheet when the surface's `checkout` is
-`sheet`), on a web surface Apple Pay when `checkout` is `applePay`; with Apple
-Pay switched off in the Variables panel, or on Android, it is Stripe's
-embedded card sheet. A store product opens the App Store sheet on iOS and the
-Google Play sheet on Android, and a `custom|` product a plain checkout. A
-teleport moves the preview into Safari and back the same way. On iOS with Apple Pay on, Stripe's sheet opens on
-its Apple Pay and **Pay another way** buttons, and either one buys at once;
-otherwise it opens on the card form. Paying sends `transaction_complete` (and
-`freeTrial_start` with a trial), closing the sheet `transaction_abandon`. An
-abandoned or failed purchase also shows a toast naming the product.
-Failure is chosen inside the sheet, the way a tester does it on a device:
-tap the card number in Stripe's sheet for the declining test card, the
-payment method in Google Play's for the declining test card, or tick the
-decline box in the custom store sheet. Paying then shows that sheet's own
-failure and the purchase settles `transaction_fail`. Apple Pay and the App
-Store have no such control on a device, so they never fail here. A purchase made in Safari (a teleport page or a web surface) ends in that
-page's own state: the teleport success screen, or straight back to the app
-with `completion: "direct"`. How Safari gets back to the app follows the
-app's return link, read from the bound iOS app and switchable under
-Variables › App › `returnLink`: a universal link opens the app at once, a URL
-scheme alone shows Safari's "Open this page in “App”?" prompt first, and with
-neither the success screen has no Return to App button and Back stays on the
-page. Back in the app after a teleport purchase, the
-"You’re all set." alert shows there. The "◀ App" breadcrumb under the clock
+a toast instead. The studio draws only the native sheets: on a teleport page
+Apple Pay (unless the surface's `checkout` is `sheet`), on a web surface
+Apple Pay when `checkout` is `applePay`, the App Store sheet for a store
+product on iOS and the Google Play sheet on Android. Everything else (Stripe's
+embedded sheet, Apple Pay switched off or on Android, a Stripe elements form,
+a `custom|` product) asks in the same toast, since those checkouts are the
+customer's own or Stripe's web pages. A `<StripeCheckout>` form in the studio
+is ready at once and its `<PurchaseButton>` hands the purchase to that toast;
+Stripe's own fields render nothing there. Paying sends `transaction_complete`
+(and `freeTrial_start` with a trial), closing the sheet `transaction_abandon`.
+An abandoned or failed purchase also shows a toast naming the product.
+Google Play's sheet can fail: tap its payment method for the declining test
+card. Apple Pay and the App Store have no such control on a device, so they
+never fail here. A purchase made in Safari (a teleport page or a web surface)
+ends in that page's own state: the teleport success screen, or straight back
+to the app with `completion: "direct"`. How Safari gets back to the app is
+switchable under Variables › App › `returnLink` and starts on a universal
+link: a universal link opens the app at once, a URL scheme alone shows
+Safari's "Open this page in “App”?" prompt first, and with neither the
+success screen has no Return to App button and Back stays on the page. When
+the bound iOS app's settings have only a URL scheme or nothing, the first
+teleport purchase says so in a toast. Back in the app after a teleport
+purchase, the "You’re all set." alert shows there. The "◀ App" breadcrumb
+under the clock
 in Safari goes back to the app, named after the bound app. Opening Apple
 Pay or Stripe's sheet warns in a toast when the app's Stripe payment
 domains are not set up, or could not be checked. A completed in-app

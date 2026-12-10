@@ -12,7 +12,6 @@ const renderEditor = (element: React.ReactElement<React.ComponentProps<typeof Su
   );
 import { devServerActions } from "../../src/lib/actions";
 import { snapshotPreviewUrl } from "../../src/lib/preview";
-import { DECLINE_MESSAGE, EMBEDDED_TIMING } from "../../src/components/sheets/EmbeddedSheet";
 import type { StudioSource, StudioSurface } from "../../src/lib/surfaces";
 
 const switched = () =>
@@ -797,7 +796,7 @@ describe("SurfaceEditor's smaller states", () => {
     expect(replies()).toContain("transaction_abandon");
   });
 
-  it("previews with the app's return link from the samples, and Variables › App changes it", async () => {
+  it("previews on a universal link whatever the app's settings say, and Variables › App changes it", async () => {
     renderEditor(
       <SurfaceEditor
         source={{ ...source, previewUrl: () => "/preview/paywall/plus?transport=editor" }}
@@ -807,14 +806,20 @@ describe("SurfaceEditor's smaller states", () => {
     );
     await act(async () => {});
     const link = () => new URL(preview().src).searchParams.get("sw_return_link");
-    expect(link()).toBe("scheme");
+    expect(link()).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Variables" }));
     fireEvent.click(screen.getByRole("button", { name: /^App/ }));
     const select = screen.getByRole("combobox", { name: "app.returnLink" });
     expect(screen.getByText(/asks “Open in App\?” first/)).toBeTruthy();
 
-    fireEvent.change(select, { target: { value: "universal" } });
+    fireEvent.change(select, { target: { value: "scheme" } });
+    await act(async () => {});
+    expect(link()).toBe("scheme");
+
+    fireEvent.change(screen.getByRole("combobox", { name: "app.returnLink" }), {
+      target: { value: "universal" },
+    });
     await act(async () => {});
     expect(link()).toBeNull();
     expect(new URL(preview().src).searchParams.get("transport")).toBe("editor");
@@ -835,7 +840,7 @@ describe("SurfaceEditor's smaller states", () => {
     );
   });
 
-  it("shows Apple Pay on by default, as the sheet picker reads it, and off opens the embedded sheet", async () => {
+  it("shows Apple Pay on by default, as the sheet picker reads it, and off leaves the purchase to a toast", async () => {
     const stripe: StudioSurface = {
       ...live,
       platforms: ["web"],
@@ -897,10 +902,11 @@ describe("SurfaceEditor's smaller states", () => {
     await act(async () => {});
     expect(applePaySent()).toBe("false");
     await buy();
-    expect(sheet()).toBe("embedded");
+    expect(screen.queryByTestId("purchase-sheet")?.dataset.state).not.toBe("open");
+    expect(await screen.findByRole("button", { name: "Complete" })).toBeDefined();
   });
 
-  it("fails the purchase from the sheet's declining test card, with no switch under the device", async () => {
+  it("fails a Stripe purchase on Android from the toast, with no sheet and no switch under the device", async () => {
     const stripe: StudioSurface = { ...live, products: { annual: "stripe|test:price_1Pro" } };
     renderEditor(
       <SurfaceEditor
@@ -936,13 +942,9 @@ describe("SurfaceEditor's smaller states", () => {
         }),
       );
     });
-    vi.useFakeTimers();
-    fireEvent.click(screen.getByRole("button", { name: "Card number" }));
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Pay" })));
-    await act(async () => vi.advanceTimersByTime(EMBEDDED_TIMING.processing));
-    vi.useRealTimers();
-    expect(screen.getByText(DECLINE_MESSAGE)).toBeDefined();
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Close" })));
+    expect(screen.queryByTestId("purchase-sheet")).toBeNull();
+    const fail = await screen.findByRole("button", { name: "Fail" });
+    await act(async () => fireEvent.click(fail));
     const replies = host
       .sent()
       .flat()

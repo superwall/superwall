@@ -440,6 +440,13 @@ describe("DeviceFrame in a browser", () => {
 
 const onTheWeb = () =>
   ({ platform: "iOS", web: true, place: { where: "app", teleported: false } }) as const;
+const withApplePay = () =>
+  ({
+    platform: "iOS",
+    web: true,
+    checkout: "applePay",
+    place: { where: "app", teleported: false },
+  }) as const;
 const inAndroidApp = () =>
   ({ platform: "Android", web: false, place: { where: "app", teleported: false } }) as const;
 
@@ -461,11 +468,6 @@ describe("DeviceFrame purchase sheets", () => {
     reference: "monthly",
     productId: "test:price_1:no-trial",
     variables: { price: "$9.99", period: "month" },
-  };
-  const custom = {
-    reference: "lifetime",
-    productId: "custom|lifetime",
-    variables: { price: "$99.99" },
   };
 
   it("draws the pane's open sheet above the page and browser bars, under the device chrome", () => {
@@ -495,25 +497,10 @@ describe("DeviceFrame purchase sheets", () => {
     expect(at(sheet)).toBeLessThan(at(screen.getByTestId("device-chrome")));
   });
 
-  it("sits the Stripe sheet over the home indicator, and above an Android navigation bar", () => {
-    const sheets = createPurchaseSheetStore(onTheWeb);
-    const view = render(<DeviceFrame {...props} chrome={device.chrome} sheets={sheets} />);
-    act(() => {
-      void sheets.open(monthly);
-    });
-    const embedded = () => screen.getByRole("dialog", { name: "Checkout" });
-    expect(embedded().parentElement?.style.paddingBottom).toBe("6px");
-    expect(embedded().style.borderRadius).toBe(`${(device.chrome?.radius ?? 0) - 6}px`);
-    view.unmount();
-    act(() => sheets.reset());
-
+  it("sits the Google Play sheet above an Android navigation bar", () => {
     const pixel = deviceById("pixel-10");
     const navigationBar = pixel.chrome?.navigationBarHeight ?? 0;
-    const android = createPurchaseSheetStore(() => ({
-      platform: "Android",
-      web: false,
-      place: { where: "app", teleported: false },
-    }));
+    const android = createPurchaseSheetStore(inAndroidApp);
     render(
       <DeviceFrame
         {...props}
@@ -524,11 +511,6 @@ describe("DeviceFrame purchase sheets", () => {
       />,
     );
     act(() => {
-      void android.open(monthly);
-    });
-    expect(embedded().parentElement?.style.paddingBottom).toBe(`${navigationBar + 6}px`);
-
-    act(() => {
       void android.open(annual);
     });
     expect(screen.getByRole("dialog", { name: "Google Play" }).style.paddingBottom).toBe(
@@ -538,18 +520,18 @@ describe("DeviceFrame purchase sheets", () => {
 
   it("answers the purchase from the sheet's confirm, cancel or backdrop", async () => {
     vi.useFakeTimers();
-    const sheets = createPurchaseSheetStore(onTheWeb);
+    const sheets = createPurchaseSheetStore(withApplePay);
     render(<DeviceFrame {...props} theme="dark" sheets={sheets} />);
     const outcomes: string[] = [];
     const buy = () =>
       act(async () => {
-        void sheets.open(custom)?.then((outcome) => outcomes.push(outcome));
+        void sheets.open(monthly)?.then((outcome) => outcomes.push(outcome));
       });
 
     await buy();
-    expect(screen.getByRole("dialog", { name: "Custom store checkout" })).toBeDefined();
+    expect(screen.getByTestId("apple-pay-sheet")).toBeDefined();
     await act(async () =>
-      fireEvent.click(screen.getByRole("button", { name: "Complete purchase" })),
+      fireEvent.click(screen.getByRole("button", { name: "Pay with Passcode" })),
     );
     await act(async () => vi.runAllTimers());
     expect(screen.getByTestId("purchase-sheet").dataset.state).toBe("closed");
@@ -557,7 +539,7 @@ describe("DeviceFrame purchase sheets", () => {
     expect(screen.queryByTestId("purchase-sheet")).toBeNull();
 
     await buy();
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Cancel" })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Close" })));
 
     await buy();
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Cancel purchase" })));
@@ -568,17 +550,17 @@ describe("DeviceFrame purchase sheets", () => {
 
   it("slides a settled sheet away before removing it, and opens the next one at once", async () => {
     vi.useFakeTimers();
-    const sheets = createPurchaseSheetStore(onTheWeb);
+    const sheets = createPurchaseSheetStore(withApplePay);
     render(<DeviceFrame {...props} sheets={sheets} />);
     const outcomes: string[] = [];
     const buy = () =>
       act(async () => {
-        void sheets.open(custom)?.then((outcome) => outcomes.push(outcome));
+        void sheets.open(monthly)?.then((outcome) => outcomes.push(outcome));
       });
 
     await buy();
     expect(screen.getByTestId("purchase-sheet").dataset.state).toBe("open");
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Cancel" })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Close" })));
     const leaving = screen.getByTestId("purchase-sheet");
     expect(leaving.dataset.state).toBe("closed");
     expect(leaving.getAttribute("aria-hidden")).toBe("true");
@@ -587,7 +569,7 @@ describe("DeviceFrame purchase sheets", () => {
         .disabled,
     ).toBe(true);
     await act(async () =>
-      fireEvent.click(screen.getByRole("button", { name: "Cancel", hidden: true })),
+      fireEvent.click(screen.getByRole("button", { name: "Close", hidden: true })),
     );
     expect(outcomes).toEqual(["abandoned"]);
 
@@ -598,7 +580,7 @@ describe("DeviceFrame purchase sheets", () => {
     await act(async () => vi.advanceTimersByTime(SHEET_CLOSE_MS));
     expect(screen.getByTestId("purchase-sheet").dataset.state).toBe("open");
 
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Cancel" })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Close" })));
     await act(async () => vi.advanceTimersByTime(SHEET_CLOSE_MS));
     expect(screen.queryByTestId("purchase-sheet")).toBeNull();
     expect(outcomes).toEqual(["abandoned", "abandoned"]);
@@ -609,12 +591,12 @@ describe("DeviceFrame purchase sheets", () => {
     const original = window.matchMedia;
     window.matchMedia = (query: string) => ({ matches: true, media: query }) as MediaQueryList;
     vi.useFakeTimers();
-    const sheets = createPurchaseSheetStore(onTheWeb);
+    const sheets = createPurchaseSheetStore(withApplePay);
     render(<DeviceFrame {...props} sheets={sheets} />);
     await act(async () => {
-      void sheets.open(custom);
+      void sheets.open(monthly);
     });
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Cancel" })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Close" })));
     await act(async () => vi.advanceTimersByTime(0));
     expect(screen.queryByTestId("purchase-sheet")).toBeNull();
     vi.useRealTimers();
@@ -639,13 +621,13 @@ describe("DeviceFrame purchase sheets", () => {
     expect(screen.queryByTestId("purchased-alert")).toBeNull();
 
     await act(async () => {
-      void sheets.open(monthly);
+      void sheets.open(annual);
     });
     await act(async () => sheets.settle("completed"));
     expect(screen.getByTestId("presentation-page")).toBe(page);
     expect(page.style.transform).toBe("");
     const alert = screen.getByTestId("purchased-alert");
-    expect(alert.dataset.sheet).toBe("embedded");
+    expect(alert.dataset.sheet).toBe("playStore");
     expect(screen.getByRole("alertdialog", { name: "You’re all set." })).toBeDefined();
     expect(screen.getByText("Your purchase was successful.")).toBeDefined();
     expect(screen.queryByText("[Environment: Sandbox]")).toBeNull();
@@ -680,7 +662,7 @@ describe("DeviceFrame purchase sheets", () => {
     }));
     render(<DeviceFrame {...props} sheets={sheets} theme="dark" />);
     await act(async () => {
-      void sheets.open(monthly);
+      void sheets.open(annual);
     });
     await act(async () => sheets.settle("completed"));
     expect(screen.getByRole("alertdialog", { name: "You’re all set." })).toBeDefined();

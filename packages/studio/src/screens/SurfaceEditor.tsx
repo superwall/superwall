@@ -97,7 +97,7 @@ const RETURN_LINK_OPTIONS = [
 ] as const;
 
 const RETURN_LINK_HINT =
-  "How Safari opens your app after a teleport. A universal link opens it at once, a URL scheme asks “Open in App?” first, and with neither the shopper can’t get back. Read from your app’s settings when it’s bound.";
+  "How Safari opens your app after a teleport. A universal link opens it at once, a URL scheme asks “Open in App?” first, and with neither the shopper can’t get back. Starts on a universal link; a toast says when your app’s settings can’t do that.";
 
 const isReturnLink = (value: unknown): value is ReturnLink =>
   RETURN_LINK_OPTIONS.some((option) => option.value === value);
@@ -412,7 +412,7 @@ export const SurfaceEditor = ({
     screenWidth: reminderScreen.width,
     app: source.app ?? { name: surface.project ?? source.title },
   };
-  const sampledReturnLink = samples.returnLink ?? "universal";
+  const sampledReturnLink: ReturnLink = "universal";
   const returnLink = isReturnLink(edited.app?.returnLink)
     ? edited.app.returnLink
     : sampledReturnLink;
@@ -433,6 +433,7 @@ export const SurfaceEditor = ({
     ...(appName === undefined ? {} : { appName }),
     ...(appIcon === undefined ? {} : { appIcon }),
     ...(samples.paymentDomains === undefined ? {} : { paymentDomains: samples.paymentDomains }),
+    ...(samples.returnLink === undefined ? {} : { appReturnLink: samples.returnLink }),
   });
   const compareCheckout =
     compareWith?.type === "surface" ? compareWith.surface.checkout : surface.checkout;
@@ -447,6 +448,7 @@ export const SurfaceEditor = ({
       ...(appName === undefined ? {} : { appName }),
       ...(appIcon === undefined ? {} : { appIcon }),
       ...(samples.paymentDomains === undefined ? {} : { paymentDomains: samples.paymentDomains }),
+      ...(samples.returnLink === undefined ? {} : { appReturnLink: samples.returnLink }),
     },
   );
   const delegate = useStudioDelegate(reminder, local.tracker, localSheets);

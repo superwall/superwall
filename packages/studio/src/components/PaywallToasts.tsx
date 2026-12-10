@@ -376,7 +376,7 @@ const ask = <T,>(
     );
   });
 
-const showDomainWarning = (warning: string) =>
+const showWarning = (warning: string) =>
   toast.custom(() => (
     <Toast action="purchase" tone="warning">
       {warning}
@@ -417,8 +417,7 @@ export const createStudioDelegate = (
     purchase: (product) => {
       if (tracker.getSnapshot().where === "browser") teleporting = undefined;
       const outcome = sheets.open(product);
-      const warning = sheets.getWarning();
-      if (warning !== undefined) showDomainWarning(warning);
+      for (const warning of sheets.getWarnings()) showWarning(warning);
       if (outcome === undefined) return ask("purchase", "purchase", product.reference, PURCHASE);
       return outcome.then((settled) => {
         if (settled !== "completed") showPurchaseOutcome(settled, product.productId);

@@ -2,8 +2,6 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { APPLE_PAY_TIMING } from "../../../src/components/sheets/ApplePaySheet";
 import { APP_STORE_TIMING } from "../../../src/components/sheets/AppStoreSheet";
-import { CUSTOM_STORE_TIMING } from "../../../src/components/sheets/CustomStoreSheet";
-import { EMBEDDED_TIMING } from "../../../src/components/sheets/EmbeddedSheet";
 import { PLAY_STORE_TIMING } from "../../../src/components/sheets/PlayStoreSheet";
 import { PurchaseSheet } from "../../../src/components/sheets/PurchaseSheet";
 import type { PurchaseSheet as Sheet, PurchaseSheetKind } from "../../../src/lib/purchaseSheet";
@@ -27,14 +25,6 @@ describe("PurchaseSheet", () => {
       <PurchaseSheet sheet={{ ...sheetOf("appStore"), appName: "Acme" }} onSettle={vi.fn()} />,
     );
     expect(screen.getByText("Acme")).toBeTruthy();
-  });
-
-  it("buys from the Stripe sheet's Apple Pay button in one tap, with no second sheet", () => {
-    const onSettle = vi.fn();
-    render(<PurchaseSheet sheet={{ ...sheetOf("embedded"), wallet: true }} onSettle={onSettle} />);
-    fireEvent.click(screen.getByRole("button", { name: "Pay with Apple Pay" }));
-    expect(screen.queryByTestId("apple-pay-sheet")).toBeNull();
-    expect(onSettle).toHaveBeenCalledExactlyOnceWith("completed");
   });
 
   it("draws the App Store sheet with the app's name", () => {
@@ -70,6 +60,7 @@ describe("PurchaseSheet", () => {
     gone();
     render(<PurchaseSheet sheet={sheetOf("appStore")} onSettle={vi.fn()} />);
     expect(screen.getByTestId("app-icon").querySelector("img")).toBeNull();
+    expect(screen.getByTestId("app-icon-grid").querySelector("svg")).not.toBeNull();
   });
 
   it("keeps a press inside the sheet from reaching the canvas, which would capture the pointer", () => {
@@ -84,53 +75,27 @@ describe("PurchaseSheet", () => {
     expect(canvasPress).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ["embedded", "embedded-sheet"],
-    ["playStore", "play-store-sheet"],
-    ["customStore", "custom-store-sheet"],
-  ] as const)("draws the %s sheet", (kind, testId) => {
-    render(<PurchaseSheet sheet={sheetOf(kind)} cornerRadius={54} onSettle={vi.fn()} />);
-    expect(screen.getByTestId(testId)).toBeTruthy();
+  it("draws the Google Play sheet", () => {
+    render(<PurchaseSheet sheet={sheetOf("playStore")} cornerRadius={54} onSettle={vi.fn()} />);
+    expect(screen.getByTestId("play-store-sheet")).toBeTruthy();
   });
 
-  it("fails rather than abandons when the backdrop is tapped after a failure", () => {
+  it("fails from the backdrop after a Play failure", () => {
     vi.useFakeTimers();
     const onSettle = vi.fn();
-    render(<PurchaseSheet sheet={sheetOf("embedded")} onSettle={onSettle} />);
-    fireEvent.click(screen.getByRole("button", { name: "Card number" }));
-    fireEvent.click(screen.getByRole("button", { name: "Pay" }));
-    act(() => vi.runAllTimers());
-    expect(onSettle).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Cancel purchase" }));
-    expect(onSettle).toHaveBeenCalledExactlyOnceWith("failed");
-    vi.useRealTimers();
-  });
-
-  it("fails from the backdrop after a Play or custom store failure too", () => {
-    vi.useFakeTimers();
-    const onSettle = vi.fn();
-    const { unmount } = render(<PurchaseSheet sheet={sheetOf("playStore")} onSettle={onSettle} />);
+    render(<PurchaseSheet sheet={sheetOf("playStore")} onSettle={onSettle} />);
     fireEvent.click(screen.getByRole("button", { name: "Payment method" }));
     fireEvent.click(screen.getByRole("button", { name: "Buy" }));
     act(() => vi.runAllTimers());
     fireEvent.click(screen.getByRole("button", { name: "Cancel purchase" }));
-    unmount();
-
-    render(<PurchaseSheet sheet={sheetOf("customStore")} onSettle={onSettle} />);
-    fireEvent.click(screen.getByRole("checkbox", { name: "The store declines this payment" }));
-    fireEvent.click(screen.getByRole("button", { name: "Complete purchase" }));
-    act(() => vi.runAllTimers());
-    fireEvent.click(screen.getByRole("button", { name: "Cancel purchase" }));
-    expect(onSettle.mock.calls).toEqual([["failed"], ["failed"]]);
+    expect(onSettle.mock.calls).toEqual([["failed"]]);
     vi.useRealTimers();
   });
 
   it.each([
     ["applePay", "Pay with Passcode", APPLE_PAY_TIMING.processing + APPLE_PAY_TIMING.finishing / 2],
     ["appStore", "Buy", APP_STORE_TIMING.processing / 2],
-    ["embedded", "Pay", EMBEDDED_TIMING.processing / 2],
     ["playStore", "Buy", PLAY_STORE_TIMING.processing / 2],
-    ["customStore", "Complete purchase", CUSTOM_STORE_TIMING.processing / 2],
   ] as const)("ignores the backdrop while the %s sheet is paying", (kind, pay, wait) => {
     vi.useFakeTimers();
     const onSettle = vi.fn();
