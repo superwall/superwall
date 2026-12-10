@@ -167,7 +167,10 @@ The stack, bottom to top — each layer depends only on the one below it:
     one file per concern (`products`, `checkout`, `presentation`,
     `background`, `insets`, `notifications`, `localization`). Push-time concerns (the
     settings wire, document attributes) live in the framework, not here.
-  - `src/localization/` — `locale.ts` (resolution), `catalog.ts` (`t()`),
+  - `src/localization/` — `locale.ts` (resolution), `catalog.ts` (`t()`;
+    `lookupMessage` accepts nested `{ sale: { title } }`, flat dotted
+    `"sale.title"` and mixes, trying the longest joined key at each level
+    first, own properties only, so a flat key wins over a nested one),
     `direction.ts` (`localeDirection`: `Intl.Locale` text info, else a list
     of right-to-left languages and scripts; the only such list, the checkout
     hint uses it too; `languageTag` turns `_` into `-`),
@@ -530,7 +533,10 @@ next, answered)` (`navigation/replay.ts`) is the stack for a flow: it walks
     Stripe products and custom store ones, those whose only store in the
     `stores` the CLI passes is `custom`; App Store and Play Store prices come
     from the device), `settings.ts` turns `config.ts` into the version's
-    settings wire (`paywallSettingsOf`)
+    settings wire (`paywallSettingsOf`), `messages.ts` adds a build warning
+    for each dotted string-literal `t("a.b")` in the surface's folder that
+    the default locale's merged catalog lacks (literal copy and runtime keys
+    are never flagged; a catalog that cannot be read flags nothing)
   - `src/preview/` — `superwall/preview`: serving surfaces locally the way
     the runtime serves published snapshots — `server.ts` (vite; studio dist,
     project payload, surface previews, the `/device/manifest.json` the iOS
