@@ -79,4 +79,19 @@ describe("localeDirection without Intl text info", () => {
     vi.stubGlobal("Intl", { ...Intl, Locale: Method });
     expect(localeDirection("xx")).toBe("rtl");
   });
+
+  it("lets an explicit script win over a wrong Intl answer", () => {
+    const Wrong = class {
+      textInfo = { direction: "ltr" };
+    };
+    vi.stubGlobal("Intl", { ...Intl, Locale: Wrong });
+    expect(localeDirection("az-Arab")).toBe("rtl");
+    expect(localeDirection("ks_Arab_IN")).toBe("rtl");
+    const Inverted = class {
+      textInfo = { direction: "rtl" };
+    };
+    vi.stubGlobal("Intl", { ...Intl, Locale: Inverted });
+    expect(localeDirection("sd-Deva")).toBe("ltr");
+    expect(localeDirection("ar")).toBe("rtl");
+  });
 });

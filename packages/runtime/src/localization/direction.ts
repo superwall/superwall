@@ -19,7 +19,18 @@ const RTL_LANGUAGES = new Set([
   "yi",
 ]);
 
-const RTL_SCRIPTS = new Set(["adlm", "arab", "hebr", "nkoo", "rohg", "syrc", "thaa"]);
+const RTL_SCRIPTS = new Set([
+  "adlm",
+  "arab",
+  "hebr",
+  "mand",
+  "mend",
+  "nkoo",
+  "rohg",
+  "samr",
+  "syrc",
+  "thaa",
+]);
 
 type TextInfoLocale = Intl.Locale & {
   textInfo?: { direction?: string };
@@ -40,6 +51,11 @@ const intlDirection = (tag: string): TextDirection | undefined => {
   return direction === "rtl" || direction === "ltr" ? direction : undefined;
 };
 
+const explicitScript = (tag: string): string | undefined => {
+  const subtag = tag.toLowerCase().split("-")[1];
+  return subtag !== undefined && /^[a-z]{4}$/.test(subtag) ? subtag : undefined;
+};
+
 const listedDirection = (tag: string): TextDirection => {
   const script = localeScript(tag);
   if (script !== undefined) {
@@ -51,5 +67,7 @@ const listedDirection = (tag: string): TextDirection => {
 
 export const localeDirection = (locale: string): TextDirection => {
   const tag = languageTag(locale);
+  const script = explicitScript(tag);
+  if (script !== undefined) return RTL_SCRIPTS.has(script) ? "rtl" : "ltr";
   return intlDirection(tag) ?? listedDirection(tag);
 };
