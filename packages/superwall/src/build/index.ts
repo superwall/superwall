@@ -26,6 +26,7 @@ import {
 } from "./assets";
 import { assertBundlerBuilds } from "./bundler";
 import { entrySource, type EntrySourceOptions } from "./entry";
+import { missingMessageWarnings } from "./messages";
 import { prerenderTeleportPages, type TeleportPage } from "./prerender";
 import {
   inlineProductsOf,
@@ -114,6 +115,7 @@ export const buildSnapshot = async (
   const billingPlans = resolveBillingPlans(config, surface, platform);
   const settings = paywallSettingsOf(config, platform);
   const locales = localesOf(project, surface, definition);
+  const messageWarnings = await missingMessageWarnings(project, surface, definition);
 
   const entry: Omit<EntrySourceOptions, "target"> = {
     entryDir,
@@ -236,6 +238,6 @@ export const buildSnapshot = async (
     externalSources: collected.externalSources,
     teleportRoute: route,
     teleportPages: prerendered.pages,
-    warnings: prerendered.warnings,
+    warnings: [...messageWarnings, ...prerendered.warnings],
   };
 };
