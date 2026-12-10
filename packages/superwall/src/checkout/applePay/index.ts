@@ -189,7 +189,7 @@ export const createApplePay = (options: ApplePayOptions): ApplePay => {
         quote: ready.quote,
         paymentMethodId: event.paymentMethod.id,
         stripeCustomerId: ready.identity.stripeCustomerId,
-        email: event.payerEmail || ready.identity.email,
+        email: ready.identity.email || event.payerEmail,
         onAuthorized: () => complete("success"),
         onSubscription: (subscriptionId) => recordSubscription(ready, subscriptionId),
       });

@@ -360,9 +360,9 @@ The stack, bottom to top — each layer depends only on the one below it:
       form purchase reports the same `usePurchase` callbacks and
       `stripe_checkout_*` messages as Apple Pay and the sheet. A project never
       installs Stripe. Every form purchase carries the shopper's email, as
-      the sheet and Apple Pay do: the `email` prop, the payment method's,
-      the wired `LinkAuthenticationElement.tsx`'s, the wallet's
-      (`emailRequired`) or the user's `email` attribute; a card with none is
+      the sheet and Apple Pay do, first of: the `email` prop, the wired
+      `LinkAuthenticationElement.tsx`'s, the user's `email` attribute, the
+      payment method's or the wallet's (`emailRequired`); a card with none is
       `incomplete` (`email_required`) before any purchase starts, and a form
       with no email source at all warns once when it is ready. Stripe's
       separate card fields (`CardElement`, `CardNumberElement`…) pay through

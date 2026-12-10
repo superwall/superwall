@@ -67,8 +67,8 @@ export type StripeCheckoutProps<TProduct extends SuperwallProduct = SuperwallPro
      * pass `""` while the field is empty.
      * Every purchase needs one: it is the subscription customer's email, for
      * the receipt, the redemption link and the billing portal. Defaults to
-     * the email typed into `LinkAuthenticationElement`, then the one a wallet
-     * or the Payment Element returns, then the user's `email` attribute.
+     * the email typed into `LinkAuthenticationElement`, then the user's
+     * `email` attribute, then the one a wallet or the Payment Element returns.
      */
     email?: string;
     /** The form: Stripe's elements from `superwall/checkout/stripe`, a `<PurchaseButton>`, your own UI. */
@@ -318,9 +318,10 @@ const Form = ({ reference, product, blocked, stored, callbacks, children }: Form
   const emailOf = (payment: CollectedPayment, wallet?: string | null): string | undefined =>
     callbacks.current.email ||
     entered.current ||
+    live.current.knownEmail ||
     payment.email ||
     wallet ||
-    live.current.knownEmail;
+    undefined;
 
   const warned = React.useRef(false);
   React.useEffect(() => {
