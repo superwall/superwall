@@ -76,3 +76,44 @@ describe("a row with a hint", () => {
     expect(onChange).toHaveBeenCalledWith({ device: {} });
   });
 });
+
+describe("a row with options", () => {
+  const returnLink = {
+    app: [
+      {
+        path: "app.returnLink",
+        value: "universal",
+        options: [
+          { value: "universal", label: "Universal link" },
+          { value: "scheme", label: "URL scheme only" },
+          { value: "none", label: "None" },
+        ],
+      },
+    ],
+  };
+  const open = () => fireEvent.click(screen.getByRole("button", { name: /App/ }));
+
+  it("picks an option, and unsets the override when it is the sampled one again", () => {
+    const onChange = vi.fn();
+    const { rerender } = render(
+      <VariablesPanel overrides={{}} groups={returnLink} onChange={onChange} />,
+    );
+    open();
+    const select = screen.getByRole("combobox", { name: "app.returnLink" });
+    expect((select as HTMLSelectElement).value).toBe("universal");
+    fireEvent.change(select, { target: { value: "scheme" } });
+    expect(onChange).toHaveBeenLastCalledWith({ app: { returnLink: "scheme" } });
+
+    rerender(
+      <VariablesPanel
+        overrides={{ app: { returnLink: "scheme" } }}
+        groups={returnLink}
+        onChange={onChange}
+      />,
+    );
+    fireEvent.change(screen.getByRole("combobox", { name: "app.returnLink" }), {
+      target: { value: "universal" },
+    });
+    expect(onChange).toHaveBeenLastCalledWith({ app: {} });
+  });
+});

@@ -645,7 +645,19 @@ state, delegate })` answers the handshake, streams variables as a patch, and
     resize, so the copy that slides away is Safari's page and the app
     arrives as it was left. A purchase made in Safari ends in that page's own
     state (the teleport success screen, or straight back with
-    `completion: "direct"`), never an alert there; a teleported one's
+    `completion: "direct"`), never an alert there. Every way back from
+    Safari (Return to App, Back from the first web route, `returnToApp()`,
+    a direct completion) follows the app's return link, which the studio
+    puts in the preview URL as `sw_return_link` (`universal`, `scheme`,
+    `none`; from `Samples.returnLink`, which the CLI derives from the bound
+    iOS app's team and bundle IDs and URL scheme as the teleport backend
+    does, or Variables › App): `universal` returns at once, `scheme` posts
+    `open_deep_link` so the studio shows Safari's prompt (Open sends
+    `back_button_input`, which the teleporter takes as the app opening;
+    Cancel refocuses the frame), and `none` leaves the success screen
+    without a button and Back on the page. `studioInterceptsReturn` stops
+    the router popping out of the web half, `studioTakesBack` turns a back
+    press into the return (the breadcrumb always returns). A teleported one's
     "You’re all set." alert is held by the sheet store (`placeChanged`) and
     shows once the tracker is back in the app, after the switch. A web
     surface has no app, so it shows none. Tapping the breadcrumb on a

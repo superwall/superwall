@@ -43,12 +43,15 @@ export type PaymentDomains =
   | { stripe: "not_configured" }
   | { unreachable: string };
 
+export type ReturnLink = "universal" | "scheme" | "none";
+
 export type Samples = {
   device?: Record<string, unknown>;
   user?: Record<string, unknown>;
   products?: Record<string, Record<string, unknown>>;
   catalog?: Record<string, ProductListing>;
   appName?: string;
+  returnLink?: ReturnLink;
   paymentDomains?: PaymentDomains;
   live?: { device: boolean; user: boolean };
   unreachable?: string;

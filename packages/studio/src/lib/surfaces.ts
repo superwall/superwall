@@ -17,6 +17,7 @@ export type {
   AppScheme,
   ProductListing,
   ProductStore,
+  ReturnLink,
   Samples,
   StudioActionName,
   StudioActionProgress,

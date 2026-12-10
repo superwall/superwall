@@ -10,6 +10,7 @@ export interface Application {
   bundle_id?: string;
   public_api_key?: string;
   apple_url_scheme?: string;
+  team_id?: string;
   apple_search_ads_configured?: boolean;
 }
 
@@ -363,7 +364,11 @@ export async function livePaywallVersion(
   return livePaywall(api, paywallId).then((live) => live.version);
 }
 
-export async function renamePaywall(api: SuperwallApi, paywallId: string, name: string): Promise<void> {
+export async function renamePaywall(
+  api: SuperwallApi,
+  paywallId: string,
+  name: string,
+): Promise<void> {
   await api.patch(`/v2/paywalls/${encodeURIComponent(paywallId)}`, { name });
 }
 
@@ -465,7 +470,8 @@ const FRAMEWORK_VERSION_MAX_LENGTH = 64;
 
 function selectFrameworkVersion(version: string | undefined): string | undefined {
   const trimmed = version?.trim();
-  if (!trimmed || trimmed === "unknown" || trimmed.length > FRAMEWORK_VERSION_MAX_LENGTH) return undefined;
+  if (!trimmed || trimmed === "unknown" || trimmed.length > FRAMEWORK_VERSION_MAX_LENGTH)
+    return undefined;
   return trimmed;
 }
 

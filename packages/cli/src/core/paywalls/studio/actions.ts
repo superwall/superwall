@@ -1,6 +1,8 @@
 import { ApiError, type SuperwallApi } from "@/core/api/client";
+import type { ReturnLink } from "@superwall/studio/contract";
 import {
   listApplications,
+  type Application,
   promotePaywallVersion,
   pushPaywallVersion,
   versionProducts,
@@ -104,6 +106,12 @@ const firstApp = (apps: Record<string, string>): string | undefined =>
   apps.ios ?? Object.values(apps)[0];
 
 type SampleApp = { applicationId: string } | { unreachable: string };
+
+export const returnLinkOf = (app: Application | undefined): ReturnLink | undefined => {
+  if (app === undefined) return undefined;
+  if (app.team_id && app.bundle_id) return "universal";
+  return app.apple_url_scheme ? "scheme" : "none";
+};
 
 function sampleApp(
   apps: Record<string, string>,
@@ -211,7 +219,8 @@ export function createStudioActions(
         const client = await ensureApi();
         const query = `?application_id=${encodeURIComponent(applicationId)}`;
         let unreachable: string | undefined;
-        const [device, user, catalogue, appName, paymentDomains] = await Promise.all([
+        const iosApp = readLock(project.superwallDir).apps.ios;
+        const [device, user, catalogue, applications, paymentDomains] = await Promise.all([
           client.get<Sample>(`/v2/users/device-properties-sample${query}`).catch(() => undefined),
           client.get<Sample>(`/v2/users/properties-sample${query}`).catch(() => undefined),
           projectForApplication(client, applicationId)
@@ -220,19 +229,21 @@ export function createStudioActions(
               unreachable = reason(error);
               return undefined;
             }),
-          listApplications(client)
-            .then(
-              (applications) => applications.find((app) => String(app.id) === applicationId)?.name,
-            )
-            .catch(() => undefined),
+          listApplications(client).catch(() => undefined),
           readPaymentDomains(client, applicationId),
         ]);
+        const appName = applications?.find((app) => String(app.id) === applicationId)?.name;
+        const returnLink =
+          iosApp === undefined
+            ? undefined
+            : returnLinkOf(applications?.find((app) => String(app.id) === iosApp));
         return {
           device: device?.properties,
           user: user?.properties,
           products: catalogue?.variables,
           catalog: catalogue && productListings(catalogue),
           ...(appName ? { appName } : {}),
+          ...(returnLink ? { returnLink } : {}),
           paymentDomains,
           live: { device: device?.live === true, user: user?.live === true },
           unreachable,

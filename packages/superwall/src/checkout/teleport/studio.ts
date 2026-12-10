@@ -27,7 +27,18 @@ export type InlineRouter = {
   back: (count: number) => void;
 };
 
-export const STUDIO_APP_LINK = "superwall-studio://teleport?reason=purchased";
+export const STUDIO_APP_LINK = "superwall-studio://teleport";
+
+export const STUDIO_RETURN_LINK_KEY = "sw_return_link";
+
+export type StudioReturnLink = "universal" | "scheme" | "none";
+
+export const studioReturnLink = (): StudioReturnLink => {
+  const value = new URL(window.location.href).searchParams.get(STUDIO_RETURN_LINK_KEY);
+  return value === "scheme" || value === "none" ? value : "universal";
+};
+
+type ReturnReason = "purchased" | "closed";
 
 const SAFARI_STATUS_BAR = 62;
 
@@ -47,6 +58,17 @@ const inlineRouters = new WeakMap<object, InlineRouter>();
 const webDepths = new WeakMap<object, number>();
 
 const webShown = new WeakMap<object, boolean>();
+
+const returns = new WeakMap<
+  object,
+  { intercepts: (depth: number) => boolean; takesBack: () => boolean }
+>();
+
+export const studioInterceptsReturn = (paywall: object, depth: number): boolean =>
+  returns.get(paywall)?.intercepts(depth) ?? false;
+
+export const studioTakesBack = (paywall: object): boolean =>
+  returns.get(paywall)?.takesBack() ?? false;
 
 export const STUDIO_SWITCH_FALLBACK_MS = 800;
 
@@ -79,6 +101,7 @@ type WebHalf = {
   productReference?: string;
   attempt?: PurchaseAttempt;
   data?: TeleportData;
+  failed?: TeleportOutcome;
   settle: (outcome: TeleportOutcome) => void;
 };
 
@@ -97,7 +120,8 @@ export const createStudioTeleporter = (paywall: TeleportSession): AppTeleport =>
   let depth = 0;
   let web: WebHalf | undefined;
   let success: TeleportScreen | undefined;
-  let asking: { dim: ReturnDim; answered: () => void } | undefined;
+  let asking: { dim: ReturnDim; answered: () => void; half: WebHalf } | undefined;
+  let leavingNow = false;
 
   const show = (on: boolean) => {
     if (studioShowsWebHalf(paywall) === on) return;
@@ -133,7 +157,7 @@ export const createStudioTeleporter = (paywall: TeleportSession): AppTeleport =>
       show(false);
       store.emit("return");
       if (left.data !== undefined) store.emit("data", left.data);
-      left.settle("abandoned");
+      left.settle(left.failed ?? "abandoned");
     });
   };
 
@@ -147,47 +171,95 @@ export const createStudioTeleporter = (paywall: TeleportSession): AppTeleport =>
       ...(half.productReference === undefined ? {} : { productReference: half.productReference }),
     });
     store.emit("complete");
-    if (settings()?.completion === "direct") {
-      askToOpenApp(half);
+    if (settings()?.completion !== "direct" || studioReturnLink() === "none") {
+      showSuccess(half);
       return;
     }
-    showSuccess(half);
+    openApp(half, "purchased", undefined, () => {
+      if (web === half) showSuccess(half);
+    });
   };
 
-  const askToOpenApp = (half: WebHalf) => {
+  const openApp = (
+    half: WebHalf,
+    reason: ReturnReason,
+    data?: TeleportData,
+    cancelled?: () => void,
+  ) => {
+    if (data !== undefined) half.data = data;
+    const link = studioReturnLink();
+    if (link === "none") return;
+    if (link === "universal") {
+      goBack(half);
+      return;
+    }
+    stopAsking();
     const copy = copyFor();
     const dim = createReturnDim(studioPromptView);
-    dim.showHint(copy.returning.purchased, copy.dir ?? "ltr");
+    dim.showHint(copy.returning[reason], copy.dir ?? "ltr");
     const answered = () => {
       stopAsking();
-      if (web === half) showSuccess(half);
+      cancelled?.();
     };
-    asking = { dim, answered };
+    asking = { dim, answered, half };
     window.addEventListener("focus", answered);
-    paywall.postMessage({ event_name: "open_deep_link", link: STUDIO_APP_LINK });
+    paywall.postMessage({
+      event_name: "open_deep_link",
+      link: `${STUDIO_APP_LINK}?reason=${reason}`,
+    });
   };
 
   const showSuccess = (half: WebHalf) => {
     const copy = copyFor();
+    const returnable = studioReturnLink() !== "none";
     clearSuccess();
     success = createTeleportScreen({
       surface: "page",
       role: "status",
       title: copy.success.title,
-      body: copy.success.body,
+      body: returnable ? copy.success.body : copy.success.bodyNoReturn,
       dir: copy.dir ?? "ltr",
       status: "success",
       footer: { label: copy.success.poweredBy, href: poweredByHref() },
-      actions: [{ label: copy.success.action, kind: "primary", onClick: () => goBack(half) }],
+      actions: returnable
+        ? [
+            {
+              label: copy.success.action,
+              kind: "primary",
+              onClick: () => openApp(half, "purchased"),
+            },
+          ]
+        : [],
     });
   };
 
-  function goBack(half: WebHalf, data?: TeleportData) {
+  function goBack(half: WebHalf) {
     const router = inlineRouters.get(paywall);
     if (web !== half || router === undefined) return;
-    if (data !== undefined) half.data = data;
-    router.back(depth - half.depth + 1);
+    leavingNow = true;
+    try {
+      router.back(depth - half.depth + 1);
+    } finally {
+      leavingNow = false;
+    }
   }
+
+  returns.set(paywall, {
+    intercepts: (at) => {
+      const half = web;
+      if (half === undefined || leavingNow || at >= half.depth) return false;
+      if (studioReturnLink() === "universal") return false;
+      openApp(half, "closed");
+      return true;
+    },
+    takesBack: () => {
+      const half = asking?.half ?? web;
+      if (half === undefined || leaving === half) return false;
+      stopAsking();
+      goBack(half);
+      return true;
+    },
+  });
 
   const available = () =>
     web === undefined &&
@@ -257,17 +329,19 @@ export const createStudioTeleporter = (paywall: TeleportSession): AppTeleport =>
       const result = purchase();
       if (half === undefined) return result;
       joinAttempt(half.attempt, attempt);
-      half.settle({ reference, result, reported: true });
       result.then(
         (bought) => {
-          if (bought.status === "completed" && web === half && leaving !== half) completed(half);
+          if (bought.status === "failed") half.failed = { reference, result, reported: true };
+          if (bought.status !== "completed") return;
+          half.settle({ reference, result, reported: true });
+          if (web === half && leaving !== half) completed(half);
         },
         () => {},
       );
       return result;
     },
     returnToApp: (data) => {
-      if (web !== undefined) goBack(web, data);
+      if (web !== undefined) openApp(web, "closed", data);
     },
     open: () => {},
     cancel: () => {},

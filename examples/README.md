@@ -54,6 +54,7 @@ control), and only the rules the example needs follow it.
 | [`apple-pay`](./apple-pay)                 | Apple Pay on the web, trials quoted to the sheet, a promo code       |
 | [`elements-checkout`](./elements-checkout) | your own checkout form from Stripe's elements; superwall pays        |
 | [`teleport`](./teleport)                   | finish an app flow on the web: the plan opens in the browser         |
+| [`teleport-flows`](./teleport-flows)       | every app-to-web case: abandons, an exit survey, the return links    |
 
 ## The host
 

@@ -108,7 +108,12 @@ decline box in the custom store sheet. Paying then shows that sheet's own
 failure and the purchase settles `transaction_fail`. Apple Pay and the App
 Store have no such control on a device, so they never fail here. A purchase made in Safari (a teleport page or a web surface) ends in that
 page's own state: the teleport success screen, or straight back to the app
-with `completion: "direct"`. Back in the app after a teleport purchase, the
+with `completion: "direct"`. How Safari gets back to the app follows the
+app's return link, read from the bound iOS app and switchable under
+Variables › App › `returnLink`: a universal link opens the app at once, a URL
+scheme alone shows Safari's "Open this page in “App”?" prompt first, and with
+neither the success screen has no Return to App button and Back stays on the
+page. Back in the app after a teleport purchase, the
 "You’re all set." alert shows there. The "◀ App" breadcrumb under the clock
 in Safari goes back to the app, named after the bound app. Opening Apple
 Pay or Stripe's sheet warns in a toast when the app's Stripe payment

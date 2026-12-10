@@ -13,7 +13,9 @@ import { restoreTeleportQuery } from "../checkout/teleport/page";
 import {
   leavesInlineTeleport,
   provideInlineRouter,
+  studioInterceptsReturn,
   studioShowsWebHalf,
+  studioTakesBack,
 } from "../checkout/teleport/studio";
 import { flowQuery } from "../checkout/teleport/teleporter";
 import { useHostStateArrived, useSuperwallSession } from "../provider/context";
@@ -367,6 +369,8 @@ const Router = ({
         teleporter.returnToApp("closed");
         return;
       }
+      const removing = Math.min(Math.max(Math.trunc(count), 1), entries.length - 1);
+      if (removing >= 1 && studioInterceptsReturn(session, entries.length - removing - 1)) return;
       landing.current = undefined;
       freeze(layers.current);
       setNav((current) => {
@@ -425,20 +429,23 @@ const Router = ({
   const current = React.useRef(router);
   current.current = router;
 
-  React.useEffect(
-    () =>
-      provideInlineRouter(session, {
-        check: (route) => {
-          if (!isRoute(known.current, route))
-            throw new Error(
-              `Unknown route "${route}". Available routes: ${Object.keys(known.current).join(", ")}`,
-            );
-        },
-        push: (route) => current.current.push(route, { transition: "none", teleport: false }),
-        back: (count) => current.current.dismiss(count),
-      }),
-    [session],
-  );
+  React.useEffect(() => {
+    const knownRoute = (route: string): RouteName => {
+      if (!isRoute(known.current, route))
+        throw new Error(
+          `Unknown route "${route}". Available routes: ${Object.keys(known.current).join(", ")}`,
+        );
+      return route;
+    };
+    return provideInlineRouter(session, {
+      check: (route) => {
+        knownRoute(route);
+      },
+      push: (route) =>
+        current.current.push(knownRoute(route), { transition: "none", teleport: false }),
+      back: (count) => current.current.dismiss(count),
+    });
+  }, [session]);
 
   React.useLayoutEffect(() => {
     if (!detectSuperwallHost()) return;
@@ -463,6 +470,7 @@ const Router = ({
     () =>
       session.on("back_button_input", () => {
         if (inTransition.current) return;
+        if (studioTakesBack(session)) return;
         if (!current.current.canGoBack()) {
           session.close();
           return;

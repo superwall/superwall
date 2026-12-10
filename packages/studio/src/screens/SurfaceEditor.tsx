@@ -63,6 +63,7 @@ import {
   SCREEN_FRAMEWORK_LABEL,
   type CompareTarget,
   type Samples,
+  type ReturnLink,
   type StudioActionName,
   type StudioPresentation,
   type StudioSource,
@@ -78,6 +79,29 @@ import { type VariableOverrides } from "../lib/variables";
 const APPLE_PAY_PATH = "device.isApplePayAvailable";
 const APPLE_PAY_HINT =
   "Simulates Apple Pay for useApplePay() and the pay sheets. On by default on iOS.";
+
+const RETURN_LINK_PATH = "app.returnLink";
+
+const RETURN_LINK_OPTIONS = [
+  { value: "universal", label: "Universal link" },
+  { value: "scheme", label: "URL scheme only" },
+  { value: "none", label: "None" },
+] as const;
+
+const RETURN_LINK_HINT =
+  "How Safari opens your app after a teleport. A universal link opens it at once, a URL scheme asks “Open in App?” first, and with neither the shopper can’t get back. Read from your app’s settings when it’s bound.";
+
+const isReturnLink = (value: unknown): value is ReturnLink =>
+  RETURN_LINK_OPTIONS.some((option) => option.value === value);
+
+export const withReturnLink = (src: string, link: ReturnLink): string => {
+  if (link === "universal") return src;
+  const url = new URL(src, "http://studio.invalid");
+  url.searchParams.set("sw_return_link", link);
+  return url.origin === "http://studio.invalid"
+    ? `${url.pathname}${url.search}${url.hash}`
+    : url.toString();
+};
 
 const STEPPER =
   "flex w-8 items-center justify-center outline-none transition-colors duration-hover hover:bg-accent focus-visible:bg-accent hover:[&>svg]:filter-none focus-visible:[&>svg]:filter-none";
@@ -380,7 +404,11 @@ export const SurfaceEditor = ({
     screenWidth: reminderScreen.width,
     app: source.app ?? { name: surface.project ?? source.title },
   };
-  const previewSrc = source.previewUrl(surface);
+  const sampledReturnLink = samples.returnLink ?? "universal";
+  const returnLink = isReturnLink(edited.app?.returnLink)
+    ? edited.app.returnLink
+    : sampledReturnLink;
+  const previewSrc = withReturnLink(source.previewUrl(surface), returnLink);
   const local = usePreviewPlace(`${previewSrc}#${reloadKey}`);
   const comparing = usePreviewPlace(`${previewSrc}|${compareKeyOf(compareWith)}#${reloadKey}`);
   const compareWeb =
@@ -565,7 +593,7 @@ export const SurfaceEditor = ({
           }
         : {
             label: nameOf(compareWith.surface),
-            src: source.previewUrl(compareWith.surface),
+            src: withReturnLink(source.previewUrl(compareWith.surface), returnLink),
             title: `${nameOf(compareWith.surface)} preview`,
           });
 
@@ -586,12 +614,28 @@ export const SurfaceEditor = ({
         }),
         isApplePayAvailable: applePayOn(sheetPlatform, undefined),
       }).map((row) => (row.path === APPLE_PAY_PATH ? { ...row, hint: APPLE_PAY_HINT } : row)),
+      app: [
+        {
+          path: RETURN_LINK_PATH,
+          value: sampledReturnLink,
+          hint: RETURN_LINK_HINT,
+          options: RETURN_LINK_OPTIONS,
+        },
+      ],
       params: rows("params", { ...defaults.params, ...source.samples?.params }),
       products: Object.entries(surface.products ?? {}).flatMap(([reference, identifier]) =>
         rows(`products.${reference}`, samples.products?.[identifier]),
       ),
     };
-  }, [defaults, source.samples, samples, frameDevice, surface.products, sheetPlatform]);
+  }, [
+    defaults,
+    source.samples,
+    samples,
+    frameDevice,
+    surface.products,
+    sheetPlatform,
+    sampledReturnLink,
+  ]);
 
   const missingProducts = React.useMemo(() => {
     if (!samples.products) return [];
@@ -607,7 +651,8 @@ export const SurfaceEditor = ({
   const overrideCount =
     Object.keys(edited.user ?? {}).length +
     Object.keys(edited.params ?? {}).length +
-    Object.keys(edited.device ?? {}).length;
+    Object.keys(edited.device ?? {}).length +
+    Object.keys(edited.app ?? {}).length;
 
   return (
     <>

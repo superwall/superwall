@@ -6,13 +6,15 @@ import {
   createStudioTeleporter,
   provideInlineRouter,
   STUDIO_APP_LINK,
+  STUDIO_RETURN_LINK_KEY,
   STUDIO_SWITCH_FALLBACK_MS,
   studioShowsWebHalf,
   studioPromptView,
 } from "../../../src/checkout/teleport/studio";
 import { usePurchase, useSuperwallSession, useTeleport } from "../../../src/hooks";
 import { PaywallRouter, useRouter, type RouteMap } from "../../../src/navigation/index";
-import { createWrapper, flush } from "../../helpers";
+import { SuperwallProvider } from "../../../src";
+import { createHost, flush } from "../../helpers";
 import { PORTRAIT_PHONE, SHORT_PORTRAIT_DRAWER, stubViewport } from "../../viewport";
 
 const config: SuperwallConfig = {
@@ -35,6 +37,11 @@ type Captured = {
 };
 
 const captured: Captured = {};
+
+let pressBack = () => {};
+
+const withReturnLink = (link: string) =>
+  window.history.replaceState(null, "", `/?transport=editor&${STUDIO_RETURN_LINK_KEY}=${link}`);
 
 const returns: unknown[] = [];
 
@@ -65,20 +72,18 @@ const mount = async ({
   surfaceConfig = config,
 }: { device?: Record<string, unknown>; surfaceConfig?: SuperwallConfig } = {}) => {
   const outgoing: TOutgoingMessage[] = [];
-  const Wrapper = createWrapper({
-    config: surfaceConfig,
-    host: {
-      products,
-      device,
-      purchase: "completed",
-      onOutgoing: (message) => outgoing.push(message),
-    },
+  const { transport } = createHost({
+    products,
+    device,
+    purchase: "completed",
+    onOutgoing: (message) => outgoing.push(message),
   });
+  pressBack = () => transport.accept({ event_name: "back_button_input" });
   render(
-    <Wrapper>
+    <SuperwallProvider config={surfaceConfig} transport={transport}>
       <ReturnListener />
       <PaywallRouter routes={routes} transition="none" />
-    </Wrapper>,
+    </SuperwallProvider>,
   );
   await flush();
   return outgoing;
@@ -312,13 +317,17 @@ describe("teleporting in the studio", () => {
   const direct = { ...config, teleport: { route: "checkout", completion: "direct" as const } };
 
   it("asks Safari to open the app with completion direct: the page dims, hints at Open and stays put", async () => {
+    withReturnLink("scheme");
     vi.stubGlobal("innerWidth", 402);
     vi.stubGlobal("innerHeight", 714);
     const outgoing = await mount({ surfaceConfig: direct });
     await buyOnTheWebHalf();
 
     expect(captured.router?.name).toBe("checkout");
-    expect(outgoing).toContainEqual({ event_name: "open_deep_link", link: STUDIO_APP_LINK });
+    expect(outgoing).toContainEqual({
+      event_name: "open_deep_link",
+      link: `${STUDIO_APP_LINK}?reason=purchased`,
+    });
     expect(document.querySelector(".sw-teleport-dim")).not.toBeNull();
     expect(document.querySelector(".sw-teleport-dim-caption")?.textContent).toBe(
       "You're all set.\nTap to go back to the app",
@@ -328,10 +337,11 @@ describe("teleporting in the studio", () => {
   });
 
   it("goes back to the app when Open is tapped, taking the dim away", async () => {
+    withReturnLink("scheme");
     await mount({ surfaceConfig: direct });
     await buyOnTheWebHalf();
 
-    await act(async () => captured.router?.back());
+    await act(async () => pressBack());
     await flush();
     await act(async () => vi.runAllTimers());
 
@@ -340,6 +350,7 @@ describe("teleporting in the studio", () => {
   });
 
   it("shows the success screen when the prompt is cancelled, as Safari does", async () => {
+    withReturnLink("scheme");
     await mount({ surfaceConfig: direct });
     await buyOnTheWebHalf();
 
@@ -352,15 +363,103 @@ describe("teleporting in the studio", () => {
   });
 
   it("leaves a cancelled prompt alone once the shopper is back in the app", async () => {
+    withReturnLink("scheme");
     await mount({ surfaceConfig: direct });
     await buyOnTheWebHalf();
-    await act(async () => captured.router?.back());
+    await act(async () => pressBack());
     await flush();
     await switched();
 
     await act(async () => window.dispatchEvent(new Event("focus")));
 
     expect(screen.queryByRole("status", { name: "You're all set" })).toBeNull();
+  });
+
+  it("opens the app at once with completion direct when its universal link works", async () => {
+    const outgoing = await mount({ surfaceConfig: direct });
+    await buyOnTheWebHalf();
+    await switched();
+
+    expect(captured.router?.name).toBe("index");
+    expect(outgoing.some((message) => message.event_name === "open_deep_link")).toBe(false);
+    expect(document.querySelector(".sw-teleport-dim")).toBeNull();
+  });
+
+  it("stays on the success screen, with no way back, when the app has no link at all", async () => {
+    withReturnLink("none");
+    const outgoing = await mount({ surfaceConfig: direct });
+    await buyOnTheWebHalf();
+
+    const page = screen.getByRole("status", { name: "You're all set" });
+    expect(page.textContent).toContain("You can go back to the app now.");
+    expect(screen.queryByRole("button", { name: "Return to App" })).toBeNull();
+    expect(outgoing.some((message) => message.event_name === "open_deep_link")).toBe(false);
+  });
+
+  it("asks Safari before Return to App opens an app with only a URL scheme", async () => {
+    withReturnLink("scheme");
+    const outgoing = await mount();
+    await buyOnTheWebHalf();
+
+    await act(async () => screen.getByRole("button", { name: "Return to App" }).click());
+
+    expect(captured.router?.name).toBe("checkout");
+    expect(outgoing).toContainEqual({
+      event_name: "open_deep_link",
+      link: `${STUDIO_APP_LINK}?reason=purchased`,
+    });
+    await act(async () => window.dispatchEvent(new Event("focus")));
+    expect(screen.getByRole("status", { name: "You're all set" })).toBeTruthy();
+  });
+
+  it("asks Safari before Back leaves the first web route of an app with only a URL scheme", async () => {
+    withReturnLink("scheme");
+    const outgoing = await mount();
+    await act(async () => captured.router?.push("checkout"));
+    await switched();
+
+    await act(async () => captured.router?.back());
+    await switched();
+    expect(captured.router?.name).toBe("checkout");
+    expect(outgoing).toContainEqual({
+      event_name: "open_deep_link",
+      link: `${STUDIO_APP_LINK}?reason=closed`,
+    });
+    expect(document.querySelector(".sw-teleport-dim-caption")).toBeNull();
+
+    await act(async () => pressBack());
+    await flush();
+    await switched();
+    expect(captured.router?.name).toBe("index");
+    expect(statusNow()).toEqual({ status: "idle" });
+  });
+
+  it("keeps Back on the page when nothing can open the app, and the breadcrumb still leaves", async () => {
+    withReturnLink("none");
+    await mount();
+    await act(async () => captured.router?.push("checkout"));
+    await switched();
+
+    await act(async () => captured.router?.back());
+    await act(async () => captured.teleport?.returnToApp());
+    await switched();
+    expect(captured.router?.name).toBe("checkout");
+
+    await act(async () => pressBack());
+    await flush();
+    await switched();
+    expect(captured.router?.name).toBe("index");
+  });
+
+  it("steps the router back as usual on a back press in the app", async () => {
+    await mount();
+    await act(async () => captured.router?.push("plans"));
+    await switched();
+
+    await act(async () => pressBack());
+    await flush();
+    await switched();
+    expect(captured.router?.name).toBe("index");
   });
 
   it("describes the studio's Safari to the hint, so it points at Open", () => {
@@ -785,8 +884,43 @@ describe("the studio teleporter", () => {
     const result = teleporter.handOff("card", () => Promise.reject(failure));
 
     await expect(result).rejects.toBe(failure);
-    await expect(outcome).resolves.toMatchObject({ reference: "card" });
+    let settled = false;
+    void outcome.then(() => (settled = true));
+    await Promise.resolve();
+    expect(settled).toBe(false);
     expect(teleporter.getStatus()).toEqual({ status: "arrived", productReference: "card" });
+  });
+
+  it("keeps the app waiting through an abandon in Safari, and settles it abandoned once back", async () => {
+    const paywall = session();
+    const teleporter = createStudioTeleporter(paywall);
+    provideInlineRouter(paywall, router());
+    const outcome = teleporter.begin({ query: {}, productReference: "card" });
+    let settled: unknown;
+    void outcome.then((value) => (settled = value));
+
+    await teleporter.handOff("card", () => Promise.resolve({ status: "abandoned" as const }));
+    await Promise.resolve();
+    expect(settled).toBeUndefined();
+
+    teleporter.endPresentation();
+    vi.advanceTimersByTime(STUDIO_SWITCH_FALLBACK_MS);
+    await Promise.resolve();
+    expect(settled).toBe("abandoned");
+  });
+
+  it("settles the app's purchase with a failure in Safari once the shopper is back", async () => {
+    const paywall = session();
+    const teleporter = createStudioTeleporter(paywall);
+    provideInlineRouter(paywall, router());
+    const outcome = teleporter.begin({ query: {}, productReference: "card" });
+
+    await teleporter.handOff("card", () => Promise.resolve({ status: "failed" as const }));
+    await Promise.resolve();
+    teleporter.endPresentation();
+    vi.advanceTimersByTime(STUDIO_SWITCH_FALLBACK_MS);
+
+    await expect(outcome).resolves.toMatchObject({ reference: "card", reported: true });
   });
 
   it("stays in the app when a purchase completes after the shopper went back", async () => {

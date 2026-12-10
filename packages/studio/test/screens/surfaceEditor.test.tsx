@@ -1,7 +1,7 @@
 import * as React from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SurfaceEditor } from "../../src/screens/SurfaceEditor";
+import { SurfaceEditor, withReturnLink } from "../../src/screens/SurfaceEditor";
 import { StudioHostProvider } from "../../src/lib/studio-host";
 
 const renderEditor = (element: React.ReactElement<React.ComponentProps<typeof SurfaceEditor>>) =>
@@ -787,6 +787,44 @@ describe("SurfaceEditor's smaller states", () => {
     await act(async () => {});
     expect(screen.getByTestId("purchase-sheet").dataset.state).toBe("closed");
     expect(replies()).toContain("transaction_abandon");
+  });
+
+  it("previews with the app's return link from the samples, and Variables › App changes it", async () => {
+    renderEditor(
+      <SurfaceEditor
+        source={{ ...source, previewUrl: () => "/preview/paywall/plus?transport=editor" }}
+        surface={live}
+        samples={{ returnLink: "scheme" }}
+      />,
+    );
+    await act(async () => {});
+    const link = () => new URL(preview().src).searchParams.get("sw_return_link");
+    expect(link()).toBe("scheme");
+
+    fireEvent.click(screen.getByRole("button", { name: "Variables" }));
+    fireEvent.click(screen.getByRole("button", { name: /^App/ }));
+    const select = screen.getByRole("combobox", { name: "app.returnLink" });
+    expect(screen.getByText(/asks “Open in App\?” first/)).toBeTruthy();
+
+    fireEvent.change(select, { target: { value: "universal" } });
+    await act(async () => {});
+    expect(link()).toBeNull();
+    expect(new URL(preview().src).searchParams.get("transport")).toBe("editor");
+
+    fireEvent.change(screen.getByRole("combobox", { name: "app.returnLink" }), {
+      target: { value: "none" },
+    });
+    await act(async () => {});
+    expect(link()).toBe("none");
+  });
+
+  it("adds the return link to an absolute preview URL too", () => {
+    expect(withReturnLink("https://cdn.test/v1.html?a=1#x", "none")).toBe(
+      "https://cdn.test/v1.html?a=1&sw_return_link=none#x",
+    );
+    expect(withReturnLink("https://cdn.test/v1.html", "universal")).toBe(
+      "https://cdn.test/v1.html",
+    );
   });
 
   it("shows Apple Pay on by default, as the sheet picker reads it, and off opens the embedded sheet", async () => {
