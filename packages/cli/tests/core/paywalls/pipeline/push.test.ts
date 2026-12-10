@@ -13,7 +13,7 @@ import type {
   FrameworkProject,
   FrameworkSurface,
 } from "@/core/paywalls/project/framework";
-import { readLock, writeApp, writeBinding } from "@/core/paywalls/project/lock";
+import { readLock, writeApp, writeBinding, writeLock } from "@/core/paywalls/project/lock";
 import { runPull } from "@/core/paywalls/pull";
 import { writeFakeFrameworkProject } from "../../../helpers/framework";
 import { ui, useRenderer } from "@/ui";
@@ -2513,4 +2513,100 @@ test("dropping the only bound paywall warns that its folder stays in the shared 
     ),
   );
   assert.ok(tracked(fake.bare).includes("paywalls/gone/config.ts"));
+});
+
+function withSandbox(project: FrameworkProject): FrameworkProject {
+  const lock = readLock(project.superwallDir);
+  lock.sandboxes = {
+    "feat/pricing": {
+      id: "sbx_1",
+      projectId: "900",
+      apps: { ios: "420" },
+      keys: { ios: "pk_sandbox" },
+      paywalls: { "plus-upgrade": { ios: { paywallId: "3080" } } },
+      funnels: {},
+    },
+  };
+  writeLock(project.superwallDir, lock);
+  return project;
+}
+
+const onBranch = (branch: string | undefined) => async () => branch;
+
+test("on a sandbox branch, publish pushes and promotes the sandbox's paywall and never production's", async () => {
+  const project = withSandbox(scaffold());
+  const production = readLock(project.superwallDir).paywalls;
+  const fake = await fakeApi({ live: { body: { id: "3080" } } });
+
+  await runPushPipeline(contextFor(fake.api), {
+    promote: true,
+    load: async () => frameworkFor(project),
+    branch: onBranch("feat/pricing"),
+  });
+
+  assert.ok(fake.paths.includes("/v2/paywalls/3080/versions"));
+  assert.ok(fake.paths.includes("/v2/paywalls/3080/promote"));
+  assert.ok(!fake.paths.some((url) => url.includes("2080")), fake.paths.join("\n"));
+  const lock = readLock(project.superwallDir);
+  assert.deepEqual(lock.paywalls, production);
+  assert.equal(lock.sandboxes?.["feat/pricing"]?.paywalls["plus-upgrade"]?.ios?.snapshot, "abcdef0123456789");
+});
+
+test("a surface new to the sandbox is created in the sandbox's app and bound only there", async () => {
+  const project = withSandbox(scaffold(["plus-upgrade", "annual"]));
+  const lock = readLock(project.superwallDir);
+  delete lock.paywalls.annual;
+  writeLock(project.superwallDir, lock);
+  const fake = await fakeApi({ create: { body: { id: 3099 } } });
+
+  await runPushPipeline(contextFor(fake.api), {
+    promote: false,
+    ids: ["annual"],
+    load: async () => frameworkFor(project),
+    branch: onBranch("feat/pricing"),
+  });
+
+  assert.equal(JSON.parse(fake.bodies.create ?? "{}").application_id, "420");
+  const after = readLock(project.superwallDir);
+  assert.equal(after.paywalls.annual, undefined);
+  assert.equal(after.sandboxes?.["feat/pricing"]?.paywalls.annual?.ios?.paywallId, "3099");
+});
+
+test("--sandbox picks a sandbox off its branch, and one superwall.lock lacks stops before anything is sent", async () => {
+  const project = withSandbox(scaffold());
+  const fake = await fakeApi({ live: { body: { id: "3080" } } });
+
+  await runPushPipeline(contextFor(fake.api), {
+    promote: false,
+    sandbox: "feat/pricing",
+    load: async () => frameworkFor(project),
+    branch: onBranch("main"),
+  });
+  assert.ok(fake.paths.includes("/v2/paywalls/3080/versions"));
+
+  fake.calls.length = 0;
+  await assert.rejects(
+    runPushPipeline(contextFor(fake.api), {
+      promote: false,
+      sandbox: "gone",
+      load: async () => frameworkFor(project),
+      branch: onBranch("main"),
+    }),
+    /no sandbox "gone"/,
+  );
+  assert.deepEqual(fake.calls, []);
+});
+
+test("on a branch with no sandbox, push goes to production as before", async () => {
+  const project = withSandbox(scaffold());
+  const fake = await fakeApi();
+
+  await runPushPipeline(contextFor(fake.api), {
+    promote: false,
+    load: async () => frameworkFor(project),
+    branch: onBranch("main"),
+  });
+
+  assert.ok(fake.paths.includes("/v2/paywalls/2080/versions"));
+  assert.ok(!fake.paths.some((url) => url.includes("3080")));
 });

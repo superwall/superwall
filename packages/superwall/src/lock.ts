@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 
@@ -58,6 +59,15 @@ export type LockFile = {
   paywalls: Record<string, SurfaceBindings>;
   funnels: Record<string, SurfaceBindings>;
   origins?: Record<string, SurfaceOrigin>;
+  sandboxes?: Record<string, SandboxLock>;
+};
+
+export type SandboxLock = {
+  id: string;
+  apps: Record<string, string>;
+  keys: Record<string, string>;
+  paywalls: Record<string, SurfaceBindings>;
+  funnels: Record<string, SurfaceBindings>;
 };
 
 const emptyLock = (): LockFile => ({ version: 1, apps: {}, paywalls: {}, funnels: {} });
@@ -87,6 +97,31 @@ const readSection = (value: unknown): Record<string, SurfaceBindings> => {
   return section;
 };
 
+const readStrings = (value: unknown): Record<string, string> =>
+  isRecord(value)
+    ? Object.fromEntries(
+        Object.entries(value).filter(
+          (entry): entry is [string, string] => typeof entry[1] === "string",
+        ),
+      )
+    : {};
+
+const readSandboxes = (value: unknown): Record<string, SandboxLock> => {
+  const sandboxes: Record<string, SandboxLock> = {};
+  if (!isRecord(value)) return sandboxes;
+  for (const [name, candidate] of Object.entries(value)) {
+    if (!isRecord(candidate) || typeof candidate.id !== "string") continue;
+    sandboxes[name] = {
+      id: candidate.id,
+      apps: readStrings(candidate.apps),
+      keys: readStrings(candidate.keys),
+      paywalls: readSection(candidate.paywalls),
+      funnels: readSection(candidate.funnels),
+    };
+  }
+  return sandboxes;
+};
+
 export const parseLock = (parsed: unknown): LockFile | undefined => {
   if (!isRecord(parsed)) return undefined;
   if (parsed.version !== 1) return undefined;
@@ -107,6 +142,8 @@ export const parseLock = (parsed: unknown): LockFile | undefined => {
     }
     if (Object.keys(origins).length > 0) lock.origins = origins;
   }
+  const sandboxes = readSandboxes(parsed.sandboxes);
+  if (Object.keys(sandboxes).length > 0) lock.sandboxes = sandboxes;
   return lock;
 };
 
@@ -130,3 +167,47 @@ export const firstBinding = (bindings: SurfaceBindings | undefined): SurfaceBind
 
 export const boundPaywallIds = (bindings: SurfaceBindings | undefined): string[] =>
   bindings === undefined ? [] : Object.values(bindings).map((binding) => binding.paywallId);
+
+const isNoBranch = (error: unknown): boolean => {
+  const failure = error as { status?: unknown; code?: unknown } | null;
+  return typeof failure?.status === "number" || failure?.code === "ENOENT";
+};
+
+export const currentBranch = (
+  dir: string,
+  env: Record<string, string | undefined> = process.env,
+): string | undefined => {
+  try {
+    const branch = execFileSync("git", ["symbolic-ref", "--quiet", "--short", "HEAD"], {
+      cwd: dir,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+    if (branch !== "") return branch;
+  } catch (error) {
+    if (!isNoBranch(error)) throw error;
+  }
+  const ci = env.GITHUB_HEAD_REF?.trim();
+  return ci ? ci : undefined;
+};
+
+export const branchLock = (
+  lock: LockFile,
+  branch: string | undefined,
+): { lock: LockFile; sandbox?: string } => {
+  const sandbox = branch === undefined ? undefined : lock.sandboxes?.[branch];
+  if (sandbox === undefined || branch === undefined) return { lock };
+  return {
+    lock: { ...lock, apps: sandbox.apps, paywalls: sandbox.paywalls, funnels: sandbox.funnels },
+    sandbox: branch,
+  };
+};
+
+export const readBranchLock = (
+  superwallDir: string,
+  branchOf: (dir: string) => string | undefined = currentBranch,
+): LockFile => {
+  const lock = readLock(superwallDir);
+  if (lock.sandboxes === undefined) return lock;
+  return branchLock(lock, branchOf(superwallDir)).lock;
+};

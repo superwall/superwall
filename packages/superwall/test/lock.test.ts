@@ -1,5 +1,16 @@
+import { execFileSync } from "node:child_process";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
 import { describe, expect, it } from "vitest";
-import { isScreenOrigin, originOf, parseLock } from "../src/lock";
+import {
+  branchLock,
+  currentBranch,
+  isScreenOrigin,
+  originOf,
+  parseLock,
+  readBranchLock,
+} from "../src/lock";
 
 describe("lock origins", () => {
   it("tells a native screen origin from a dashboard paywall origin", () => {
@@ -23,5 +34,109 @@ describe("lock origins", () => {
     expect(paywall && isScreenOrigin(paywall)).toBe(false);
     expect(screen && isScreenOrigin(screen)).toBe(true);
     expect(originOf(lock, "funnel", "rebuilt")).toBeUndefined();
+  });
+});
+
+const sandboxedLock = {
+  version: 1,
+  apps: { ios: "100" },
+  paywalls: { main: { ios: { paywallId: "1" } } },
+  funnels: { onboarding: { ios: { paywallId: "2" } } },
+  sandboxes: {
+    "feat/pricing": {
+      id: "sbx_1",
+      projectId: "900",
+      apps: { ios: "200" },
+      keys: { ios: "pk_sandbox" },
+      paywalls: { main: { ios: { paywallId: "11" } } },
+      funnels: {},
+    },
+    broken: { apps: { ios: "300" } },
+  },
+};
+
+const scratch = (lock: unknown): string => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sw-lock-"));
+  fs.writeFileSync(path.join(dir, "superwall.lock"), JSON.stringify(lock));
+  return dir;
+};
+
+describe("lock sandboxes", () => {
+  it("reads each sandbox's apps, keys and bindings, and drops one with no id", () => {
+    const lock = parseLock(sandboxedLock);
+    expect(lock?.sandboxes).toEqual({
+      "feat/pricing": {
+        id: "sbx_1",
+        apps: { ios: "200" },
+        keys: { ios: "pk_sandbox" },
+        paywalls: { main: { ios: { paywallId: "11" } } },
+        funnels: {},
+      },
+    });
+    expect(parseLock({ ...sandboxedLock, sandboxes: { broken: {} } })?.sandboxes).toBeUndefined();
+  });
+
+  it("on a branch with a sandbox, binds every surface to the sandbox's paywalls", () => {
+    const lock = parseLock(sandboxedLock);
+    if (!lock) throw new Error("unparsed");
+    const { lock: view, sandbox } = branchLock(lock, "feat/pricing");
+    expect(sandbox).toBe("feat/pricing");
+    expect(view.apps).toEqual({ ios: "200" });
+    expect(view.paywalls).toEqual({ main: { ios: { paywallId: "11" } } });
+    expect(view.funnels).toEqual({});
+  });
+
+  it("on a branch without a sandbox, or on none, keeps production's bindings", () => {
+    const lock = parseLock(sandboxedLock);
+    if (!lock) throw new Error("unparsed");
+    expect(branchLock(lock, "main")).toEqual({ lock });
+    expect(branchLock(lock, undefined)).toEqual({ lock });
+  });
+
+  it("asks for the branch only when the lock has sandboxes", () => {
+    const asked: string[] = [];
+    const branchOf = (dir: string) => {
+      asked.push(dir);
+      return "feat/pricing";
+    };
+    const sandboxed = scratch(sandboxedLock);
+    expect(readBranchLock(sandboxed, branchOf).paywalls.main?.ios?.paywallId).toBe("11");
+    const plain = scratch({ ...sandboxedLock, sandboxes: undefined });
+    expect(readBranchLock(plain, branchOf).paywalls.main?.ios?.paywallId).toBe("1");
+    expect(asked).toEqual([sandboxed]);
+  });
+});
+
+describe("currentBranch", () => {
+  it("names the checked-out branch", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sw-branch-"));
+    execFileSync("git", ["init", "--quiet", "--initial-branch", "feat/pricing"], { cwd: dir });
+    expect(currentBranch(dir, {})).toBe("feat/pricing");
+  });
+
+  it("outside a repository, falls back to the CI branch, else none", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sw-nogit-"));
+    expect(currentBranch(dir, { GITHUB_HEAD_REF: "feat/ci" })).toBe("feat/ci");
+    expect(currentBranch(dir, { GITHUB_HEAD_REF: " " })).toBeUndefined();
+    expect(currentBranch(dir, {})).toBeUndefined();
+  });
+
+  it("on a detached head, falls back to the CI branch", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sw-detached-"));
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: dir, stdio: "ignore" });
+    git("init", "--quiet");
+    git(
+      "-c",
+      "user.email=a@b.c",
+      "-c",
+      "user.name=t",
+      "commit",
+      "--allow-empty",
+      "-m",
+      "one",
+      "--quiet",
+    );
+    git("checkout", "--detach", "--quiet");
+    expect(currentBranch(dir, { GITHUB_HEAD_REF: "feat/ci" })).toBe("feat/ci");
   });
 });

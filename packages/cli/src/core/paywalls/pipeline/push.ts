@@ -41,7 +41,8 @@ import {
   type FrameworkProject,
   type FrameworkSurface,
 } from "@/core/paywalls/project/framework";
-import { describeBindings, readLock, writeSnapshot, type LockFile } from "@/core/paywalls/project/lock";
+import { describeBindings, readTarget, writeSnapshot, type LockFile } from "@/core/paywalls/project/lock";
+import { sandboxFor } from "@/core/paywalls/project/branch";
 import { writeProjectScaffold } from "@/core/paywalls/project/scaffold";
 import { collectProjectDeclarations, writeProjectTypes } from "@/core/paywalls/project/types";
 import { warnNotPortable } from "@/core/paywalls/source/portability";
@@ -92,7 +93,9 @@ export interface PushOptions {
   overwriteSource?: boolean;
   existing?: boolean;
   source?: boolean;
+  sandbox?: string;
   load?: (dir: string) => Promise<Framework>;
+  branch?: (dir: string) => Promise<string | undefined>;
 }
 
 async function pooled<T, R>(
@@ -145,7 +148,13 @@ interface PushOutcome {
   live: boolean;
 }
 
-function summary(outcomes: PushOutcome[], skipped: number, promoted: boolean, renamed: number): void {
+function summary(
+  outcomes: PushOutcome[],
+  skipped: number,
+  promoted: boolean,
+  renamed: number,
+  sandbox: string | undefined,
+): void {
   const count = outcomes.length;
   const noun = (n: number) => (n === 1 ? "paywall" : "paywalls");
   const idle = skipped - renamed;
@@ -162,7 +171,8 @@ function summary(outcomes: PushOutcome[], skipped: number, promoted: boolean, re
     return;
   }
   if (promoted) {
-    ui.outro(`${pc.green(`${count} ${noun(count)} live`)}${unchanged}.`);
+    const where = sandbox === undefined ? "" : ` in sandbox ${sandbox}`;
+    ui.outro(`${pc.green(`${count} ${noun(count)} live${where}`)}${unchanged}.`);
     return;
   }
   ui.outro(
@@ -296,11 +306,12 @@ async function prepare(
     source: CollectedFiles;
     frameworkVersion: string;
     overwriteSource: boolean;
+    sandbox: string | undefined;
   },
 ): Promise<{ prepared: Prepared[]; multi: boolean; unbound: UnboundTarget[] }> {
-  const { framework, project } = input;
+  const { framework, project, sandbox } = input;
   const only = parsePlatformFlags(input.platforms);
-  const lock = readLock(project.superwallDir);
+  const lock = readTarget(project.superwallDir, sandbox);
   const scope = input.existing
     ? boundScope(lock, input.surfaces, input.declared, only)
     : { surfaces: input.surfaces, declared: input.declared, apps: undefined, unbound: [] };
@@ -312,6 +323,7 @@ async function prepare(
       superwallDir: project.superwallDir,
       wanted: wantedPlatforms(scope.surfaces, scope.declared),
       pickApplication: context.interactive ? pickApplicationOption : undefined,
+      sandbox,
     }));
   const multi = Object.keys(input.existing ? lock.apps : apps).length > 1;
   const planned =
@@ -393,6 +405,7 @@ async function prepare(
           surfaces: project.surfaces,
           renamesResolved: true,
           confirmAdopt: context.interactive ? pickAdoptOption : undefined,
+          sandbox,
         }),
       );
     }
@@ -403,7 +416,7 @@ async function prepare(
       if (!bind || !build) throw new Error(`Missing binding for ${target.surface.id}`);
       requireAssets(build);
       const live = await livePaywall(context.api, bind.paywallId);
-      const current = readLock(project.superwallDir);
+      const current = readTarget(project.superwallDir, sandbox);
       const section = target.surface.kind === "paywall" ? current.paywalls : current.funnels;
       const recorded = section[target.surface.id]?.[target.platform];
       const stores = catalogueOf(target)?.stores ?? {};
@@ -550,10 +563,13 @@ export async function runPushPipeline(context: PushContext, options: PushOptions
   requireClean(surfaces, pushingEverything ? skippedDirs : []);
   const publishNote = resolveNote(options.message);
 
+  const sandbox = await sandboxFor(project.superwallDir, options.sandbox, options.branch);
+
   ui.intro(`Superwall ${pc.dim(`v${VERSION}`)}`);
+  if (sandbox !== undefined) ui.info(sandboxLine(sandbox));
   if (!pushingEverything) for (const problem of skippedDirs) ui.warn(problem);
 
-  const appsInLock = readLock(project.superwallDir).apps;
+  const appsInLock = readTarget(project.superwallDir, sandbox).apps;
   const renames = await resolveRenames({
     superwallDir: project.superwallDir,
     surfaces: project.surfaces,
@@ -564,6 +580,7 @@ export async function runPushPipeline(context: PushContext, options: PushOptions
     choose: context.interactive ? pickRenameOption : undefined,
     chooseStale: context.interactive ? pickStaleOption : undefined,
     notice: (message) => ui.warn(message),
+    sandbox,
   });
   for (const pair of renames.renamed) {
     ui.step(
@@ -593,6 +610,7 @@ export async function runPushPipeline(context: PushContext, options: PushOptions
     source,
     frameworkVersion: installed,
     overwriteSource: options.overwriteSource === true,
+    sandbox,
   });
   for (const target of unbound) {
     ui.step(
@@ -632,10 +650,14 @@ export async function runPushPipeline(context: PushContext, options: PushOptions
           lines,
           note,
         );
-        writeSnapshot(project.superwallDir, surface.kind, surface.id, target.platform, {
-          snapshot: build.snapshotId,
-          sourcePending: version,
-        });
+        writeSnapshot(
+          project.superwallDir,
+          surface.kind,
+          surface.id,
+          target.platform,
+          { snapshot: build.snapshotId, sourcePending: version },
+          sandbox,
+        );
       } else {
         version = unsourced;
         lines.push(`Finishing version ${version} ${pc.dim("(its source never landed)")}`);
@@ -660,9 +682,14 @@ export async function runPushPipeline(context: PushContext, options: PushOptions
           overwrite: options.overwriteSource,
         }),
       );
-      writeSnapshot(project.superwallDir, surface.kind, surface.id, target.platform, {
-        snapshot: build.snapshotId,
-      });
+      writeSnapshot(
+        project.superwallDir,
+        surface.kind,
+        surface.id,
+        target.platform,
+        { snapshot: build.snapshotId },
+        sandbox,
+      );
       const sha = pc.dim(pushed.value.commitSha.slice(0, 7));
       lines.push(
         `Source ${pushed.value.status === "unchanged" ? "unchanged" : "pushed"} ${sha} ${pushed.took}`,
@@ -717,8 +744,11 @@ export async function runPushPipeline(context: PushContext, options: PushOptions
   }
 
   warnNotPortable(external);
-  summary(outcomes, skipped, options.promote, renamedOnly.length);
+  summary(outcomes, skipped, options.promote, renamedOnly.length, sandbox);
 }
+
+export const sandboxLine = (sandbox: string): string =>
+  `Sandbox ${pc.bold(sandbox)} ${pc.dim("· production is untouched")}`;
 
 async function pushSourceAlone(
   context: PushContext,
@@ -778,6 +808,7 @@ interface PushInput {
     overwriteSource: boolean;
     existing: boolean;
     source: boolean;
+    sandbox: string | undefined;
   };
 }
 
@@ -795,6 +826,7 @@ export async function runPush(ctx: CommandContext, { args, flags }: PushInput, p
       overwriteSource: flags.overwriteSource,
       existing: flags.existing,
       source: flags.source,
+      sandbox: flags.sandbox,
     },
   );
 }

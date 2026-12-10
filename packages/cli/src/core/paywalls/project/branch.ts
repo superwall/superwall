@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import type { LockFile, SandboxState } from "./lock";
+import { readLock, type LockFile, type SandboxState } from "./lock";
 
 const run = promisify(execFile);
 
@@ -43,4 +43,14 @@ export function selectSandbox(
   if (options.branch === undefined) return undefined;
   const sandbox = sandboxes[options.branch];
   return sandbox ? { name: options.branch, sandbox } : undefined;
+}
+
+export async function sandboxFor(
+  superwallDir: string,
+  requested: string | undefined,
+  branchOf: (dir: string) => Promise<string | undefined> = currentBranch,
+): Promise<string | undefined> {
+  const lock = readLock(superwallDir);
+  const branch = requested === undefined && lock.sandboxes !== undefined ? await branchOf(superwallDir) : undefined;
+  return selectSandbox(lock, { branch, ...(requested === undefined ? {} : { requested }) })?.name;
 }

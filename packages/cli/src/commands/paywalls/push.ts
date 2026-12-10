@@ -38,6 +38,11 @@ export const command = defineCommand({
       type: "boolean",
       describe: "Push the project source to every app, also those whose paywalls did not change (shared files such as the design system, and removing paywall folders deleted here and dropped from superwall.lock)",
     },
+    sandbox: {
+      type: "string",
+      value: "name",
+      describe: "Write to this sandbox from superwall.lock (default: the sandbox named after the current git branch, else production)",
+    },
   },
   examples: [
     ["push", "Push every changed paywall and funnel as a new version"],

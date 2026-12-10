@@ -12,7 +12,7 @@ import type {
   FrameworkProject,
   FrameworkSurface,
 } from "@/core/paywalls/project/framework";
-import { readLock, writeApp, writeBinding } from "@/core/paywalls/project/lock";
+import { readLock, writeApp, writeBinding, writeLock } from "@/core/paywalls/project/lock";
 import { useRenderer } from "@/ui";
 import { selectRenderer } from "@/ui/select";
 import { recordingRenderer, type RendererCall } from "../../../helpers/renderer";
@@ -1271,4 +1271,52 @@ test("a surface whose platform has no app says so instead of borrowing another a
   assert.equal(samples?.products, undefined);
   assert.deepEqual(readLock(project.superwallDir).apps, { ios: "42" });
   assert.deepEqual(api.calls, []);
+});
+
+function sandboxedProject(): FrameworkProject {
+  const project = boundProject();
+  const lock = readLock(project.superwallDir);
+  lock.sandboxes = {
+    "feat/pricing": {
+      id: "sbx_1",
+      projectId: "900",
+      apps: { ios: "420" },
+      keys: { ios: "pk_sandbox" },
+      paywalls: { "plus-upgrade": { ios: { paywallId: "308540" } } },
+      funnels: {},
+    },
+  };
+  writeLock(project.superwallDir, lock);
+  return project;
+}
+
+const onSandbox = async () => "feat/pricing";
+
+test("on a sandbox branch, the studio publishes to the sandbox's paywall and never production's", async () => {
+  const api = await startApi();
+  const project = sandboxedProject();
+
+  const result = await createStudioActions(framework, project, project.root, onSandbox).run("publish", surface);
+
+  assert.deepEqual(result, { ok: true, version: 7, live: true });
+  assert.ok(api.calls.includes("POST /v2/paywalls/308540/versions"), api.calls.join("\n"));
+  assert.ok(api.calls.includes("POST /v2/paywalls/308540/promote"));
+  assert.ok(!api.calls.some((call) => call.includes("208540")), api.calls.join("\n"));
+});
+
+test("on a sandbox branch, the studio promotes and reports status for the sandbox's paywall", async () => {
+  const api = await startApi();
+  const project = sandboxedProject();
+  const actions = createStudioActions(framework, project, project.root, onSandbox);
+
+  assert.deepEqual(await actions.run("promote", surface), { ok: true, version: 7, live: true });
+  assert.equal((await actions.status(surface)).paywallId, "308540");
+  assert.ok(!api.calls.some((call) => call.includes("208540")), api.calls.join("\n"));
+});
+
+test("on a branch with no sandbox, the studio stays on production", async () => {
+  await startApi();
+  const project = sandboxedProject();
+  const status = await createStudioActions(framework, project, project.root, async () => "main").status(surface);
+  assert.equal(status.paywallId, "208540");
 });

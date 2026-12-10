@@ -18,6 +18,11 @@ export const command = defineCommand({
       alias: "v",
       describe: "Pushed version number to promote (requires a single --id)",
     },
+    sandbox: {
+      type: "string",
+      value: "name",
+      describe: "Write to this sandbox from superwall.lock (default: the sandbox named after the current git branch, else production)",
+    },
   },
   examples: [
     ["promote", "Make the latest pushed version of every paywall live"],

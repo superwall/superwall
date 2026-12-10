@@ -9,6 +9,8 @@ import {
   type Framework,
   type FrameworkProject,
 } from "@/core/paywalls/project/framework";
+import { sandboxFor } from "@/core/paywalls/project/branch";
+import { readLock } from "@/core/paywalls/project/lock";
 import { writeProjectScaffold } from "@/core/paywalls/project/scaffold";
 import { allowLocalNetworking } from "@/core/paywalls/project/scheme";
 import { TYPES_FILE, collectProjectDeclarations, writeProjectTypes } from "@/core/paywalls/project/types";
@@ -30,6 +32,25 @@ interface StudioInput {
 export interface StudioDeps {
   openBrowser?: (url: string) => Promise<boolean>;
   allowLocalNetworking?: (plist: string) => Promise<void>;
+  branch?: (dir: string) => Promise<string | undefined>;
+}
+
+export async function sandboxLines(
+  superwallDir: string,
+  branchOf?: (dir: string) => Promise<string | undefined>,
+): Promise<string[] | undefined> {
+  const name = await sandboxFor(superwallDir, undefined, branchOf);
+  if (name === undefined) return undefined;
+  const sandbox = readLock(superwallDir).sandboxes?.[name];
+  if (sandbox === undefined) return undefined;
+  return [
+    `Sandbox ${pc.bold(name)} ${pc.dim("· the device manifest and studio actions use its paywalls")}`,
+    ...Object.entries(sandbox.apps).map(([platform, id]) => {
+      const key = sandbox.keys[platform];
+      return `  ${platform} app ${id}${key === undefined ? "" : `  ${pc.dim("public key")} ${key}`}`;
+    }),
+    pc.dim("  Configure the app's debug build with this public key to see the sandbox's campaigns."),
+  ];
 }
 
 function printDevUpdate(dir: string): void {
@@ -86,7 +107,7 @@ export async function runStudio(input: StudioInput, deps: StudioDeps = {}): Prom
 
   const requestedPort = input.port;
   const runtimeUrl = process.env.SUPERWALL_RUNTIME_URL?.replace(/\/+$/, "");
-  const studio = createStudioActions(framework, project, dir);
+  const studio = createStudioActions(framework, project, dir, deps.branch);
 
   const server = await framework.startPreviewServer(
     projects.map((one) => one.root),
@@ -122,6 +143,11 @@ export async function runStudio(input: StudioInput, deps: StudioDeps = {}): Prom
     ];
   });
   ui.step([`Studio ${pc.green(url)}`, ...rows].join("\n"));
+  const sandbox = await sandboxLines(project.superwallDir, deps.branch).catch((error: unknown) => {
+    ui.warn(`Couldn't tell which sandbox this branch uses: ${error instanceof Error ? error.message : error}`);
+    return undefined;
+  });
+  if (sandbox) ui.step(sandbox.join("\n"));
   if (input.open !== undefined && input.open !== "") {
     const target = `${url}${input.open.replace(/^\//, "")}`;
     void (deps.openBrowser ?? openBrowser)(target).then((opened) => {

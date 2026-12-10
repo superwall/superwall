@@ -210,6 +210,28 @@ export function readLock(superwallDir: string): LockFile {
   return parseLock(fs.readFileSync(file, "utf8"), file);
 }
 
+export type LockTarget = Pick<LockFile, "apps" | "paywalls" | "funnels">;
+
+export class MissingSandboxError extends Error {}
+
+export function targetOf(lock: LockFile, sandbox: string | undefined): LockTarget {
+  if (sandbox === undefined) return lock;
+  const state = lock.sandboxes?.[sandbox];
+  if (state === undefined) {
+    throw new MissingSandboxError(
+      `superwall.lock has no sandbox "${sandbox}" — \`superwall sandbox list\` shows them, \`superwall sandbox create ${sandbox}\` makes it.`,
+    );
+  }
+  return state;
+}
+
+export function readTarget(superwallDir: string, sandbox: string | undefined): LockFile {
+  const lock = readLock(superwallDir);
+  if (sandbox === undefined) return lock;
+  const { apps, paywalls, funnels } = targetOf(lock, sandbox);
+  return { ...lock, apps, paywalls, funnels };
+}
+
 export function formatLock(lock: LockFile): string {
   const annotated = {
     "//": EXPLAINER,
@@ -235,9 +257,10 @@ const settled = ({ sourcePending: _, ...binding }: SurfaceBinding): SurfaceBindi
 export function formatSharedLock(superwallDir: string, landing?: SettledSurface): string {
   const { sources: _, ...lock } = readLock(superwallDir);
   if (landing) {
-    const section = landing.kind === "paywall" ? lock.paywalls : lock.funnels;
-    const bindings = section[landing.id];
-    if (bindings) {
+    for (const target of [lock, ...Object.values(lock.sandboxes ?? {})]) {
+      const section = landing.kind === "paywall" ? target.paywalls : target.funnels;
+      const bindings = section[landing.id];
+      if (!bindings) continue;
       section[landing.id] = Object.fromEntries(
         Object.entries(bindings).map(([platform, binding]) => [
           platform,
@@ -267,8 +290,8 @@ export function writeOrigin(
   writeLock(superwallDir, lock);
 }
 
-const sectionOf = (lock: LockFile, kind: SurfaceKind) =>
-  kind === "paywall" ? lock.paywalls : lock.funnels;
+const sectionOf = (target: LockTarget, kind: SurfaceKind) =>
+  kind === "paywall" ? target.paywalls : target.funnels;
 
 export function writeApp(superwallDir: string, platform: string, applicationId: string): void {
   const lock = readLock(superwallDir);
@@ -282,9 +305,10 @@ export function writeBinding(
   surfaceId: string,
   platform: string,
   binding: SurfaceBinding,
+  sandbox?: string,
 ): void {
   const lock = readLock(superwallDir);
-  const section = sectionOf(lock, kind);
+  const section = sectionOf(targetOf(lock, sandbox), kind);
   section[surfaceId] = { ...section[surfaceId], [platform]: binding };
   writeLock(superwallDir, lock);
 }
@@ -294,9 +318,10 @@ export function writeBindings(
   kind: SurfaceKind,
   surfaceId: string,
   bindings: SurfaceBindings,
+  sandbox?: string,
 ): void {
   const lock = readLock(superwallDir);
-  sectionOf(lock, kind)[surfaceId] = { ...bindings };
+  sectionOf(targetOf(lock, sandbox), kind)[surfaceId] = { ...bindings };
   writeLock(superwallDir, lock);
 }
 
@@ -306,9 +331,10 @@ export function writeSnapshot(
   surfaceId: string,
   platform: string,
   pushed: PushedSnapshot,
+  sandbox?: string,
 ): void {
   const lock = readLock(superwallDir);
-  const section = sectionOf(lock, kind);
+  const section = sectionOf(targetOf(lock, sandbox), kind);
   const binding = section[surfaceId]?.[platform];
   if (!binding) return;
   if (binding.snapshot === pushed.snapshot && binding.sourcePending === pushed.sourcePending) return;
@@ -346,9 +372,10 @@ export function removeBinding(
   superwallDir: string,
   kind: SurfaceKind,
   surfaceId: string,
+  sandbox?: string,
 ): boolean {
   const lock = readLock(superwallDir);
-  const section = sectionOf(lock, kind);
+  const section = sectionOf(targetOf(lock, sandbox), kind);
   if (!(surfaceId in section)) return false;
   delete section[surfaceId];
   writeLock(superwallDir, lock);
