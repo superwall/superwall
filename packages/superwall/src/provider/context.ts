@@ -8,6 +8,8 @@ import {
   INSET_EDGES,
   isPlatformSetting,
   insetsOf,
+  languageTag,
+  localeDirection,
   pendingHostMessages,
   type ITransport,
   type SuperwallConfig,
@@ -145,6 +147,7 @@ export const SuperwallProvider = ({
     { value },
     React.createElement(PlatformDocument, { config }),
     React.createElement(HostAttributes),
+    React.createElement(DocumentLanguage),
     React.createElement(StudioApplePay),
     React.createElement(HostStateContext.Provider, { value: ready }, children),
   );
@@ -196,6 +199,18 @@ const DocumentAttributes = ({
       document.documentElement.setAttribute(name, attribute);
     }
   }, [config, platform]);
+
+  return null;
+};
+
+const DocumentLanguage = (): null => {
+  const { locale } = useSuperwallSnapshot();
+
+  React.useLayoutEffect(() => {
+    const root = document.documentElement;
+    root.lang = languageTag(locale);
+    root.dir = localeDirection(locale);
+  }, [locale]);
 
   return null;
 };

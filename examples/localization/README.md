@@ -1,6 +1,6 @@
 # localization
 
-The same paywall in English, Spanish, German and French, chosen by the device.
+The same paywall in English, Spanish, German, French and Arabic, chosen by the device.
 
 ```bash
 superwall create --example localization
@@ -53,6 +53,12 @@ returns the right currency and format for the user's region, so never write a
 price into a catalog.
 
 **Copy expands.** German runs long, so nothing here is sized to fit English.
+
+**Right-to-left needs no code.** The framework sets `lang` and `dir` on
+`<html>` from the active locale, so Arabic lays out right to left on its own.
+The stylesheet uses logical properties (`inset-inline-end`,
+`padding-inline-end`, `border-inline-start`) so the close button and the
+hint's rail follow the direction instead of staying on the right.
 
 ## Next
 
