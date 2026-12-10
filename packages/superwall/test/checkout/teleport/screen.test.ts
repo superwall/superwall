@@ -305,6 +305,9 @@ describe("the teleport screen, as paywall.js draws it", () => {
     };
     expect(openButtonAnchor({ ...view, language: "ar" })).toMatchObject({ x: 61.5, side: "rtl" });
     expect(openButtonAnchor({ ...view, language: "he-IL" })?.side).toBe("rtl");
+    expect(openButtonAnchor({ ...view, language: "iw-IL" })?.side).toBe("rtl");
+    expect(openButtonAnchor({ ...view, language: "ps-AF" })?.side).toBe("rtl");
+    expect(openButtonAnchor({ ...view, language: "ckb" })?.side).toBe("rtl");
     expect(openButtonAnchor({ ...view, language: "de-DE" })).toMatchObject({
       x: 340.5,
       side: "ltr",
