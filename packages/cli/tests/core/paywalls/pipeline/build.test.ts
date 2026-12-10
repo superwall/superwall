@@ -384,3 +384,26 @@ test("planning keeps undeclared surfaces on every requested platform", () => {
   );
   assert.deepEqual(planSurfaceBuilds([], ["ios"], {}), []);
 });
+
+test("campaign and product mistakes the framework reports are warnings, and the build still writes", async () => {
+  const project = scaffold(["pro"]);
+  const checked: FrameworkProject[] = [];
+  const framework: Framework = {
+    ...frameworkFor(project, []),
+    loadResources: async (loaded) => {
+      checked.push(loaded);
+      return { diagnostics: ["campaigns/onboarding/campaign.ts: audience \"everyone\" variants percentages add up to 90, not 100"] };
+    },
+  };
+  const warnings: string[] = [];
+  const warn = ui.warn;
+  ui.warn = (message: string) => void warnings.push(message);
+  try {
+    const outcomes = await runBuildPipeline(contextFor().context, { dir: project.root, load: async () => framework });
+    assert.equal(outcomes.length, 1);
+  } finally {
+    ui.warn = warn;
+  }
+  assert.deepEqual(checked, [project]);
+  assert.deepEqual(warnings, ["campaigns/onboarding/campaign.ts: audience \"everyone\" variants percentages add up to 90, not 100"]);
+});

@@ -56,6 +56,8 @@ const project = (root: string, surfaces: DiscoveredSurface[]): Project => ({
   superwallDir: root,
   sharedMessages: [{ locale: "en", file: path.join(root, "messages/en.ts") }],
   surfaces,
+  campaigns: [],
+  products: [],
   diagnostics: ["one warning"],
 });
 

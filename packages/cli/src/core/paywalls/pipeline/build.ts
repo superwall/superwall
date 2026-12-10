@@ -137,6 +137,8 @@ export async function runBuildPipeline(context: BuildContext, options: BuildInpu
     for (const problem of surface.diagnostics ?? []) ui.warn(problem);
   }
   for (const finding of lintDesignTokens(project, surfaces)) ui.warn(formatTokenFinding(finding));
+  const resources = await framework.loadResources?.(project);
+  for (const problem of resources?.diagnostics ?? []) ui.warn(problem);
 
   const outcomes: BuildOutcome[] = [];
   const skipped: BuildSkip[] = [];

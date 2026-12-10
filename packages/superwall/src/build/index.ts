@@ -241,3 +241,5 @@ export const buildSnapshot = async (
     warnings: [...messageWarnings, ...prerendered.warnings],
   };
 };
+export { loadResources } from "../resources/load";
+export type { CheckedCampaign, CheckedProduct, CheckedResources } from "../resources/validate";

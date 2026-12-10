@@ -10,6 +10,8 @@ const project: Project = {
   superwallDir,
   sharedMessages: [{ locale: "en", file: `${superwallDir}/messages/en.ts` }],
   surfaces: [],
+  campaigns: [],
+  products: [],
   diagnostics: [],
 };
 

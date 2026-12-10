@@ -24,6 +24,17 @@ export type DiscoveredSurface = {
   diagnostics: string[];
 };
 
+export type DiscoveredCampaign = {
+  id: string;
+  dir: string;
+  file: string;
+};
+
+export type DiscoveredProduct = {
+  name: string;
+  file: string;
+};
+
 export type ProjectMarker = "package.json";
 
 export type Project = {
@@ -33,6 +44,8 @@ export type Project = {
   packageName?: string;
   sharedMessages: DiscoveredMessages[];
   surfaces: DiscoveredSurface[];
+  campaigns: DiscoveredCampaign[];
+  products: DiscoveredProduct[];
   diagnostics: string[];
 };
 
@@ -45,10 +58,12 @@ const kebabCase = (id: string): string =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
 
-const invalidIdReport = (kind: SurfaceKind, id: string): string => {
-  const rule = `${kind}s/${id}: IDs must be lowercase kebab-case (a-z, 0-9 and -, starting with a letter or digit)`;
+const invalidIdReport = (dir: string, id: string, extension = ""): string => {
+  const rule = `${dir}/${id}${extension}: IDs must be lowercase kebab-case (a-z, 0-9 and -, starting with a letter or digit)`;
   const suggestion = kebabCase(id);
-  return SURFACE_ID.test(suggestion) ? `${rule} — rename it to ${kind}s/${suggestion}` : rule;
+  return SURFACE_ID.test(suggestion)
+    ? `${rule} — rename it to ${dir}/${suggestion}${extension}`
+    : rule;
 };
 
 const fileIfExists = (file: string): string | undefined => (fs.existsSync(file) ? file : undefined);
@@ -166,7 +181,7 @@ const discoverSurface = (
   diagnostics: string[],
 ): DiscoveredSurface | undefined => {
   if (!SURFACE_ID.test(id)) {
-    diagnostics.push(invalidIdReport(kind, id));
+    diagnostics.push(invalidIdReport(`${kind}s`, id));
     return undefined;
   }
   const label = `${kind}s/${id}`;
@@ -240,6 +255,55 @@ const readProjectPackage = (dir: string): ProjectPackage | undefined => {
   };
 };
 
+const CAMPAIGN_FILE = "campaign.ts";
+
+const discoverCampaigns = (superwallDir: string, diagnostics: string[]): DiscoveredCampaign[] => {
+  const parent = path.join(superwallDir, "campaigns");
+  const campaigns: DiscoveredCampaign[] = [];
+  for (const id of listDirs(parent)) {
+    if (!SURFACE_ID.test(id)) {
+      diagnostics.push(invalidIdReport("campaigns", id));
+      continue;
+    }
+    const dir = path.join(parent, id);
+    const file = fileIfExists(path.join(dir, CAMPAIGN_FILE));
+    if (!file) {
+      diagnostics.push(
+        `campaigns/${id} has no ${CAMPAIGN_FILE} — every campaign needs one (defineCampaign)`,
+      );
+      continue;
+    }
+    campaigns.push({ id, dir, file });
+  }
+  return campaigns;
+};
+
+const discoverProducts = (superwallDir: string, diagnostics: string[]): DiscoveredProduct[] => {
+  const parent = path.join(superwallDir, "products");
+  if (!fs.existsSync(parent)) return [];
+  const products: DiscoveredProduct[] = [];
+  const strays: string[] = [];
+  for (const entry of fs.readdirSync(parent, { withFileTypes: true }).toSorted(byName)) {
+    if (entry.name.startsWith(".")) continue;
+    if (!entry.isFile() || !entry.name.endsWith(".ts") || entry.name.endsWith(".d.ts")) {
+      strays.push(entry.isDirectory() ? `${entry.name}/` : entry.name);
+      continue;
+    }
+    const name = entry.name.slice(0, -".ts".length);
+    if (!SURFACE_ID.test(name)) {
+      diagnostics.push(invalidIdReport("products", name, ".ts"));
+      continue;
+    }
+    products.push({ name, file: path.join(parent, entry.name) });
+  }
+  if (strays.length > 0) {
+    diagnostics.push(
+      `products/: ${strays.join(", ")} ${strays.length === 1 ? "is" : "are"} not a product, so ${strays.length === 1 ? "it was" : "they were"} skipped — each product is one file, products/<name>.ts (defineProduct)`,
+    );
+  }
+  return products;
+};
+
 export const discoverProject = (root: string): Project => {
   const resolvedRoot = path.resolve(root);
   const nestedDir = path.join(resolvedRoot, "superwall");
@@ -272,6 +336,8 @@ export const discoverProject = (root: string): Project => {
     packageName: projectPackage?.name,
     sharedMessages: discoverMessages(superwallDir),
     surfaces,
+    campaigns: discoverCampaigns(superwallDir, diagnostics),
+    products: discoverProducts(superwallDir, diagnostics),
     diagnostics,
   };
 };

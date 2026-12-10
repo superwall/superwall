@@ -141,6 +141,7 @@ export interface Framework {
       onProjectChange?: (root: string) => Promise<void>;
     },
   ): Promise<PreviewServerHandle>;
+  loadResources?(project: FrameworkProject): Promise<{ diagnostics: string[] }>;
   studioProject?(root: string): Promise<{
     surfaces: {
       kind?: string;
@@ -313,10 +314,16 @@ export async function resolveFramework(cwd: string): Promise<Framework> {
       ? (preview.buildStudioProject as Framework["studioProject"])
       : undefined;
 
+  const loadResources =
+    typeof build.loadResources === "function"
+      ? (build.loadResources as Framework["loadResources"])
+      : undefined;
+
   return {
     discoverProject: fn(discover, "discoverProject", "superwall/discover"),
     buildSnapshot: fn(build, "buildSnapshot", "superwall/build"),
     startPreviewServer: fn(preview, "startPreviewServer", "superwall/preview"),
+    loadResources,
     studioProject,
   };
 }
