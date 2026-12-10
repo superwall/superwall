@@ -276,8 +276,10 @@ skill.
   narrows to the platforms `superwall.lock` already binds before any app is
   resolved, so a declared but unbound platform never asks for an app.
   Rename detection (`resolveRenames`) counts an orphan (bound in the lock,
-  no dir on disk) only when it binds a `--platform` the push targets, and
-  pairs it only with an unbound dir in the `--id` selection; `--existing`
+  no dir on disk) only when it binds a platform the push targets (the
+  `--platform` list, or without it the platforms the selected surfaces
+  declare; a surface with no `platforms` in a multi-app project counts
+  every orphan), and pairs it only with an unbound dir in the `--id` selection; `--existing`
   never pairs, so a leftover orphan only gets the stale notice. Declared
   `--rename` pairs are not scoped. `resolveBinding`'s refusal to create
   beside an orphan counts only orphans bound for the platform it binds.

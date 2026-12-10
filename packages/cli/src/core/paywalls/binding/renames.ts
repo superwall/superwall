@@ -113,10 +113,10 @@ export async function resolveRenames(input: {
     }
   }
 
-  const platforms = input.platforms ?? [];
+  const platforms = input.platforms;
   const selected = new Set((input.selected ?? input.surfaces).map(surfaceKey));
   const inScope = (orphan: RenameOrphan): boolean =>
-    platforms.length === 0 ||
+    platforms === undefined ||
     Object.keys(orphan.bindings).some((platform) => platforms.includes(platform));
 
   const renamed: RenamePair[] = [];
