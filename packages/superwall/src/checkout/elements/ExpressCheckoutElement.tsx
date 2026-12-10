@@ -35,7 +35,8 @@ export type ExpressCheckoutElementProps = Omit<
  * each shown where the shopper's device and browser offer it. A wallet
  * payment completes the purchase without a `<PurchaseButton>`; closing the
  * wallet reports an abandon. The wallet always asks for the shopper's email,
- * which superwall sets on the subscription's customer.
+ * but the purchase uses it only when there is no `email` prop, no email typed
+ * into `LinkAuthenticationElement` and no user `email` attribute.
  */
 export const ExpressCheckoutElement = (props: ExpressCheckoutElementProps) => {
   const express = React.useContext(ExpressContext);
