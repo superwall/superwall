@@ -8,6 +8,7 @@ import {
   applyPulledChanges,
   appsToPull,
   boundPaywall,
+  cloneInto,
   mergePulledLock,
   pullInto,
   PullPathError,
@@ -355,6 +356,107 @@ test("the pulled lock never takes bindings of a different app on a platform, nor
     mine: { ios: { paywallId: "1" } },
     theirs: { web: { paywallId: "9" } },
   });
+});
+
+const twoApps = lock({
+  apps: { ios: "8981", android: "8982" },
+  paywalls: {
+    "pingo-b-usa": { ios: { paywallId: "292367", snapshot: "i1" } },
+    "pingo-pro-intl": { ios: { paywallId: "291905", snapshot: "i2" } },
+    "pingo-pro-best-android": { android: { paywallId: "301189", snapshot: "a1" } },
+    everywhere: {
+      ios: { paywallId: "300001", snapshot: "e1" },
+      android: { paywallId: "300002", snapshot: "e2" },
+    },
+  },
+  funnels: { "ios-flow": { ios: { paywallId: "292400" } } },
+  origins: {
+    "paywall/pingo-b-usa": { paywallId: "292367", url: "u1" },
+    "paywall/everywhere": { paywallId: "300001", url: "u2" },
+  },
+});
+
+test("the pulled lock keeps only entries the pulled app serves, with every platform of a shared one", () => {
+  const merged = mergePulledLock(
+    lock({ apps: { android: "8982" } }),
+    formatLock(twoApps),
+    undefined,
+    undefined,
+    "8982",
+  );
+
+  assert.deepEqual(merged.apps, { ios: "8981", android: "8982" });
+  assert.deepEqual(merged.paywalls, {
+    "pingo-pro-best-android": { android: { paywallId: "301189", snapshot: "a1" } },
+    everywhere: {
+      ios: { paywallId: "300001", snapshot: "e1" },
+      android: { paywallId: "300002", snapshot: "e2" },
+    },
+  });
+  assert.deepEqual(merged.funnels, {});
+  assert.deepEqual(merged.origins, { "paywall/everywhere": { paywallId: "300001", url: "u2" } });
+});
+
+test("an entry the pulled app does not serve leaves a local binding of it untouched", () => {
+  const local = lock({
+    apps: { ios: "8981", android: "8982" },
+    paywalls: { "pingo-b-usa": { ios: { paywallId: "292367", snapshot: "mine" } } },
+  });
+  const base = lock({
+    apps: { ios: "8981", android: "8982" },
+    paywalls: { "pingo-b-usa": { ios: { paywallId: "292367", snapshot: "mine" } } },
+  });
+
+  const merged = mergePulledLock(local, formatLock(twoApps), ["android"], formatLock(base), "8982");
+
+  assert.deepEqual(merged.paywalls["pingo-b-usa"], {
+    ios: { paywallId: "292367", snapshot: "mine" },
+  });
+  assert.equal(merged.paywalls["pingo-pro-intl"], undefined);
+});
+
+test("a source lock that does not list the pulled app, or a pull without one, is not filtered by app", () => {
+  const local = lock({ apps: { android: "8982" } });
+  const everything = mergePulledLock(local, formatLock(twoApps));
+  const unlisted = mergePulledLock(local, formatLock(twoApps), undefined, undefined, "5");
+
+  assert.deepEqual(unlisted, everything);
+  assert.deepEqual(Object.keys(unlisted.paywalls).sort(), [
+    "everywhere",
+    "pingo-b-usa",
+    "pingo-pro-best-android",
+    "pingo-pro-intl",
+  ]);
+});
+
+test("pull --app from an Android app's source leaves out the iOS app's paywalls, and so does a later pull", async () => {
+  const repo = bareRepo();
+  const source = access(repo.remote);
+  commit(repo, {
+    "superwall.lock": formatLock(twoApps),
+    "package.json": '{ "name": "project" }\n',
+    "paywalls/pingo-pro-best-android/index.tsx": "android\n",
+    "paywalls/everywhere/index.tsx": "everywhere\n",
+  });
+  const dir = path.join(temp("superwall-clone-"), "superwall");
+
+  const written = await cloneInto(dir, source, { android: "8982" });
+
+  assert.deepEqual(written?.sort(), [
+    "package.json",
+    "paywalls/everywhere/index.tsx",
+    "paywalls/pingo-pro-best-android/index.tsx",
+  ]);
+  const cloned = readLock(dir);
+  assert.deepEqual(Object.keys(cloned.paywalls).sort(), ["everywhere", "pingo-pro-best-android"]);
+  assert.deepEqual(cloned.funnels, {});
+
+  writeLock(dir, { ...cloned, sources: undefined });
+  await pullInto(dir, source, false, undefined, "8982");
+  assert.deepEqual(Object.keys(readLock(dir).paywalls).sort(), [
+    "everywhere",
+    "pingo-pro-best-android",
+  ]);
 });
 
 test("a pulled path through a symlinked folder, or one that climbs out, is refused before anything is written", () => {

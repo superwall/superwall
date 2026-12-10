@@ -181,6 +181,18 @@ const onlyPlatforms = (
   return kept;
 };
 
+const servedBy = (
+  section: Record<string, SurfaceBindings>,
+  served: ReadonlySet<string>,
+): Record<string, SurfaceBindings> =>
+  served.size === 0
+    ? section
+    : Object.fromEntries(
+        Object.entries(section).filter(([, bindings]) =>
+          Object.keys(bindings).some((platform) => served.has(platform)),
+        ),
+      );
+
 function syncedLock(text: string | undefined): LockFile | undefined {
   if (text === undefined) return undefined;
   try {
@@ -195,6 +207,7 @@ export function mergePulledLock(
   remoteText: string | undefined,
   platforms?: readonly string[],
   baseText?: string,
+  applicationId?: string,
 ): LockFile {
   if (remoteText === undefined) return local;
   let remote: LockFile;
@@ -211,20 +224,19 @@ export function mergePulledLock(
   const apps = Object.fromEntries(
     Object.entries(remote.apps).filter(([platform]) => allowed.has(platform)),
   );
+  const served = new Set(
+    Object.entries(remote.apps)
+      .filter(([, id]) => applicationId !== undefined && id === applicationId)
+      .map(([platform]) => platform),
+  );
+  const pick = (section: Record<string, SurfaceBindings>) =>
+    onlyPlatforms(servedBy(section, served), allowed);
   const base = syncedLock(baseText);
   const merged: LockFile = {
     version: 1,
     apps: { ...apps, ...local.apps },
-    paywalls: mergeSection(
-      local.paywalls,
-      onlyPlatforms(remote.paywalls, allowed),
-      base && onlyPlatforms(base.paywalls, allowed),
-    ),
-    funnels: mergeSection(
-      local.funnels,
-      onlyPlatforms(remote.funnels, allowed),
-      base && onlyPlatforms(base.funnels, allowed),
-    ),
+    paywalls: mergeSection(local.paywalls, pick(remote.paywalls), base && pick(base.paywalls)),
+    funnels: mergeSection(local.funnels, pick(remote.funnels), base && pick(base.funnels)),
   };
   const kept = new Set([
     ...Object.keys(merged.paywalls).map((id) => originKey("paywall", id)),
@@ -400,6 +412,7 @@ export async function pullInto(
   access: SourceAccess,
   theirs: boolean,
   platforms?: readonly string[],
+  applicationId?: string,
 ): Promise<{ written: string[]; skipped: string[] } | undefined> {
   const collected = await collectSourceFiles(superwallDir);
   if (!collected.ok) throw new Error(collected.reason);
@@ -411,7 +424,13 @@ export async function pullInto(
     theirs,
   });
   if (pulled.status === "empty") return undefined;
-  const lock = mergePulledLock(readLock(superwallDir), pulled.lock, platforms, pulled.baseLock);
+  const lock = mergePulledLock(
+    readLock(superwallDir),
+    pulled.lock,
+    platforms,
+    pulled.baseLock,
+    applicationId,
+  );
   const applied = applyPulledChanges(
     superwallDir,
     pulled.changes,
@@ -429,7 +448,14 @@ export async function cloneInto(
 ): Promise<string[] | undefined> {
   const pulled = await pullSourceTree({ access, files: [] });
   if (pulled.status === "empty") return undefined;
-  const lock = mergePulledLock({ version: 1, apps, paywalls: {}, funnels: {} }, pulled.lock);
+  const [applicationId] = Object.values(apps);
+  const lock = mergePulledLock(
+    { version: 1, apps, paywalls: {}, funnels: {} },
+    pulled.lock,
+    undefined,
+    undefined,
+    applicationId,
+  );
   const created = !fs.existsSync(superwallDir);
   fs.mkdirSync(superwallDir, { recursive: true });
   let written: string[];
@@ -532,6 +558,7 @@ export async function runPull(
       access,
       flags.theirs,
       flags.platform.length > 0 ? app.platforms : undefined,
+      app.applicationId,
     );
     if (pulled === undefined) {
       ui.step(`${label}: its source repo is empty — nothing to pull yet`);
