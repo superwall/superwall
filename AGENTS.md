@@ -168,6 +168,9 @@ The stack, bottom to top — each layer depends only on the one below it:
     `background`, `insets`, `notifications`, `localization`). Push-time concerns (the
     settings wire, document attributes) live in the framework, not here.
   - `src/localization/` — `locale.ts` (resolution), `catalog.ts` (`t()`),
+    `direction.ts` (`localeDirection`: `Intl.Locale` text info, else a list
+    of right-to-left languages and scripts; the only such list, the checkout
+    hint uses it too; `languageTag` turns `_` into `-`),
     `periods.ts` (the editor's period translation table from
     `pwn/packages/schema/src/editor/swschema/products/localizations.ts`,
     copied verbatim; its lookup code is the editor's, trimmed of unreachable
@@ -479,7 +482,11 @@ next, answered)` (`navigation/replay.ts`) is the stack for a flow: it walks
     scroll, presentation — rendered into the HTML and reasserted by the
     provider) and `hostAttributes` (live, from the device the host reports —
     platform, idiom, cutout — stamped by the provider, absent when the host
-    has said nothing, never guessed).
+    has said nothing, never guessed). The provider also sets `lang` and
+    `dir` on `<html>` from the active locale (`snapshot.locale`, so the
+    device locale, `setLocale` and the studio's Locale picker), with
+    `languageTag` and `localeDirection` from the runtime; paywalls style with
+    logical CSS properties and never set `dir` themselves.
   - `src/device.ts` — what the framework knows about devices from the
     variables a host sends: `platformOf`, `idiomOf`, `cutoutOf` (the iPhone
     model tables). The checkout sheet's corner radius and the inset floors

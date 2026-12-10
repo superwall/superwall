@@ -2,7 +2,7 @@ import { act, render, renderHook, screen, waitFor } from "@testing-library/react
 import { describe, expect, it, vi } from "vitest";
 import type { ITransport } from "@superwall/runtime";
 import { SuperwallProvider } from "../../src";
-import { createSuperwall, useProducts, useUser } from "../../src/hooks";
+import { createSuperwall, useProducts, useTranslation, useUser } from "../../src/hooks";
 import { PaywallRouter, type Entry, type RouteMap } from "../../src/navigation/index";
 import { HOST_STATE_TIMEOUT_MS } from "../../src/provider/context";
 import { createHost, createWrapper, flush, testConfig } from "../helpers";
@@ -335,5 +335,54 @@ describe("document attributes", () => {
     await flush();
 
     expect(document.documentElement.style.backgroundColor).toBe("rgb(0, 0, 0)");
+  });
+});
+
+describe("document language", () => {
+  const rtlConfig = {
+    ...testConfig,
+    localization: {
+      defaultLocale: "en",
+      messages: {
+        en: { paywall: { title: "Go Pro" } },
+        ar: { paywall: { title: "احصل على Pro" } },
+        ur_PK: { paywall: { title: "پرو حاصل کریں" } },
+      },
+    },
+  };
+
+  it("sets lang and dir from the device locale", async () => {
+    render(<div />, { wrapper: createWrapper({ config: rtlConfig }) });
+    await flush();
+
+    expect(document.documentElement.lang).toBe("en");
+    expect(document.documentElement.dir).toBe("ltr");
+  });
+
+  it("follows setLocale to right to left and back", async () => {
+    const { result } = renderHook(() => useTranslation(), {
+      wrapper: createWrapper({ config: rtlConfig }),
+    });
+    await flush();
+
+    act(() => result.current.setLocale("ar"));
+    expect(result.current.locale).toBe("ar");
+    expect(document.documentElement.lang).toBe("ar");
+    expect(document.documentElement.dir).toBe("rtl");
+
+    act(() => result.current.setLocale("en"));
+    expect(document.documentElement.lang).toBe("en");
+    expect(document.documentElement.dir).toBe("ltr");
+  });
+
+  it("writes an underscore locale as a BCP 47 tag", async () => {
+    const { result } = renderHook(() => useTranslation(), {
+      wrapper: createWrapper({ config: rtlConfig }),
+    });
+    await flush();
+
+    act(() => result.current.setLocale("ur_PK"));
+    expect(document.documentElement.lang).toBe("ur-PK");
+    expect(document.documentElement.dir).toBe("rtl");
   });
 });
