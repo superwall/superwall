@@ -318,9 +318,10 @@ const Form = ({ reference, product, blocked, stored, callbacks, children }: Form
   const emailOf = (payment: CollectedPayment, wallet?: string | null): string | undefined =>
     callbacks.current.email ||
     entered.current ||
+    live.current.knownEmail ||
     payment.email ||
     wallet ||
-    live.current.knownEmail;
+    undefined;
 
   const warned = React.useRef(false);
   React.useEffect(() => {

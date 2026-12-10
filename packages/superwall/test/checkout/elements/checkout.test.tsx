@@ -1073,6 +1073,24 @@ describe("<StripeCheckout> and the shopper's email", () => {
     expect(sentBody()).toMatchObject({ paymentMethodId: "pm_2", email: "wallet@example.com" });
   });
 
+  it("pays with the user's email attribute over the wallet's", async () => {
+    answerConfirm({ subscriptionId: "sub_1" });
+    withoutEmail();
+    const { session } = await mount({ children: <ExpressCheckoutElement /> });
+    act(() => session.setUserAttributes({ email: "known@example.com" }));
+    await settle();
+    const wallet = stripe.express as NonNullable<typeof stripe.express>;
+    await act(async () => {
+      wallet.onClick({ resolve: vi.fn(), reject: vi.fn() });
+      await wallet.onConfirm({
+        paymentFailed: vi.fn(),
+        billingDetails: { email: "wallet@example.com" },
+      });
+    });
+    await settle();
+    expect(sentBody()).toMatchObject({ paymentMethodId: "pm_2", email: "known@example.com" });
+  });
+
   it("lets a wallet that returns no email pay anyway", async () => {
     answerConfirm({ subscriptionId: "sub_1" });
     withoutEmail();
