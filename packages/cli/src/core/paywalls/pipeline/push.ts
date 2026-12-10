@@ -534,9 +534,15 @@ export async function runPushPipeline(context: PushContext, options: PushOptions
   ui.intro(`Superwall ${pc.dim(`v${VERSION}`)}`);
   if (!pushingEverything) for (const problem of skippedDirs) ui.warn(problem);
 
+  const appsInLock = readLock(project.superwallDir).apps;
   const renames = await resolveRenames({
     superwallDir: project.superwallDir,
     surfaces: project.surfaces,
+    selected: surfaces,
+    platforms: parsePlatformFlags(options.platforms ?? []).map(
+      (entry) => platformFor(appsInLock, entry) ?? entry,
+    ),
+    existing: options.existing === true,
     declared: parseRenameFlags(options.renames ?? []),
     choose: context.interactive ? pickRenameOption : undefined,
     chooseStale: context.interactive ? pickStaleOption : undefined,

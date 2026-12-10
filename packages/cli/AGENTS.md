@@ -235,7 +235,11 @@ skill.
   included, and one the repo changed wins. Without a readable sync-point
   lock it falls back to the two-way merge. Either way a binding from the
   repo is skipped when its paywall is already bound locally under another
-  id, so one paywall is never bound under two names. Git runs with
+  id, so one paywall is never bound under two names. It also skips an
+  entry, from the repo or the sync-point lock, with no platform the repo's
+  lock binds to the pulled app: the repo's lock is the union of every
+  pusher's, and that entry's dir never lands in this app's repo. A repo
+  lock that binds the pulled app nowhere is not filtered. Git runs with
   hooks, signing and autocrlf off and the caller's `GIT_DIR`-style variables
   dropped, so the user's setup never changes what is committed. It also runs
   in the C locale (`LC_ALL=C`, no `LANGUAGE`): the clone fallback and the
@@ -271,6 +275,12 @@ skill.
   push already synced, because only a project commit adds the new dir. `--existing`
   narrows to the platforms `superwall.lock` already binds before any app is
   resolved, so a declared but unbound platform never asks for an app.
+  Rename detection (`resolveRenames`) counts an orphan (bound in the lock,
+  no dir on disk) only when it binds a `--platform` the push targets, and
+  pairs it only with an unbound dir in the `--id` selection; `--existing`
+  never pairs, so a leftover orphan only gets the stale notice. Declared
+  `--rename` pairs are not scoped. `resolveBinding`'s refusal to create
+  beside an orphan counts only orphans bound for the platform it binds.
 - **Product stores come from the catalogue.** A version's product store is
   the one the app's `/v2/products` lists for that identifier (`custom` and
   Stripe products included), falling back to the platform's store. The

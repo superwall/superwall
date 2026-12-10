@@ -1901,6 +1901,30 @@ test("--existing skips a platform superwall.lock does not bind without asking fo
   assert.ok(JSON.stringify(calls).includes("plus-upgrade skipped"));
 });
 
+test("--platform android --existing --id pushes past orphaned iOS bindings and an unbound folder outside --id", async () => {
+  const project = scaffold([]);
+  writeApp(project.superwallDir, "android", "8982");
+  writeBinding(project.superwallDir, "paywall", "pingo-b-usa", "ios", { paywallId: "292367" });
+  writeBinding(project.superwallDir, "paywall", "pingo-pro-best-android", "android", { paywallId: "301189" });
+  project.surfaces.push(surfaceOf("pingo-pro-best-android"), surfaceOf("unrelated-android"));
+  const fake = await fakeApi();
+
+  await runPushPipeline(contextFor(fake.api), {
+    promote: false,
+    existing: true,
+    ids: ["pingo-pro-best-android"],
+    platforms: ["android"],
+    load: async () =>
+      declaring(project, { "pingo-pro-best-android": ["android"], "unrelated-android": ["android"] }),
+  });
+
+  assert.equal(fake.calls.filter((call) => call === "versions").length, 1);
+  assert.ok(!fake.calls.includes("create"));
+  const lock = readLock(project.superwallDir);
+  assert.equal(lock.paywalls["pingo-b-usa"]?.ios?.paywallId, "292367");
+  assert.equal(lock.paywalls["unrelated-android"], undefined);
+});
+
 test("--existing with nothing bound pushes nothing and binds no app", async () => {
   const project = scaffold([]);
   project.surfaces.push(surfaceOf("fresh"));

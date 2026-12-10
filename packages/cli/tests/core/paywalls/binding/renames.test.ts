@@ -457,3 +457,118 @@ test("the CI error and the stale notice name every app's paywall", async () => {
   await resolveRenames({ superwallDir: dir, surfaces: [], notice: (text) => notices.push(text) });
   assert.match(notices[0] ?? "", /bound to paywalls 1 \(ios\), 2 \(android\)/);
 });
+
+test("an orphan bound only for a platform outside the push is never paired, asked about or noticed", async () => {
+  const dir = scaffold();
+  writeApp(dir, "android", "8982");
+  writeBinding(dir, "paywall", "pingo-b-usa", "ios", { paywallId: "292367" });
+  writeBinding(dir, "paywall", "pingo-pro-best-android", "android", { paywallId: "301189" });
+  const notices: string[] = [];
+
+  const result = await resolveRenames({
+    superwallDir: dir,
+    surfaces: [surfaceOf("pingo-pro-best-android"), surfaceOf("unrelated-android")],
+    platforms: ["android"],
+    choose: async () => {
+      throw new Error("must not ask");
+    },
+    chooseStale: async () => {
+      throw new Error("must not ask");
+    },
+    notice: (text) => notices.push(text),
+  });
+
+  assert.deepEqual(result, { renamed: [], stale: [], dropped: [] });
+  assert.deepEqual(notices, []);
+  assert.equal(readLock(dir).paywalls["pingo-b-usa"]?.ios?.paywallId, "292367");
+});
+
+test("an orphan bound for a targeted platform among others still refuses in CI", async () => {
+  const dir = scaffold();
+  writeApp(dir, "android", "8982");
+  writeBinding(dir, "paywall", "plus-upgrade", "ios", { paywallId: "1" });
+  writeBinding(dir, "paywall", "plus-upgrade", "android", { paywallId: "2" });
+
+  await assert.rejects(
+    resolveRenames({ superwallDir: dir, surfaces: [surfaceOf("pro-upgrade")], platforms: ["android"] }),
+    (error: Error) => error instanceof RenameError && /--rename plus-upgrade=pro-upgrade/.test(error.message),
+  );
+});
+
+test("a same-platform orphan next to a selected unbound folder still refuses in CI", async () => {
+  const dir = scaffold();
+  writeBinding(dir, "paywall", "plus-upgrade", "ios", { paywallId: "1" });
+
+  await assert.rejects(
+    resolveRenames({
+      superwallDir: dir,
+      surfaces: [surfaceOf("pro-upgrade"), surfaceOf("other")],
+      selected: [surfaceOf("pro-upgrade")],
+      platforms: ["ios"],
+    }),
+    (error: Error) =>
+      error instanceof RenameError &&
+      /--rename plus-upgrade=pro-upgrade/.test(error.message) &&
+      !/other/.test(error.message),
+  );
+});
+
+test("a folder outside --id is never offered as a rename target", async () => {
+  const dir = scaffold();
+  writeBinding(dir, "paywall", "plus-upgrade", "ios", { paywallId: "1" });
+  writeBinding(dir, "paywall", "bound", "ios", { paywallId: "2" });
+  const notices: string[] = [];
+
+  const result = await resolveRenames({
+    superwallDir: dir,
+    surfaces: [surfaceOf("bound"), surfaceOf("unrelated")],
+    selected: [surfaceOf("bound")],
+    choose: async () => {
+      throw new Error("must not ask");
+    },
+    notice: (text) => notices.push(text),
+  });
+
+  assert.deepEqual(result.renamed, []);
+  assert.deepEqual(result.stale.map((orphan) => orphan.id), ["plus-upgrade"]);
+  assert.match(notices[0] ?? "", /`plus-upgrade` is still bound/);
+});
+
+test("--existing never pairs: a targeted orphan only gets the stale notice", async () => {
+  const dir = scaffold();
+  writeBinding(dir, "paywall", "plus-upgrade", "ios", { paywallId: "1" });
+  const notices: string[] = [];
+
+  const result = await resolveRenames({
+    superwallDir: dir,
+    surfaces: [surfaceOf("pro-upgrade")],
+    existing: true,
+    choose: async () => {
+      throw new Error("must not ask");
+    },
+    notice: (text) => notices.push(text),
+  });
+
+  assert.deepEqual(result.renamed, []);
+  assert.deepEqual(result.stale.map((orphan) => orphan.id), ["plus-upgrade"]);
+  assert.equal(notices.length, 1);
+  assert.deepEqual(readLock(dir).paywalls, { "plus-upgrade": { ios: { paywallId: "1" } } });
+});
+
+test("--rename still applies with --existing and outside the targeted platforms", async () => {
+  const dir = scaffold();
+  writeApp(dir, "android", "8982");
+  writeBinding(dir, "paywall", "plus-upgrade", "ios", { paywallId: "1" });
+
+  const result = await resolveRenames({
+    superwallDir: dir,
+    surfaces: [surfaceOf("pro-upgrade")],
+    selected: [],
+    platforms: ["android"],
+    existing: true,
+    declared: parseRenameFlags(["plus-upgrade=pro-upgrade"]),
+  });
+
+  assert.equal(result.renamed.length, 1);
+  assert.deepEqual(readLock(dir).paywalls, { "pro-upgrade": { ios: { paywallId: "1" } } });
+});
