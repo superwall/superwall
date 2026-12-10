@@ -181,17 +181,23 @@ const onlyPlatforms = (
   return kept;
 };
 
-const servedBy = (
-  section: Record<string, SurfaceBindings>,
+const servedIds = (
+  sections: readonly (Record<string, SurfaceBindings> | undefined)[],
   served: ReadonlySet<string>,
+): Set<string> =>
+  new Set(
+    sections.flatMap((section) =>
+      Object.entries(section ?? {})
+        .filter(([, bindings]) => Object.keys(bindings).some((platform) => served.has(platform)))
+        .map(([id]) => id),
+    ),
+  );
+
+const onlyIds = (
+  section: Record<string, SurfaceBindings>,
+  ids: ReadonlySet<string> | undefined,
 ): Record<string, SurfaceBindings> =>
-  served.size === 0
-    ? section
-    : Object.fromEntries(
-        Object.entries(section).filter(([, bindings]) =>
-          Object.keys(bindings).some((platform) => served.has(platform)),
-        ),
-      );
+  ids === undefined ? section : Object.fromEntries(Object.entries(section).filter(([id]) => ids.has(id)));
 
 function syncedLock(text: string | undefined): LockFile | undefined {
   if (text === undefined) return undefined;
@@ -229,14 +235,22 @@ export function mergePulledLock(
       .filter(([, id]) => applicationId !== undefined && id === applicationId)
       .map(([platform]) => platform),
   );
-  const pick = (section: Record<string, SurfaceBindings>) =>
-    onlyPlatforms(servedBy(section, served), allowed);
   const base = syncedLock(baseText);
+  const scoped = (
+    remoteSection: Record<string, SurfaceBindings>,
+    baseSection: Record<string, SurfaceBindings> | undefined,
+  ) => {
+    const ids = served.size === 0 ? undefined : servedIds([remoteSection, baseSection], served);
+    const pick = (section: Record<string, SurfaceBindings>) => onlyPlatforms(onlyIds(section, ids), allowed);
+    return { remote: pick(remoteSection), base: baseSection && pick(baseSection) };
+  };
+  const paywalls = scoped(remote.paywalls, base?.paywalls);
+  const funnels = scoped(remote.funnels, base?.funnels);
   const merged: LockFile = {
     version: 1,
     apps: { ...apps, ...local.apps },
-    paywalls: mergeSection(local.paywalls, pick(remote.paywalls), base && pick(base.paywalls)),
-    funnels: mergeSection(local.funnels, pick(remote.funnels), base && pick(base.funnels)),
+    paywalls: mergeSection(local.paywalls, paywalls.remote, paywalls.base),
+    funnels: mergeSection(local.funnels, funnels.remote, funnels.base),
   };
   const kept = new Set([
     ...Object.keys(merged.paywalls).map((id) => originKey("paywall", id)),

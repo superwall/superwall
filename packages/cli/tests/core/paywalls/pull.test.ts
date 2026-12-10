@@ -415,6 +415,26 @@ test("an entry the pulled app does not serve leaves a local binding of it untouc
   assert.equal(merged.paywalls["pingo-pro-intl"], undefined);
 });
 
+test("a shared entry that stops serving the pulled app keeps its unchanged binding for the other app", () => {
+  const both = lock({
+    apps: { ios: "8981", android: "8982" },
+    paywalls: {
+      everywhere: {
+        ios: { paywallId: "300001", snapshot: "s1" },
+        android: { paywallId: "300002", snapshot: "s2" },
+      },
+    },
+  });
+  const remote = lock({
+    apps: { ios: "8981", android: "8982" },
+    paywalls: { everywhere: { ios: { paywallId: "300001", snapshot: "s1" } } },
+  });
+
+  const merged = mergePulledLock(both, formatLock(remote), undefined, formatLock(both), "8982");
+
+  assert.deepEqual(merged.paywalls, { everywhere: { ios: { paywallId: "300001", snapshot: "s1" } } });
+});
+
 test("a source lock that does not list the pulled app, or a pull without one, is not filtered by app", () => {
   const local = lock({ apps: { android: "8982" } });
   const everything = mergePulledLock(local, formatLock(twoApps));
