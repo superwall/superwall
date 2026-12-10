@@ -536,7 +536,8 @@ next, answered)` (`navigation/replay.ts`) is the stack for a flow: it walks
     settings wire (`paywallSettingsOf`), `messages.ts` adds a build warning
     for each dotted string-literal `t("a.b")` in the surface's folder that
     the default locale's merged catalog lacks (literal copy and runtime keys
-    are never flagged; a catalog that cannot be read flags nothing)
+    are never flagged; a catalog that cannot be loaded gets one warning
+    saying its keys were not checked, instead of the missing-key lines)
   - `src/preview/` — `superwall/preview`: serving surfaces locally the way
     the runtime serves published snapshots — `server.ts` (vite; studio dist,
     project payload, surface previews, the `/device/manifest.json` the iOS
