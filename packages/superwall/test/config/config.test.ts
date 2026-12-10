@@ -1,6 +1,10 @@
+import { createTranslator } from "@superwall/runtime";
 import { describe, expect, it } from "vitest";
 import { definePaywall } from "../../src/config";
 import { mergeMessages } from "../../src/internal";
+
+const t = (messages: ReturnType<typeof mergeMessages>) =>
+  createTranslator({ defaultLocale: "en", messages: { en: messages } }, "en").t;
 
 describe("mergeMessages", () => {
   it("deep-merges catalogs with later keys winning", () => {
@@ -14,6 +18,31 @@ describe("mergeMessages", () => {
   it("replaces when shapes disagree and tolerates undefined", () => {
     expect(mergeMessages({ a: { deep: "x" } }, { a: "flat" })).toEqual({ a: "flat" });
     expect(mergeMessages(undefined, undefined)).toEqual({});
+  });
+
+  it("lets a later catalog override a key whatever shape either writes it in", () => {
+    const nestedOverFlat = mergeMessages(
+      { "sale.title": "Shared", "sale.cta": "Buy" },
+      { sale: { title: "Surface" } },
+    );
+    expect(nestedOverFlat).toEqual({ "sale.cta": "Buy", sale: { title: "Surface" } });
+    expect(t(nestedOverFlat)("sale.title")).toBe("Surface");
+    const flatOverNested = mergeMessages(
+      { sale: { title: "Shared", cta: "Buy" } },
+      { "sale.title": "Surface" },
+    );
+    expect(t(flatOverNested)("sale.title")).toBe("Surface");
+    expect(t(flatOverNested)("sale.cta")).toBe("Buy");
+    const mixed = mergeMessages(
+      { sale: { "offer.label": "Old", "offer.tag": "Tag" } },
+      { "sale.offer": { label: "New" } },
+    );
+    expect(t(mixed)("sale.offer.label")).toBe("New");
+    expect(t(mixed)("sale.offer.tag")).toBe("Tag");
+    expect(mergeMessages({ sale: "Sale" }, { "sale.title": "x" })).toEqual({
+      sale: "Sale",
+      "sale.title": "x",
+    });
   });
 });
 
