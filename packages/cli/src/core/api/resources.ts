@@ -585,3 +585,65 @@ export function promotePaywallVersion(
     ...(opts.version !== undefined ? { version: opts.version } : {}),
   });
 }
+
+export interface SandboxApplication {
+  id: string;
+  platform: string;
+  sandboxOf?: string;
+  publicApiKey?: string;
+}
+
+export interface Sandbox {
+  id: string;
+  name: string;
+  projectId: string;
+  sandboxProjectId: string;
+  createdAt?: string;
+  applications: SandboxApplication[];
+}
+
+const idOf = (value: unknown): string | undefined =>
+  typeof value === "string" || typeof value === "number" ? String(value) : undefined;
+
+function parseSandboxApplication(row: unknown): SandboxApplication | undefined {
+  if (!isRecord(row)) return undefined;
+  const id = idOf(row.id);
+  if (id === undefined || typeof row.platform !== "string") return undefined;
+  const sandboxOf = idOf(row.sandbox_of);
+  return {
+    id,
+    platform: row.platform.toLowerCase(),
+    ...(sandboxOf === undefined ? {} : { sandboxOf }),
+    ...(typeof row.public_api_key === "string" ? { publicApiKey: row.public_api_key } : {}),
+  };
+}
+
+export function parseSandbox(row: unknown): Sandbox {
+  const id = isRecord(row) ? idOf(row.id) : undefined;
+  if (!isRecord(row) || id === undefined || typeof row.name !== "string") {
+    throw new Error("Superwall answered with a sandbox that has no id or name.");
+  }
+  const projectId = idOf(row.project_id) ?? "";
+  return {
+    id,
+    name: row.name,
+    projectId,
+    sandboxProjectId: idOf(row.sandbox_project_id) ?? "",
+    ...(typeof row.created_at === "string" ? { createdAt: row.created_at } : {}),
+    applications: (Array.isArray(row.applications) ? row.applications : [])
+      .map(parseSandboxApplication)
+      .filter((application): application is SandboxApplication => application !== undefined),
+  };
+}
+
+export async function createSandbox(api: SuperwallApi, projectId: string, name: string): Promise<Sandbox> {
+  return parseSandbox(await api.post<Row>(`/v2/projects/${encodeURIComponent(projectId)}/sandboxes`, { name }));
+}
+
+export async function listSandboxes(api: SuperwallApi, projectId: string): Promise<Sandbox[]> {
+  return (await api.list<Row>(`/v2/projects/${encodeURIComponent(projectId)}/sandboxes`)).map(parseSandbox);
+}
+
+export async function deleteSandbox(api: SuperwallApi, sandboxId: string): Promise<void> {
+  await api.del(`/v2/sandboxes/${encodeURIComponent(sandboxId)}`);
+}

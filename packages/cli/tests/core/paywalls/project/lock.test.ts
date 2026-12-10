@@ -8,10 +8,12 @@ import {
   originKey,
   readLock,
   removeBinding,
+  removeSandbox,
   writeApp,
   writeBinding,
   writeBindings,
   writeOrigin,
+  writeSandbox,
   writeSnapshot,
   writeSources,
 } from "@/core/paywalls/project/lock";
@@ -265,4 +267,52 @@ test("a screen origin with an unknown framework or no path is dropped", () => {
     "paywall/e": { path: "e.swift", framework: "swiftui" },
     "paywall/f": { path: "f.swift", framework: "swiftui" },
   });
+});
+
+test("sandboxes round-trip through superwall.lock, and malformed ones are dropped", () => {
+  const dir = scaffold();
+  const state = {
+    id: "sbx_1",
+    projectId: "70",
+    createdAt: "2026-12-10T10:00:00Z",
+    apps: { ios: "1101" },
+    keys: { ios: "pk_1" },
+    paywalls: { pro: { ios: { paywallId: "5001", snapshot: "s1" } } },
+    funnels: {},
+  };
+  writeSandbox(dir, "feat/onboarding", state);
+  assert.deepEqual(readLock(dir).sandboxes, { "feat/onboarding": state });
+  assert.match(fs.readFileSync(path.join(dir, "superwall.lock"), "utf8"), /"sandboxes"/);
+
+  const file = path.join(dir, "superwall.lock");
+  const raw = JSON.parse(fs.readFileSync(file, "utf8"));
+  raw.sandboxes.broken = { id: 4 };
+  raw.sandboxes.junk = "x";
+  raw.sandboxes.bare = { id: "sbx_2", projectId: "71", apps: { ios: 1, android: "1102" }, keys: "x" };
+  fs.writeFileSync(file, JSON.stringify(raw));
+  assert.deepEqual(Object.keys(readLock(dir).sandboxes ?? {}), ["feat/onboarding", "bare"]);
+  assert.deepEqual(readLock(dir).sandboxes?.bare, {
+    id: "sbx_2",
+    projectId: "71",
+    apps: { android: "1102" },
+    keys: {},
+    paywalls: {},
+    funnels: {},
+  });
+
+  raw.sandboxes = "x";
+  fs.writeFileSync(file, JSON.stringify(raw));
+  assert.equal(readLock(dir).sandboxes, undefined);
+});
+
+test("removing a sandbox forgets it, and the section goes with the last one", () => {
+  const dir = scaffold();
+  assert.equal(removeSandbox(dir, "nope"), false);
+  writeSandbox(dir, "a", { id: "1", projectId: "7", apps: {}, keys: {}, paywalls: {}, funnels: {} });
+  writeSandbox(dir, "b", { id: "2", projectId: "7", apps: {}, keys: {}, paywalls: {}, funnels: {} });
+  assert.equal(removeSandbox(dir, "a"), true);
+  assert.deepEqual(Object.keys(readLock(dir).sandboxes ?? {}), ["b"]);
+  assert.equal(removeSandbox(dir, "a"), false);
+  removeSandbox(dir, "b");
+  assert.doesNotMatch(fs.readFileSync(path.join(dir, "superwall.lock"), "utf8"), /"sandboxes"/);
 });
