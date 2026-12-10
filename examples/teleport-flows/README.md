@@ -23,8 +23,10 @@ sees depends on how the app is set up on Superwall, so the studio reads it from
 the bound iOS app and lets you switch it under **Variables › App ›
 `returnLink`**:
 
-- **Universal link** (an Apple team ID and bundle ID are set): Return to App,
-  Back, and `completion: "direct"` open the app straight away.
+- **Universal link** (an Apple team ID and bundle ID are set): Return to App
+  and Back open the app straight away. With `completion: "direct"` Safari still
+  asks "Open this page in “Your App”?" after paying, because no tap opened the
+  link.
 - **URL scheme only**: Safari asks "Open this page in “Your App”?" first.
   Cancel keeps the shopper on the page; with `completion: "direct"` the success
   screen shows then.
@@ -33,6 +35,8 @@ the bound iOS app and lets you switch it under **Variables › App ›
   breadcrumb in the status bar leads back.
 
 If you expect one of these and see another, the app's settings are what to fix.
+**Variables › App › `paymentDomains`** does the same for Stripe: pick "Not set
+up", "No Stripe keys" or "Couldn't check" to see the warning each one gives.
 Whether the universal link really opens the app also depends on the
 `apple-app-site-association` file, which only a device can check.
 

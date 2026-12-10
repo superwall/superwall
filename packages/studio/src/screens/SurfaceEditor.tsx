@@ -13,6 +13,7 @@ import { DeviceFrame, DevicePlaceholder } from "../components/preview/DeviceFram
 import { type FrameSize, ResizeHandles } from "../components/preview/ResizeHandles";
 import { MissingProducts } from "../components/panels/MissingProducts";
 import { PaywallToasts, useStudioDelegate } from "../components/PaywallToasts";
+import { simulatedPaymentDomains, type PaymentDomainSetting } from "../lib/paymentDomains";
 import { DownloadScreenshot } from "../components/DownloadScreenshot";
 import { PreviewOnDevice } from "../components/PreviewOnDevice";
 import { Segmented, Select, Switch } from "../components/controls";
@@ -98,6 +99,22 @@ const RETURN_LINK_OPTIONS = [
 
 const RETURN_LINK_HINT =
   "How Safari opens your app after a teleport. A universal link opens it at once, a URL scheme asks “Open in App?” first, and with neither the shopper can’t get back. Starts on a universal link; a toast says when your app’s settings can’t do that.";
+
+const PAYMENT_DOMAINS_PATH = "app.paymentDomains";
+
+const PAYMENT_DOMAIN_OPTIONS = [
+  { value: "app", label: "From your app" },
+  { value: "ready", label: "Set up" },
+  { value: "missing", label: "Not set up" },
+  { value: "no_keys", label: "No Stripe keys" },
+  { value: "unchecked", label: "Couldn’t check" },
+] as const;
+
+const PAYMENT_DOMAINS_HINT =
+  "What Stripe says about your app’s payment domains. Stripe purchases warn when they aren’t set up.";
+
+const isPaymentDomainSetting = (value: unknown): value is PaymentDomainSetting =>
+  PAYMENT_DOMAIN_OPTIONS.some((option) => option.value === value);
 
 const isReturnLink = (value: unknown): value is ReturnLink =>
   RETURN_LINK_OPTIONS.some((option) => option.value === value);
@@ -416,6 +433,10 @@ export const SurfaceEditor = ({
   const returnLink = isReturnLink(edited.app?.returnLink)
     ? edited.app.returnLink
     : sampledReturnLink;
+  const paymentDomains = simulatedPaymentDomains(
+    isPaymentDomainSetting(edited.app?.paymentDomains) ? edited.app.paymentDomains : "app",
+    samples.paymentDomains,
+  );
   const previewSrc = withReturnLink(source.previewUrl(surface), returnLink);
   const local = usePreviewPlace(`${previewSrc}#${reloadKey}`);
   const comparing = usePreviewPlace(`${previewSrc}|${compareKeyOf(compareWith)}#${reloadKey}`);
@@ -432,7 +453,7 @@ export const SurfaceEditor = ({
     ...(surface.checkout === undefined ? {} : { checkout: surface.checkout }),
     ...(appName === undefined ? {} : { appName }),
     ...(appIcon === undefined ? {} : { appIcon }),
-    ...(samples.paymentDomains === undefined ? {} : { paymentDomains: samples.paymentDomains }),
+    ...(paymentDomains === undefined ? {} : { paymentDomains }),
     ...(samples.returnLink === undefined ? {} : { appReturnLink: samples.returnLink }),
   });
   const compareCheckout =
@@ -447,7 +468,7 @@ export const SurfaceEditor = ({
       ...(compareCheckout === undefined ? {} : { checkout: compareCheckout }),
       ...(appName === undefined ? {} : { appName }),
       ...(appIcon === undefined ? {} : { appIcon }),
-      ...(samples.paymentDomains === undefined ? {} : { paymentDomains: samples.paymentDomains }),
+      ...(paymentDomains === undefined ? {} : { paymentDomains }),
       ...(samples.returnLink === undefined ? {} : { appReturnLink: samples.returnLink }),
     },
   );
@@ -633,6 +654,12 @@ export const SurfaceEditor = ({
           value: sampledReturnLink,
           hint: RETURN_LINK_HINT,
           options: RETURN_LINK_OPTIONS,
+        },
+        {
+          path: PAYMENT_DOMAINS_PATH,
+          value: "app",
+          hint: PAYMENT_DOMAINS_HINT,
+          options: PAYMENT_DOMAIN_OPTIONS,
         },
       ],
       params: rows("params", { ...defaults.params, ...source.samples?.params }),

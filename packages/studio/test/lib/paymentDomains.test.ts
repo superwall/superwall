@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { paymentDomainWarning } from "../../src/lib/paymentDomains";
+import { paymentDomainWarning, simulatedPaymentDomains } from "../../src/lib/paymentDomains";
 
 describe("paymentDomainWarning", () => {
   it("says nothing when nobody checked, or for a sheet off Stripe's domains", () => {
@@ -61,5 +61,29 @@ describe("paymentDomainWarning", () => {
         "embedded",
       ),
     ).toBeUndefined();
+  });
+});
+
+describe("simulatedPaymentDomains", () => {
+  const fromApp = { stripe: "not_configured" } as const;
+
+  it("keeps what the app said unless a state is picked", () => {
+    expect(simulatedPaymentDomains("app", fromApp)).toBe(fromApp);
+    expect(simulatedPaymentDomains("app", undefined)).toBeUndefined();
+  });
+
+  it("stands in for every state Stripe can report, each with its own warning", () => {
+    expect(
+      paymentDomainWarning(simulatedPaymentDomains("ready", fromApp), "applePay"),
+    ).toBeUndefined();
+    expect(paymentDomainWarning(simulatedPaymentDomains("missing", undefined), "applePay")).toBe(
+      "Not set up as a Stripe payment domain: app.superwall.app (test: not registered). Apple Pay won't show there and the payment sheet may not load.",
+    );
+    expect(paymentDomainWarning(simulatedPaymentDomains("no_keys", undefined), "embedded")).toMatch(
+      /no Stripe keys/,
+    );
+    expect(
+      paymentDomainWarning(simulatedPaymentDomains("unchecked", undefined), "embedded"),
+    ).toMatch(/Couldn't check .*\(HTTP 500\)/);
   });
 });

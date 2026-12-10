@@ -28,3 +28,33 @@ export const paymentDomainWarning = (
     .join(", ");
   return `Not set up as a Stripe payment domain: ${named}. Apple Pay won't show there and the payment sheet may not load.`;
 };
+
+export type PaymentDomainSetting = "app" | "ready" | "missing" | "no_keys" | "unchecked";
+
+const SIMULATED_DOMAIN = "app.superwall.app";
+
+export const simulatedPaymentDomains = (
+  setting: PaymentDomainSetting,
+  fromApp: PaymentDomains | undefined,
+): PaymentDomains | undefined => {
+  switch (setting) {
+    case "app":
+      return fromApp;
+    case "ready":
+      return {
+        stripe: "configured",
+        domains: [{ domain: SIMULATED_DOMAIN, livemode: false, ready: true }],
+      };
+    case "missing":
+      return {
+        stripe: "configured",
+        domains: [
+          { domain: SIMULATED_DOMAIN, livemode: false, ready: false, reason: "not registered" },
+        ],
+      };
+    case "no_keys":
+      return { stripe: "not_configured" };
+    case "unchecked":
+      return { unreachable: "HTTP 500" };
+  }
+};

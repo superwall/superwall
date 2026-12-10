@@ -375,14 +375,32 @@ describe("teleporting in the studio", () => {
     expect(screen.queryByRole("status", { name: "You're all set" })).toBeNull();
   });
 
-  it("opens the app at once with completion direct when its universal link works", async () => {
+  it("asks Safari to open the app after a direct purchase even with a universal link, since no tap opened it", async () => {
     const outgoing = await mount({ surfaceConfig: direct });
     await buyOnTheWebHalf();
+
+    expect(captured.router?.name).toBe("checkout");
+    expect(outgoing).toContainEqual({
+      event_name: "open_deep_link",
+      link: `${STUDIO_APP_LINK}?reason=purchased`,
+    });
+    expect(document.querySelector(".sw-teleport-dim")).not.toBeNull();
+
+    await act(async () => pressBack());
+    await flush();
+    await switched();
+    expect(captured.router?.name).toBe("index");
+  });
+
+  it("opens the app at once when Return to App is tapped with a universal link", async () => {
+    const outgoing = await mount();
+    await buyOnTheWebHalf();
+
+    await act(async () => screen.getByRole("button", { name: "Return to App" }).click());
     await switched();
 
     expect(captured.router?.name).toBe("index");
     expect(outgoing.some((message) => message.event_name === "open_deep_link")).toBe(false);
-    expect(document.querySelector(".sw-teleport-dim")).toBeNull();
   });
 
   it("stays on the success screen, with no way back, when the app has no link at all", async () => {

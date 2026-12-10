@@ -831,6 +831,54 @@ describe("SurfaceEditor's smaller states", () => {
     expect(link()).toBe("none");
   });
 
+  it("warns on a Stripe purchase in each payment-domain state picked under Variables › App", async () => {
+    const stripe: StudioSurface = {
+      ...live,
+      platforms: ["web"],
+      products: { annual: "stripe|test:price_1Pro" },
+      checkout: "applePay",
+    };
+    renderEditor(
+      <SurfaceEditor
+        source={{ ...source, surfaces: [stripe], previewUrl: () => "/preview" }}
+        surface={stripe}
+        samples={{ paymentDomains: { stripe: "configured", domains: [] } }}
+      />,
+    );
+    await act(async () => {});
+    const frame = preview();
+    hostOf(frame).ping();
+    fireEvent.click(screen.getByRole("button", { name: "Variables" }));
+    fireEvent.click(screen.getByRole("button", { name: /^App/ }));
+    expect(screen.getByText(/payment domains/)).toBeTruthy();
+    fireEvent.change(screen.getByRole("combobox", { name: "app.paymentDomains" }), {
+      target: { value: "missing" },
+    });
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: JSON.stringify({
+            version: 1,
+            direction: "from_paywall",
+            payload: {
+              events: [
+                {
+                  event_name: "purchase",
+                  product: "annual",
+                  product_identifier: "stripe|test:price_1Pro",
+                },
+              ],
+            },
+          }),
+          source: frame.contentWindow,
+        }),
+      );
+    });
+    expect(
+      await screen.findByText(/Not set up as a Stripe payment domain: app\.superwall\.app/),
+    ).toBeTruthy();
+  });
+
   it("adds the return link to an absolute preview URL too", () => {
     expect(withReturnLink("https://cdn.test/v1.html?a=1#x", "none")).toBe(
       "https://cdn.test/v1.html?a=1&sw_return_link=none#x",

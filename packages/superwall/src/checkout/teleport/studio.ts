@@ -175,9 +175,15 @@ export const createStudioTeleporter = (paywall: TeleportSession): AppTeleport =>
       showSuccess(half);
       return;
     }
-    openApp(half, "purchased", undefined, () => {
-      if (web === half) showSuccess(half);
-    });
+    openApp(
+      half,
+      "purchased",
+      undefined,
+      () => {
+        if (web === half) showSuccess(half);
+      },
+      true,
+    );
   };
 
   const openApp = (
@@ -185,11 +191,12 @@ export const createStudioTeleporter = (paywall: TeleportSession): AppTeleport =>
     reason: ReturnReason,
     data?: TeleportData,
     cancelled?: () => void,
+    unprompted = false,
   ) => {
     if (data !== undefined) half.data = data;
     const link = studioReturnLink();
     if (link === "none") return;
-    if (link === "universal") {
+    if (link === "universal" && !unprompted) {
       goBack(half);
       return;
     }

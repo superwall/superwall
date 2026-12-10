@@ -106,8 +106,10 @@ never fail here. A purchase made in Safari (a teleport page or a web surface)
 ends in that page's own state: the teleport success screen, or straight back
 to the app with `completion: "direct"`. How Safari gets back to the app is
 switchable under Variables › App › `returnLink` and starts on a universal
-link: a universal link opens the app at once, a URL scheme alone shows
-Safari's "Open this page in “App”?" prompt first, and with neither the
+link: a tapped Return to App or Back opens the app at once through a
+universal link, while `completion: "direct"` always shows Safari's "Open this
+page in “App”?" prompt after paying, since no tap opened the link. A URL
+scheme alone shows that prompt every time, and with neither the
 success screen has no Return to App button and Back stays on the page. When
 the bound iOS app's settings have only a URL scheme or nothing, the first
 teleport purchase says so in a toast. Back in the app after a teleport
@@ -115,7 +117,9 @@ purchase, the "You’re all set." alert shows there. The "◀ App" breadcrumb
 under the clock
 in Safari goes back to the app, named after the bound app. Opening Apple
 Pay or Stripe's sheet warns in a toast when the app's Stripe payment
-domains are not set up, or could not be checked. A completed in-app
+domains are not set up, or could not be checked; Variables › App ›
+`paymentDomains` stands in for what Stripe said (set up, not set up, no
+Stripe keys, couldn't check) to see each warning. A completed in-app
 purchase ends in the iOS "You’re all set." alert (Android's dialog on an
 Android device); **OK** dismisses it and the paywall stays where it is. The
 App Store sheet already ends in that alert, with StoreKit's sandbox line.

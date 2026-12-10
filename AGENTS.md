@@ -661,7 +661,9 @@ state, delegate })` answers the handshake, streams variables as a patch, and
     team and bundle IDs and URL scheme as the teleport backend does, is the
     sheet store's `appReturnLink`: a teleported purchase toasts once when it
     is `scheme` or `none`, so a missing app link shows without breaking the
-    flow: `universal` returns at once, `scheme` posts
+    flow: `universal` returns at once from a tap (Return to App, Back),
+    but a direct completion opens no link from a tap, so it shows Safari's
+    prompt as `scheme` does; `scheme` posts
     `open_deep_link` so the studio shows Safari's prompt (Open sends
     `back_button_input`, which the teleporter takes as the app opening;
     Cancel refocuses the frame), and `none` leaves the success screen
@@ -680,7 +682,10 @@ state, delegate })` answers the handshake, streams variables as a patch, and
     payment domain is not ready, and every Stripe purchase (the external
     one's toast included) when the app has no Stripe keys or the check failed (never
     read as set up). Each warning toasts once per pane until a reload;
-    absent means nobody checked, so nothing shows. The sheets in `src/components/sheets/` stand
+    absent means nobody checked, so nothing shows. Variables › App ›
+    `paymentDomains` replaces it with `simulatedPaymentDomains` (`app` keeps
+    the CLI's answer; `ready`, `missing`, `no_keys`, `unchecked` stand in for
+    each answer) so every warning can be seen. The sheets in `src/components/sheets/` stand
     for what a shopper sees: Apple Pay and the App Store are rebuilt 1:1 from
     iOS simulator captures and Google Play follows Play's billing sheet (not
     captured); a store sheet without `Samples.appIcon` draws Apple's icon
