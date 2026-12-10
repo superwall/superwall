@@ -11,6 +11,7 @@ export interface Application {
   public_api_key?: string;
   apple_url_scheme?: string;
   team_id?: string;
+  application_icon?: string | null;
   apple_search_ads_configured?: boolean;
 }
 

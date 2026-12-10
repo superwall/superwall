@@ -423,6 +423,7 @@ export const SurfaceEditor = ({
     compareWith?.type === "surface" ? previewsAsWeb(device, compareWith.surface.platforms) : web;
   const sheetPlatform = device.device?.platform ?? "iOS";
   const appName = samples.appName ?? source.app?.name;
+  const appIcon = samples.appIcon ?? source.app?.iconUrl;
   const applePayOff = !applePayOn(sheetPlatform, edited.device?.isApplePayAvailable);
   const localSheets = usePurchaseSheets(`${previewSrc}#${reloadKey}|${deviceId}`, local.tracker, {
     platform: sheetPlatform,
@@ -430,6 +431,7 @@ export const SurfaceEditor = ({
     applePayOff,
     ...(surface.checkout === undefined ? {} : { checkout: surface.checkout }),
     ...(appName === undefined ? {} : { appName }),
+    ...(appIcon === undefined ? {} : { appIcon }),
     ...(samples.paymentDomains === undefined ? {} : { paymentDomains: samples.paymentDomains }),
   });
   const compareCheckout =
@@ -443,6 +445,7 @@ export const SurfaceEditor = ({
       applePayOff,
       ...(compareCheckout === undefined ? {} : { checkout: compareCheckout }),
       ...(appName === undefined ? {} : { appName }),
+      ...(appIcon === undefined ? {} : { appIcon }),
       ...(samples.paymentDomains === undefined ? {} : { paymentDomains: samples.paymentDomains }),
     },
   );

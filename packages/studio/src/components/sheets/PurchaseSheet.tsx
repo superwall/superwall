@@ -26,7 +26,10 @@ export const PurchaseSheet = ({
 }) => {
   const [backdrop, setBackdrop] = React.useState<PurchaseOutcome | null>("abandoned");
   const name = appName ?? sheet.appName;
-  const named = name === undefined ? {} : { appName: name };
+  const named = {
+    ...(name === undefined ? {} : { appName: name }),
+    ...(sheet.appIcon === undefined ? {} : { appIcon: sheet.appIcon }),
+  };
   return (
     <div
       className="sw-pay absolute inset-0 flex flex-col justify-end"

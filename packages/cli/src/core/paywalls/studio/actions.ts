@@ -232,7 +232,9 @@ export function createStudioActions(
           listApplications(client).catch(() => undefined),
           readPaymentDomains(client, applicationId),
         ]);
-        const appName = applications?.find((app) => String(app.id) === applicationId)?.name;
+        const sampled = applications?.find((app) => String(app.id) === applicationId);
+        const appName = sampled?.name;
+        const appIcon = sampled?.application_icon ?? undefined;
         const returnLink =
           iosApp === undefined
             ? undefined
@@ -243,6 +245,7 @@ export function createStudioActions(
           products: catalogue?.variables,
           catalog: catalogue && productListings(catalogue),
           ...(appName ? { appName } : {}),
+          ...(appIcon ? { appIcon } : {}),
           ...(returnLink ? { returnLink } : {}),
           paymentDomains,
           live: { device: device?.live === true, user: user?.live === true },

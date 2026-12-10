@@ -51,6 +51,7 @@ export type Samples = {
   products?: Record<string, Record<string, unknown>>;
   catalog?: Record<string, ProductListing>;
   appName?: string;
+  appIcon?: string;
   returnLink?: ReturnLink;
   paymentDomains?: PaymentDomains;
   live?: { device: boolean; user: boolean };

@@ -818,6 +818,7 @@ test("samples carry the app's name, live properties and the products its project
     grant: {},
   });
   assert.equal(samples?.appName, "Acme");
+  assert.equal(samples?.appIcon, undefined);
   assert.equal(samples?.returnLink, "scheme");
   assert.deepEqual(samples?.paymentDomains, {
     stripe: "configured",
@@ -826,6 +827,39 @@ test("samples carry the app's name, live properties and the products its project
     ],
   });
   assert.equal(samples?.unreachable, undefined);
+});
+
+test("samples carry the app's icon when the dashboard has one", async () => {
+  const api = await startApi();
+  api.gate = (url) =>
+    url.startsWith("/v2/projects")
+      ? {
+          status: 200,
+          body: {
+            data: [
+              {
+                id: "9",
+                applications: [
+                  {
+                    id: 42,
+                    name: "Acme",
+                    platform: "ios",
+                    application_icon: "https://cdn.test/acme.png",
+                  },
+                ],
+              },
+            ],
+            has_more: false,
+          },
+        }
+      : undefined;
+  const project = scaffold();
+  writeApp(project.superwallDir, "ios", "42");
+
+  const samples = await createStudioActions(framework, project).samples?.();
+
+  assert.equal(samples?.appName, "Acme");
+  assert.equal(samples?.appIcon, "https://cdn.test/acme.png");
 });
 
 test("the return link follows how the iOS app is set up, as the teleport backend reads it", () => {

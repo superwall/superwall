@@ -1,6 +1,7 @@
 import type { PurchaseOutcome } from "@superwall/host";
 import * as React from "react";
 import type { PurchaseSheet } from "../../lib/purchaseSheet";
+import { AppIcon } from "./AppStoreSheet";
 import { GooglePlayIcon, SheetAlertGlyph, SheetCheckGlyph } from "../icons";
 import { quoteFor, trialLength } from "./quote";
 import { useTimeline } from "./timeline";
@@ -71,6 +72,7 @@ export const PlayStoreSheet = ({
   sheet,
   theme = "light",
   appName = "Your App",
+  appIcon,
   bottomInset = 0,
   now,
   onBackdrop,
@@ -79,6 +81,7 @@ export const PlayStoreSheet = ({
   sheet: PurchaseSheet;
   theme?: "light" | "dark";
   appName?: string;
+  appIcon?: string;
   bottomInset?: number;
   now?: Date;
   onBackdrop?: (outcome: PurchaseOutcome | null) => void;
@@ -199,9 +202,12 @@ export const PlayStoreSheet = ({
         </div>
       ) : (
         <div className="flex flex-col" style={{ padding: "20px 24px 0", gap: 16 }}>
-          <div className="flex flex-col" style={{ gap: 2 }}>
-            <span style={{ fontSize: 18 }}>{quote.name}</span>
-            <span style={{ fontSize: 14, color: palette.secondary }}>{appName}</span>
+          <div className="flex items-center" style={{ gap: 14 }}>
+            <AppIcon src={appIcon} size={40} radius={9} glow={false} />
+            <div className="flex flex-col" style={{ gap: 2 }}>
+              <span style={{ fontSize: 18 }}>{quote.name}</span>
+              <span style={{ fontSize: 14, color: palette.secondary }}>{appName}</span>
+            </div>
           </div>
           <div className="flex flex-col" style={{ gap: 4 }}>
             {quote.trial && (

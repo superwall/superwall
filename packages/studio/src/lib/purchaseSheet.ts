@@ -14,6 +14,7 @@ export type PurchaseSheetContext = {
   checkout?: StudioCheckout;
   applePayOff?: boolean;
   appName?: string;
+  appIcon?: string;
   paymentDomains?: PaymentDomains;
 };
 
@@ -23,6 +24,7 @@ export type PurchaseSheet = {
   product: HostProduct;
   platform: "iOS" | "Android";
   appName?: string;
+  appIcon?: string;
   wallet?: boolean;
   inBrowser?: boolean;
   teleported?: boolean;
@@ -144,6 +146,7 @@ export const createPurchaseSheetStore = (
         ...(current.web || current.place.where === "browser" ? { inBrowser: true } : {}),
         ...(!current.web && current.place.where === "browser" ? { teleported: true } : {}),
         ...(current.appName === undefined ? {} : { appName: current.appName }),
+        ...(current.appIcon === undefined ? {} : { appIcon: current.appIcon }),
       };
       const outcome = new Promise<PurchaseOutcome>((resolve) => {
         answer = resolve;

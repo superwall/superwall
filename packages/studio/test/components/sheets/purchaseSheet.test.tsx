@@ -43,6 +43,35 @@ describe("PurchaseSheet", () => {
     expect(screen.getByText("Acme")).toBeTruthy();
   });
 
+  it("shows the app's icon on the App Store and Google Play sheets, and a blank icon without one", () => {
+    const { unmount } = render(
+      <PurchaseSheet
+        sheet={{ ...sheetOf("appStore"), appIcon: "https://cdn.test/acme.png" }}
+        onSettle={vi.fn()}
+      />,
+    );
+    const icon = screen.getByTestId("app-icon");
+    expect(icon.querySelectorAll("img")).toHaveLength(2);
+    expect(icon.querySelector("img:last-child")?.getAttribute("src")).toBe(
+      "https://cdn.test/acme.png",
+    );
+    unmount();
+    const { unmount: gone } = render(
+      <PurchaseSheet
+        sheet={{
+          ...sheetOf("playStore"),
+          platform: "Android",
+          appIcon: "https://cdn.test/acme.png",
+        }}
+        onSettle={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId("app-icon").querySelectorAll("img")).toHaveLength(1);
+    gone();
+    render(<PurchaseSheet sheet={sheetOf("appStore")} onSettle={vi.fn()} />);
+    expect(screen.getByTestId("app-icon").querySelector("img")).toBeNull();
+  });
+
   it("keeps a press inside the sheet from reaching the canvas, which would capture the pointer", () => {
     const canvasPress = vi.fn();
     render(

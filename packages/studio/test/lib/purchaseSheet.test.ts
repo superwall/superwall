@@ -86,6 +86,18 @@ describe("sheetFor", () => {
 });
 
 describe("createPurchaseSheetStore", () => {
+  it("carries the app's name and icon onto the sheet", () => {
+    const store = createPurchaseSheetStore(() =>
+      on({ appName: "Acme", appIcon: "https://cdn.test/acme.png" }),
+    );
+    void store.open(product(STORE));
+    expect(store.getSnapshot()).toMatchObject({
+      appName: "Acme",
+      appIcon: "https://cdn.test/acme.png",
+    });
+    store.settle("abandoned");
+  });
+
   it("opens a sheet for the product and answers the purchase with how it settles", async () => {
     const store = createPurchaseSheetStore(() => on({ platform: "Android" }));
     const listener = vi.fn();

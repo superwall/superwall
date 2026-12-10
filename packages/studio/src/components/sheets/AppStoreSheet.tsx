@@ -42,10 +42,66 @@ const Block = ({
   </div>
 );
 
+export const APP_ICON_SIZE = 76;
+const APP_ICON_RADIUS = 17;
+
+export const AppIcon = ({
+  src,
+  size,
+  radius,
+  glow,
+}: {
+  src: string | undefined;
+  size: number;
+  radius: number;
+  glow: boolean;
+}) => (
+  <span
+    data-testid="app-icon"
+    className="relative block shrink-0"
+    style={{ width: size, height: size }}
+  >
+    {src !== undefined && glow && (
+      <img
+        src={src}
+        alt=""
+        aria-hidden
+        className="absolute inset-0 size-full object-cover"
+        style={{
+          borderRadius: radius,
+          filter: `blur(${Math.round(size / 7)}px)`,
+          opacity: 0.55,
+          transform: `translateY(${Math.round(size / 15)}px)`,
+        }}
+      />
+    )}
+    {src === undefined ? (
+      <span
+        className="absolute inset-0"
+        style={{
+          borderRadius: radius,
+          background: "linear-gradient(180deg, #fdfdfd 0%, #e9e9ee 100%)",
+          boxShadow: glow
+            ? "inset 0 0 0 1px rgba(0,0,0,0.08), 0 4px 12px rgba(0,0,0,0.12)"
+            : "inset 0 0 0 1px rgba(0,0,0,0.08)",
+        }}
+      />
+    ) : (
+      <img
+        src={src}
+        alt=""
+        className="absolute inset-0 size-full object-cover"
+        style={{ borderRadius: radius }}
+      />
+    )}
+  </span>
+);
+
 export const AppStoreSheet = ({
   sheet,
   theme = "light",
   appName = "Your App",
+  appIcon,
   onBackdrop,
   now,
   onSettle,
@@ -54,6 +110,7 @@ export const AppStoreSheet = ({
   sheet: PurchaseSheet;
   theme?: "light" | "dark";
   appName?: string;
+  appIcon?: string;
   onBackdrop?: (outcome: PurchaseOutcome | null) => void;
   now?: Date;
   onSettle: (outcome: PurchaseOutcome) => void;
@@ -87,7 +144,10 @@ export const AppStoreSheet = ({
         />
         <div className="flex flex-col items-center text-center" style={{ paddingTop: 26 }}>
           <span style={{ ...iosType(20), fontWeight: 600, lineHeight: "26px" }}>App Store</span>
-          <span style={{ marginTop: 24, ...iosType(20), fontWeight: 600, lineHeight: "26px" }}>
+          <span style={{ marginTop: 32 }}>
+            <AppIcon src={appIcon} size={APP_ICON_SIZE} radius={APP_ICON_RADIUS} glow />
+          </span>
+          <span style={{ marginTop: 10, ...iosType(20), fontWeight: 600, lineHeight: "26px" }}>
             {quote.name}
           </span>
           <span style={{ ...iosType(17), color: palette.secondary, lineHeight: "22px" }}>
