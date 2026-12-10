@@ -77,6 +77,14 @@ import { timeAgo } from "../lib/time";
 import { type VariableOverrides } from "../lib/variables";
 
 const APPLE_PAY_PATH = "device.isApplePayAvailable";
+
+const initialDeviceId = (): string => {
+  const asked = new URLSearchParams(window.location.search).get("device");
+  if (asked === RESPONSIVE_ID) return asked;
+  return asked !== null && STUDIO_DEVICES.some((device) => device.id === asked)
+    ? asked
+    : DEFAULT_DEVICE_ID;
+};
 const APPLE_PAY_HINT =
   "Simulates Apple Pay for useApplePay() and the pay sheets. On by default on iOS.";
 
@@ -287,7 +295,7 @@ export const SurfaceEditor = ({
   samplesPending?: boolean;
   actions?: React.ReactNode;
 }) => {
-  const [deviceId, setDeviceId] = React.useState(DEFAULT_DEVICE_ID);
+  const [deviceId, setDeviceId] = React.useState(initialDeviceId);
   const [size, setSize] = React.useState(RESPONSIVE_DEFAULT);
   const [theme, setTheme] = React.useState<"light" | "dark">("light");
   const [locale, setLocale] = React.useState<string | undefined>(undefined);

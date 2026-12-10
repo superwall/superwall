@@ -29,7 +29,6 @@ export const IosPurchasedAlert = ({
         color: palette.label,
         border: `0.5px solid ${palette.alertRim}`,
         boxShadow: "inset 0 1px 1px rgba(255, 255, 255, 0.35), 0 12px 40px rgba(0, 0, 0, 0.18)",
-        backdropFilter: "blur(20px)",
       }}
     >
       <span style={{ padding: "0 16px", ...iosType(17), fontWeight: 600 }}>{ALERT_TITLE}</span>

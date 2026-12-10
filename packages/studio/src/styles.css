@@ -681,6 +681,11 @@
     animation-name: sw-pay-fade-out;
   }
 
+  .sw-pay[data-state="closed"]:has(.sw-pay-alert) .sw-pay-backdrop,
+  .sw-pay[data-state="closed"] .sw-pay-alert {
+    animation: sw-pay-fade-out 200ms var(--sw-pay-dim-easing) both;
+  }
+
   .sw-pay-resize {
     transition: height var(--sw-pay-spring-duration) var(--sw-pay-spring);
   }
@@ -756,7 +761,8 @@
     .sw-open-dim,
     .sw-purchased .sw-pay-alert,
     .sw-purchased[data-state="closed"] .sw-purchased-dim,
-    .sw-purchased[data-state="closed"] .sw-pay-alert {
+    .sw-purchased[data-state="closed"] .sw-pay-alert,
+    .sw-pay[data-state="closed"] .sw-pay-alert {
       animation: none;
     }
 

@@ -297,6 +297,21 @@ describe("SurfaceEditor hosting a published paywall", () => {
     }
   });
 
+  it("opens on the device the URL names, and on the default for an unknown one", () => {
+    const device = () => (screen.getByLabelText("Device") as HTMLSelectElement).value;
+    for (const [asked, shown] of [
+      ["pixel-10", "pixel-10"],
+      ["responsive", "responsive"],
+      ["nokia-3310", "iphone-17"],
+    ]) {
+      window.history.replaceState({}, "", `/paywall/${live.id}?device=${asked}`);
+      const view = renderEditor(<SurfaceEditor source={source} surface={live} samples={{}} />);
+      expect(device()).toBe(shown);
+      view.unmount();
+    }
+    window.history.replaceState({}, "", "/");
+  });
+
   it("opens straight onto the original when the URL asks for it", () => {
     const rebuilt: StudioSurface = {
       ...live,
