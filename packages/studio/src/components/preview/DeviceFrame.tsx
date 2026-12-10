@@ -182,7 +182,6 @@ type AppSwitch = {
   arriving: boolean;
   back: boolean;
   leaving: { id: number; screen: HTMLElement } | undefined;
-  cover: { id: number; screen: HTMLElement } | undefined;
 };
 
 const layoutKeyOf = (browser: BrowserLayout | undefined): string =>
@@ -191,6 +190,8 @@ const layoutKeyOf = (browser: BrowserLayout | undefined): string =>
     : `${browser.kind}:${browser.top}:${browser.bottom}:${browser.statusBar}:${browser.right}`;
 
 const SWITCH_CLASSES = ["sw-switch-away", "sw-switch-arrive", "sw-switch-back"];
+
+export const PREPARE_MS = 250;
 
 export const freezeScreen = (
   screen: HTMLElement,
@@ -224,20 +225,45 @@ export const freezeScreen = (
   return copy;
 };
 
+export const whenFrozen = (screen: HTMLElement, ready: () => void): (() => void) => {
+  const pending = Array.from(
+    screen.querySelectorAll<HTMLIFrameElement>('[data-testid="frozen-page"]'),
+  );
+  if (pending.length === 0) {
+    ready();
+    return () => {};
+  }
+  let left = pending.length;
+  const stop = () => {
+    clearTimeout(timer);
+    for (const frame of pending) frame.removeEventListener("load", loaded);
+  };
+  const finish = () => {
+    stop();
+    ready();
+  };
+  const loaded = () => {
+    left -= 1;
+    if (left === 0) finish();
+  };
+  for (const frame of pending) frame.addEventListener("load", loaded);
+  const timer = setTimeout(finish, PREPARE_MS);
+  return stop;
+};
+
 export const useAppSwitch = (
   browser: BrowserLayout | undefined,
   width: number,
   height: number,
-  freeze: (leavingBrowser: boolean) => HTMLElement | undefined = () => undefined,
+  freeze: () => HTMLElement | undefined = () => undefined,
+  preparing?: React.RefObject<HTMLElement | null>,
 ): AppSwitch => {
   const [state, setState] = React.useState<AppSwitch>({
     layout: browser,
     arriving: false,
     back: false,
     leaving: undefined,
-    cover: undefined,
   });
-  const appCopy = React.useRef<HTMLElement | undefined>(undefined);
   const latest = React.useRef(browser);
   latest.current = browser;
   const freezer = React.useRef(freeze);
@@ -245,43 +271,47 @@ export const useAppSwitch = (
   const layoutKey = layoutKeyOf(browser);
   const sizeKey = `${width}x${height}`;
   const previous = React.useRef({ layoutKey, sizeKey });
+  const shown = React.useRef(layoutKey);
   const switches = React.useRef(0);
   React.useLayoutEffect(() => {
     const before = previous.current;
     previous.current = { layoutKey, sizeKey };
     if (before.layoutKey === layoutKey) return;
     const next = latest.current;
-    const settled: AppSwitch = {
-      layout: next,
-      arriving: false,
-      back: false,
-      leaving: undefined,
-      cover: undefined,
-    };
-    const crossing = (before.layoutKey === "app") !== (layoutKey === "app");
+    const settled: AppSwitch = { layout: next, arriving: false, back: false, leaving: undefined };
+    const crossing = (shown.current === "app") !== (layoutKey === "app");
     if (!crossing || before.sizeKey !== sizeKey || reducedMotion()) {
+      shown.current = layoutKey;
       setState(settled);
       return;
     }
     switches.current += 1;
     const back = next === undefined;
     const id = switches.current;
-    const screen = freezer.current(back);
-    const app = back ? appCopy.current : undefined;
-    appCopy.current = back ? undefined : screen;
-    setState({
-      layout: next,
-      arriving: true,
-      back,
-      leaving: screen === undefined ? undefined : { id, screen },
-      cover: app === undefined ? undefined : { id, screen: app },
-    });
-    const timer = setTimeout(() => setState(settled), SWITCH_MS);
+    const screen = freezer.current();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const start = () => {
+      shown.current = layoutKey;
+      setState({
+        layout: next,
+        arriving: true,
+        back,
+        leaving: screen === undefined ? undefined : { id, screen },
+      });
+      timer = setTimeout(() => setState(settled), SWITCH_MS);
+    };
+    let cancel = () => {};
+    if (screen === undefined) start();
+    else {
+      if (preparing?.current) placeScreen(preparing.current, screen);
+      cancel = whenFrozen(screen, start);
+    }
     return () => {
-      clearTimeout(timer);
+      cancel();
+      if (timer !== undefined) clearTimeout(timer);
       setState({ ...settled, layout: latest.current });
     };
-  }, [layoutKey, sizeKey]);
+  }, [layoutKey, sizeKey, preparing]);
   return state;
 };
 
@@ -302,12 +332,10 @@ const FrozenScreen = ({
   screen,
   back,
   radius,
-  arriving = false,
 }: {
   screen: HTMLElement;
   back: boolean;
   radius: number;
-  arriving?: boolean;
 }) => {
   const holder = React.useRef<HTMLDivElement>(null);
   React.useLayoutEffect(() => {
@@ -316,8 +344,8 @@ const FrozenScreen = ({
   return (
     <div
       ref={holder}
-      className={`pointer-events-none absolute inset-0 ${arriving ? "sw-switch-arrive" : "sw-switch-away"} ${back ? "sw-switch-back" : ""}`}
-      data-testid={arriving ? "returning-app" : "leaving-screen"}
+      className={`pointer-events-none absolute inset-0 sw-switch-away ${back ? "sw-switch-back" : ""}`}
+      data-testid="leaving-screen"
       inert
       style={{ "--sw-switch-radius": `${radius}px` } as React.CSSProperties}
     />
@@ -349,64 +377,19 @@ const liveFrameOf = (page: HTMLElement | null): HTMLIFrameElement | undefined =>
   return frames?.[frames.length - 1];
 };
 
-const HOLD_MS = 1500;
-
-const animating = (frame: HTMLIFrameElement | undefined): boolean => {
-  try {
-    return (frame?.contentDocument?.getAnimations?.() ?? []).some(
-      (animation) => animation.playState === "running",
-    );
-  } catch {
-    return false;
-  }
-};
-
-const usePageWatch = (
+const usePageColor = (
   page: React.RefObject<HTMLDivElement | null>,
   active: boolean,
-  snapshot: React.MutableRefObject<PageSnapshot | undefined>,
-  onHold: () => void = () => {},
-): { color: string | undefined; hold: () => void; held: () => boolean } => {
+): string | undefined => {
   const [color, setColor] = React.useState<string | undefined>(undefined);
-  const heldUntil = React.useRef(0);
-  const held = React.useCallback(() => Date.now() < heldUntil.current, []);
-  const holdHandler = React.useRef(onHold);
-  holdHandler.current = onHold;
-  const hold = React.useCallback(() => {
-    snapshot.current = snapshotPage(liveFrameOf(page.current)) ?? snapshot.current;
-    heldUntil.current = Date.now() + HOLD_MS;
-    holdHandler.current();
-  }, [page, snapshot]);
-  React.useEffect(() => {
-    const holder = page.current;
-    if (!holder) return;
-    const watch = (frame: HTMLIFrameElement) => {
-      try {
-        frame.contentWindow?.addEventListener("pointerdown", hold, true);
-      } catch {
-        return;
-      }
-    };
-    for (const frame of holder.querySelectorAll("iframe")) watch(frame);
-    const loaded = (event: Event) => {
-      if (event.target instanceof HTMLIFrameElement) watch(event.target);
-    };
-    holder.addEventListener("load", loaded, true);
-    return () => holder.removeEventListener("load", loaded, true);
-  }, [page, hold]);
   React.useEffect(() => {
     if (!active) return;
-    const sample = () => {
-      const frame = liveFrameOf(page.current);
-      setColor(pageColorOf(frame));
-      if (held() || animating(frame)) return;
-      snapshot.current = snapshotPage(frame);
-    };
+    const sample = () => setColor(pageColorOf(liveFrameOf(page.current)));
     sample();
     const timer = setInterval(sample, PAGE_COLOR_MS);
     return () => clearInterval(timer);
-  }, [page, active, snapshot, held]);
-  return { color: active ? color : undefined, hold, held };
+  }, [page, active]);
+  return active ? color : undefined;
 };
 
 type Frame = {
@@ -448,60 +431,21 @@ export const DeviceFrame = ({
 }) => {
   const pageRef = React.useRef<HTMLDivElement>(null);
   const screenRef = React.useRef<HTMLDivElement>(null);
-  const lastPage = React.useRef<PageSnapshot | undefined>(undefined);
-  const stagingRef = React.useRef<HTMLDivElement>(null);
-  const staged = React.useRef<{ screen: HTMLElement; at: number; inBrowser: boolean } | undefined>(
-    undefined,
-  );
+  const preparingRef = React.useRef<HTMLDivElement>(null);
   const [inBrowser, setInBrowser] = React.useState(browser !== undefined);
-  const inBrowserNow = React.useRef(inBrowser);
-  inBrowserNow.current = inBrowser;
-  const stage = React.useCallback(() => {
-    const screen = screenRef.current;
-    const staging = stagingRef.current;
-    if (!screen || !staging) return;
-    const copy = freezeScreen(screen, liveFrameOf(pageRef.current), lastPage.current);
-    staging.replaceChildren(copy);
-    staged.current = { screen: copy, at: Date.now(), inBrowser: inBrowserNow.current };
-  }, []);
-  const { color, hold, held } = usePageWatch(pageRef, inBrowser, lastPage, stage);
-  const freshStage = () => {
-    const ready = staged.current;
-    return ready !== undefined && Date.now() - ready.at < HOLD_MS ? ready : undefined;
-  };
-  React.useEffect(
-    () =>
-      sheets?.watchPlace((place) => {
-        const ready = freshStage();
-        const staging = stagingRef.current;
-        if (!ready || !staging || ready.inBrowser === (place.where === "browser")) return;
-        if (reducedMotion()) return;
-        staging.style.visibility = "visible";
-        setTimeout(() => {
-          staging.style.visibility = "";
-        }, SWITCH_MS);
-      }),
-    [sheets],
+  const color = usePageColor(pageRef, inBrowser);
+  const shownBrowser = useAppSwitch(
+    browser,
+    width,
+    height,
+    () => {
+      const screen = screenRef.current;
+      if (!screen) return undefined;
+      const live = liveFrameOf(pageRef.current);
+      return freezeScreen(screen, live, snapshotPage(live));
+    },
+    preparingRef,
   );
-  const shownBrowser = useAppSwitch(browser, width, height, (leavingBrowser) => {
-    const ready = staged.current;
-    staged.current = undefined;
-    if (stagingRef.current) stagingRef.current.style.visibility = "";
-    if (
-      ready !== undefined &&
-      ready.inBrowser === leavingBrowser &&
-      Date.now() - ready.at < HOLD_MS
-    )
-      return ready.screen;
-    const screen = screenRef.current;
-    if (!screen) return undefined;
-    const live = liveFrameOf(pageRef.current);
-    return freezeScreen(
-      screen,
-      live,
-      leavingBrowser || held() ? lastPage.current : snapshotPage(live),
-    );
-  });
   const current = React.useSyncExternalStore(
     sheets?.subscribe ?? NO_STORE,
     sheets?.getSnapshot ?? NOTHING,
@@ -577,7 +521,6 @@ export const DeviceFrame = ({
       data-testid="device-frame"
       data-browser={layout ? layout.kind : undefined}
       data-switch={shownBrowser.arriving || hostedBack ? "arrive" : hostedOpen ? "away" : undefined}
-      onPointerDownCapture={hold}
       style={{
         width,
         height,
@@ -677,15 +620,6 @@ export const DeviceFrame = ({
           />
         )}
       </div>
-      {shownBrowser.cover !== undefined && (
-        <FrozenScreen
-          key={`cover-${shownBrowser.cover.id}`}
-          screen={shownBrowser.cover.screen}
-          back={shownBrowser.back}
-          radius={switchRadius}
-          arriving
-        />
-      )}
       {shownBrowser.leaving !== undefined && (
         <FrozenScreen
           key={shownBrowser.leaving.id}
@@ -695,10 +629,10 @@ export const DeviceFrame = ({
         />
       )}
       <div
-        ref={stagingRef}
+        ref={preparingRef}
         aria-hidden="true"
         className="pointer-events-none invisible absolute inset-0"
-        data-testid="staged-screen"
+        data-testid="preparing-screen"
         inert
       />
       {sheets && (
@@ -719,10 +653,7 @@ export const DeviceFrame = ({
           theme={theme}
           top={layout.top}
           bottom={layout.bottom}
-          onOpen={() => {
-            hold();
-            setBacks((count) => count + 1);
-          }}
+          onOpen={() => setBacks((count) => count + 1)}
           onCancel={() => {
             if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
             liveFrameOf(pageRef.current)?.contentWindow?.focus();
@@ -740,10 +671,7 @@ export const DeviceFrame = ({
             {...(crumb === undefined ? {} : { backTo: crumb })}
             {...(!hostedOpen && layout !== undefined && crumb !== undefined
               ? {
-                  onBack: () => {
-                    hold();
-                    setBacks((count) => count + 1);
-                  },
+                  onBack: () => setBacks((count) => count + 1),
                 }
               : {})}
           />

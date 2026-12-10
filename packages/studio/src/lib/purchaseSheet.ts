@@ -65,7 +65,6 @@ export type PurchaseSheetStore = {
   settle: (outcome: PurchaseOutcome) => void;
   acknowledge: () => void;
   placeChanged: (place: PreviewPlace) => void;
-  watchPlace: (listener: (place: PreviewPlace) => void) => () => void;
   reset: () => void;
 };
 
@@ -86,7 +85,6 @@ export const createPurchaseSheetStore = (
   let prompt: OpenAppPrompt | undefined;
   const warned = new Set<string>();
   const listeners = new Set<() => void>();
-  const placeWatchers = new Set<(place: PreviewPlace) => void>();
   const notify = () => {
     for (const listener of listeners) listener();
   };
@@ -152,19 +150,12 @@ export const createPurchaseSheetStore = (
       return outcome;
     },
     settle,
-    watchPlace: (watcher) => {
-      placeWatchers.add(watcher);
-      return () => {
-        placeWatchers.delete(watcher);
-      };
-    },
     acknowledge: () => {
       if (purchased === undefined) return;
       purchased = undefined;
       notify();
     },
     placeChanged: (place) => {
-      for (const watcher of placeWatchers) watcher(place);
       if (place.where === "app") answerPrompt();
       if (place.where !== "app" || inSafari === undefined) return;
       purchased = inSafari;

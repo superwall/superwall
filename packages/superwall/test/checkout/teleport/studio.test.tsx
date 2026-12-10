@@ -6,7 +6,8 @@ import {
   createStudioTeleporter,
   provideInlineRouter,
   STUDIO_APP_LINK,
-  STUDIO_ROUTE_DELAY_MS,
+  STUDIO_SWITCH_FALLBACK_MS,
+  studioShowsWebHalf,
   studioPromptView,
 } from "../../../src/checkout/teleport/studio";
 import { usePurchase, useSuperwallSession, useTeleport } from "../../../src/hooks";
@@ -94,13 +95,13 @@ const statusNow = () => {
 const settle = async () => {
   await Promise.resolve();
   await Promise.resolve();
-  vi.advanceTimersByTime(STUDIO_ROUTE_DELAY_MS);
+  vi.advanceTimersByTime(STUDIO_SWITCH_FALLBACK_MS);
   await Promise.resolve();
 };
 
 const switched = () =>
   act(async () => {
-    vi.advanceTimersByTime(STUDIO_ROUTE_DELAY_MS);
+    vi.advanceTimersByTime(STUDIO_SWITCH_FALLBACK_MS);
   });
 
 beforeEach(() => {
@@ -155,6 +156,7 @@ describe("teleporting in the studio", () => {
     expect(statusNow()).toEqual({ status: "arrived" });
 
     await act(async () => captured.router?.back());
+    await switched();
     expect(screen.getByText("index")).toBeTruthy();
     expect(statusNow()).toEqual({ status: "idle" });
 
@@ -169,6 +171,7 @@ describe("teleporting in the studio", () => {
     await act(async () => captured.router?.push("checkout"));
     await switched();
     await act(async () => captured.router?.reset([]));
+    await switched();
 
     expect(screen.getByText("index")).toBeTruthy();
     expect(statusNow()).toEqual({ status: "idle" });
@@ -189,6 +192,7 @@ describe("teleporting in the studio", () => {
     expect(statusNow()).toEqual({ status: "arrived", productReference: "card" });
 
     await act(async () => captured.router?.back());
+    await switched();
     await expect(result).resolves.toMatchObject({
       status: "abandoned",
       product: { reference: "card" },
@@ -291,6 +295,7 @@ describe("teleporting in the studio", () => {
 
     await act(async () => screen.getByRole("button", { name: "Return to App" }).click());
     await flush();
+    await switched();
 
     expect(captured.router?.name).toBe("index");
     expect(statusNow()).toEqual({ status: "idle" });
@@ -351,6 +356,7 @@ describe("teleporting in the studio", () => {
     await buyOnTheWebHalf();
     await act(async () => captured.router?.back());
     await flush();
+    await switched();
 
     await act(async () => window.dispatchEvent(new Event("focus")));
 
@@ -390,6 +396,7 @@ describe("teleporting in the studio", () => {
     await switched();
     await act(async () => captured.teleport?.returnToApp());
     await flush();
+    await switched();
 
     expect(teleports(outgoing)).toHaveLength(1);
     expect(captured.router?.name).toBe("index");
@@ -402,6 +409,7 @@ describe("teleporting in the studio", () => {
     await switched();
     await act(async () => captured.teleport?.returnToApp({ data: { to: "app-store" } }));
     await flush();
+    await switched();
 
     expect(captured.router?.name).toBe("index");
     expect(returns).toEqual(["return", { data: { to: "app-store" } }]);
@@ -410,6 +418,7 @@ describe("teleporting in the studio", () => {
 
     await switched();
     await act(async () => captured.router?.back());
+    await switched();
     expect(returns).toEqual(["return", { data: { to: "app-store" } }, "return"]);
   });
 
@@ -419,6 +428,7 @@ describe("teleporting in the studio", () => {
     await switched();
     await act(async () => captured.teleport?.returnToApp());
     await flush();
+    await switched();
 
     expect(captured.router?.name).toBe("index");
     expect(returns).toEqual(["return"]);
@@ -429,9 +439,11 @@ describe("teleporting in the studio", () => {
     await act(async () => captured.router?.push("checkout"));
     await switched();
     await act(async () => captured.router?.back());
+    await switched();
     await act(async () => captured.router?.push("checkout"));
     await switched();
     await act(async () => captured.router?.reset([]));
+    await switched();
 
     expect(returns).toEqual(["return", "return"]);
   });
@@ -513,6 +525,8 @@ describe("the document on the studio's web half", () => {
     await act(async () => captured.router?.push("checkout"));
     await switched();
     await act(async () => captured.router?.back());
+    expect(root().getAttribute("data-sw-platform")).toBe("web");
+    await switched();
 
     expect(root().getAttribute("data-sw-platform")).toBe("ios");
     expect(root().getAttribute("data-sw-idiom")).toBe("phone");
@@ -521,11 +535,51 @@ describe("the document on the studio's web half", () => {
     expect(document.body.classList.contains("web2app")).toBe(false);
   });
 
+  it("keeps the app as it is until the host has switched to Safari, then shows the route there", async () => {
+    await mount({ device: phone });
+    await act(async () => captured.router?.push("checkout"));
+
+    expect(root().getAttribute("data-sw-platform")).toBe("ios");
+    expect(screen.queryByText("checkout")).toBeNull();
+
+    await act(async () => {
+      window.dispatchEvent(new Event("resize"));
+    });
+
+    expect(root().getAttribute("data-sw-platform")).toBe("web");
+    expect(screen.getByText("checkout")).toBeTruthy();
+  });
+
+  it("holds the Safari page on top of the app until the host has switched back", async () => {
+    await mount({ device: phone });
+    await act(async () => captured.router?.push("checkout"));
+    await switched();
+    await act(async () => captured.router?.back());
+
+    expect(
+      document.querySelector('[data-sw-route="checkout"]')?.getAttribute("data-sw-state"),
+    ).toBe("exiting");
+    expect(root().getAttribute("data-sw-platform")).toBe("web");
+    expect(statusNow()).toEqual({ status: "arrived" });
+    await act(async () => captured.router?.reset([]));
+    expect(returns).toEqual([]);
+
+    await act(async () => {
+      window.dispatchEvent(new Event("resize"));
+    });
+
+    expect(document.querySelector('[data-sw-route="checkout"]')).toBeNull();
+    expect(root().getAttribute("data-sw-platform")).toBe("ios");
+    expect(statusNow()).toEqual({ status: "idle" });
+    expect(returns).toEqual(["return"]);
+  });
+
   it("describes the app again after a reset leaves the web half", async () => {
     await mount({ device: phone });
     await act(async () => captured.router?.push("checkout"));
     await switched();
     await act(async () => captured.router?.reset([]));
+    await switched();
 
     expect(root().getAttribute("data-sw-platform")).toBe("ios");
     expect(root().getAttribute("data-sw-cutout")).toBe("island");
@@ -543,6 +597,7 @@ describe("the document on the studio's web half", () => {
       captured.session?.close();
       await flush();
     });
+    await switched();
 
     expect(statusNow()).toEqual({ status: "idle" });
     expect(root().getAttribute("data-sw-platform")).toBe("ios");
@@ -647,6 +702,7 @@ describe("the studio teleporter", () => {
 
     const outcome = teleporter.begin({ query: {} });
     teleporter.endPresentation();
+    vi.advanceTimersByTime(STUDIO_SWITCH_FALLBACK_MS);
 
     await expect(outcome).resolves.toBe("abandoned");
     expect(returned).toHaveBeenCalledOnce();
@@ -670,6 +726,7 @@ describe("the studio teleporter", () => {
 
     const outcome = teleporter.begin({ query: {} });
     listeners.get("paywall_close")?.();
+    vi.advanceTimersByTime(STUDIO_SWITCH_FALLBACK_MS);
 
     await expect(outcome).resolves.toBe("abandoned");
     expect(teleporter.getStatus()).toEqual({ status: "idle" });
@@ -677,7 +734,7 @@ describe("the studio teleporter", () => {
     expect(off).toHaveBeenCalledOnce();
   });
 
-  it("pushes the teleport route a moment after asking for Safari, so the studio can freeze the app first, and not after a return", () => {
+  it("pushes the teleport route once the studio has switched to Safari, and not after a return", () => {
     const paywall = session();
     const teleporter = createStudioTeleporter(paywall);
     const push = vi.fn();
@@ -685,14 +742,29 @@ describe("the studio teleporter", () => {
 
     void teleporter.begin({ query: {}, route: "checkout" });
     expect(push).not.toHaveBeenCalled();
-    vi.advanceTimersByTime(STUDIO_ROUTE_DELAY_MS);
+    vi.advanceTimersByTime(STUDIO_SWITCH_FALLBACK_MS);
     expect(push).toHaveBeenCalledWith("checkout");
 
     teleporter.endPresentation();
     void teleporter.begin({ query: {}, route: "checkout" });
     teleporter.endPresentation();
-    vi.advanceTimersByTime(STUDIO_ROUTE_DELAY_MS);
+    vi.advanceTimersByTime(STUDIO_SWITCH_FALLBACK_MS);
     expect(push).toHaveBeenCalledOnce();
+  });
+
+  it("stays in the app when the paywall closes before the studio has switched to Safari", () => {
+    const paywall = session();
+    const teleporter = createStudioTeleporter(paywall);
+    const push = vi.fn();
+    provideInlineRouter(paywall, { check: () => {}, push, back: () => {} });
+
+    void teleporter.begin({ query: {}, route: "checkout" });
+    teleporter.endPresentation();
+    vi.advanceTimersByTime(STUDIO_SWITCH_FALLBACK_MS);
+
+    expect(push).not.toHaveBeenCalled();
+    expect(studioShowsWebHalf(paywall)).toBe(false);
+    expect(teleporter.getStatus()).toEqual({ status: "idle" });
   });
 
   it("hands a purchase made in the app straight through", async () => {
@@ -732,6 +804,7 @@ describe("the studio teleporter", () => {
     finish({ status: "completed" });
     await result;
     await Promise.resolve();
+    vi.advanceTimersByTime(STUDIO_SWITCH_FALLBACK_MS);
 
     expect(teleporter.getStatus()).toEqual({ status: "idle" });
   });

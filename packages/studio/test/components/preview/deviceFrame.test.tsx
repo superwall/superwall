@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHostState, recordingDelegate, type HostState } from "@superwall/host";
 import {
@@ -6,7 +6,9 @@ import {
   DevicePlaceholder,
   pageColorOf,
   SHEET_CLOSE_MS,
+  PREPARE_MS,
   SWITCH_MS,
+  useAppSwitch,
 } from "../../../src/components/preview/DeviceFrame";
 import { deviceById } from "../../../src/lib/devices";
 import { createPurchaseSheetStore } from "../../../src/lib/purchaseSheet";
@@ -342,6 +344,7 @@ describe("DeviceFrame in a browser", () => {
         browser={{ kind: "phone", top: 0, bottom: 0, statusBar: 64, right: 0 }}
       />,
     );
+    act(() => vi.advanceTimersByTime(PREPARE_MS));
     expect(screen.getByTestId("device-screen").className).toContain("sw-switch-arrive");
     expect(screen.getByTestId("device-frame").getAttribute("data-browser")).toBe("phone");
     const leaving = screen.getByTestId("leaving-screen");
@@ -720,10 +723,13 @@ describe("DeviceFrame switching to Safari", () => {
     vi.useRealTimers();
   });
 
+  const prepared = () => act(() => vi.advanceTimersByTime(PREPARE_MS));
+
   it("slides a frozen copy of the app away while the live page arrives in Safari, already loaded", () => {
     const view = render(<DeviceFrame {...props} />);
     writePage(frames()[0], "<h1>What are you after?</h1>");
     view.rerender(<DeviceFrame {...props} browser={phone} backTo="Headless SW" />);
+    prepared();
     expect(browserOf()).toBe("phone");
     expect(screenClass()).toContain("sw-switch-arrive");
     expect(screenClass()).not.toContain("sw-switch-back");
@@ -742,15 +748,15 @@ describe("DeviceFrame switching to Safari", () => {
     expect(screen.queryByTestId("leaving-screen")).toBeNull();
   });
 
-  it("slides Safari's last page away and brings the app back as it was left", () => {
+  it("slides Safari's page away as it is when the switch starts, and lets the live app arrive", () => {
     const view = render(<DeviceFrame {...props} />);
     writePage(frames()[0], "<h1>What are you after?</h1>");
     view.rerender(<DeviceFrame {...props} browser={phone} backTo="Headless SW" />);
+    prepared();
     act(() => vi.advanceTimersByTime(SWITCH_MS));
     writePage(frames()[0], "<h1>Go Pro</h1>");
-    act(() => vi.advanceTimersByTime(400));
-    writePage(frames()[0], "<h1>Read more, faster</h1>");
     view.rerender(<DeviceFrame {...props} />);
+    prepared();
     expect(browserOf()).toBeNull();
     expect(screenClass()).toContain("sw-switch-arrive");
     expect(screenClass()).toContain("sw-switch-back");
@@ -760,88 +766,42 @@ describe("DeviceFrame switching to Safari", () => {
     expect((within(leaving).getByTestId("frozen-page") as HTMLIFrameElement).srcdoc).toContain(
       "Go Pro",
     );
-    const returning = screen.getByTestId("returning-app");
-    expect(returning.className).toContain("sw-switch-arrive");
-    expect((within(returning).getByTestId("frozen-page") as HTMLIFrameElement).srcdoc).toContain(
-      "What are you after?",
-    );
-    expect(screen.queryByTestId("status-breadcrumb")).toBeNull();
+    expect(screen.getAllByTestId("frozen-page")).toHaveLength(1);
     act(() => vi.advanceTimersByTime(SWITCH_MS));
     expect(screenClass()).not.toContain("sw-switch");
     expect(screen.queryByTestId("leaving-screen")).toBeNull();
-    expect(screen.queryByTestId("returning-app")).toBeNull();
   });
 
-  it("keeps the page as it was when the shopper tapped, not as it navigates away", () => {
-    const view = render(<DeviceFrame {...props} browser={phone} backTo="Headless SW" />);
-    writePage(frames()[0], "<h1>Go Pro</h1>");
-    frameWindow(frames()[0]).dispatchEvent(new Event("pointerdown"));
-    act(() => vi.advanceTimersByTime(400));
-    writePage(frames()[0], "<h1>Read more, faster</h1>");
-    act(() => vi.advanceTimersByTime(800));
-    view.rerender(<DeviceFrame {...props} />);
-    expect(
-      (within(screen.getByTestId("leaving-screen")).getByTestId("frozen-page") as HTMLIFrameElement)
-        .srcdoc,
-    ).toContain("Go Pro");
-  });
-
-  it("freezes the app as it was at the tap, before its own page starts to leave", () => {
+  it("keeps the live page where it is until its frozen copy is ready", () => {
     const view = render(<DeviceFrame {...props} />);
     writePage(frames()[0], "<h1>What are you after?</h1>");
-    frameWindow(frames()[0]).dispatchEvent(new Event("pointerdown"));
-    writePage(frames()[0], "<h1>Leaving</h1>");
     view.rerender(<DeviceFrame {...props} browser={phone} />);
-    expect(
-      (within(screen.getByTestId("leaving-screen")).getByTestId("frozen-page") as HTMLIFrameElement)
-        .srcdoc,
-    ).toContain("What are you after?");
-  });
-
-  it("watches every page that loads for the shopper's taps", () => {
-    const view = render(<DeviceFrame {...props} />);
-    view.rerender(<DeviceFrame {...props} src="/preview/paywall/b" />);
-    const next = frames()[1];
-    fireEvent.load(next);
-    writePage(next, "<h1>Next</h1>");
-    frameWindow(next).dispatchEvent(new Event("pointerdown"));
-    act(() => vi.advanceTimersByTime(400));
-    writePage(next, "<h1>Leaving</h1>");
-    view.rerender(<DeviceFrame {...props} src="/preview/paywall/b" browser={phone} />);
+    expect(browserOf()).toBeNull();
+    expect(screen.queryByTestId("leaving-screen")).toBeNull();
+    const ready = within(screen.getByTestId("preparing-screen")).getByTestId(
+      "frozen-page",
+    ) as HTMLIFrameElement;
+    expect(ready.srcdoc).toContain("What are you after?");
+    fireEvent.load(ready);
+    expect(browserOf()).toBe("phone");
     expect(screen.getByTestId("leaving-screen")).toBeDefined();
+    expect(screen.getByTestId("preparing-screen").childElementCount).toBe(0);
   });
 
-  it("keeps Safari's page as it was when the breadcrumb was tapped", () => {
-    const view = render(<DeviceFrame {...props} browser={phone} backTo="Headless SW" />);
-    writePage(frames()[0], "<h1>Go Pro</h1>");
-    vi.spyOn(frameWindow(frames()[0]), "postMessage").mockImplementation(() => {});
-    fireEvent.click(screen.getByTestId("status-breadcrumb"));
-    writePage(frames()[0], "<h1>Read more, faster</h1>");
-    act(() => vi.advanceTimersByTime(400));
-    view.rerender(<DeviceFrame {...props} />);
-    expect(
-      (within(screen.getByTestId("leaving-screen")).getByTestId("frozen-page") as HTMLIFrameElement)
-        .srcdoc,
-    ).toContain("Go Pro");
-  });
-
-  it("takes the page again at every tap, so a quick second tap is what slides away", () => {
+  it("freezes the page as it is when the switch starts", () => {
     const view = render(<DeviceFrame {...props} />);
-    writePage(frames()[0], "<h1>What are you after?</h1>");
-    frameWindow(frames()[0]).dispatchEvent(new Event("pointerdown"));
-    view.rerender(<DeviceFrame {...props} browser={phone} backTo="Headless SW" />);
-    act(() => vi.advanceTimersByTime(SWITCH_MS));
-    writePage(frames()[0], "<h1>Go Pro</h1>");
-    frameWindow(frames()[0]).dispatchEvent(new Event("pointerdown"));
-    writePage(frames()[0], "<h1>What are you after?</h1>");
-    view.rerender(<DeviceFrame {...props} />);
+    writePage(frames()[0], "<h1>Old</h1>");
+    act(() => vi.advanceTimersByTime(2000));
+    writePage(frames()[0], "<h1>Now</h1>");
+    view.rerender(<DeviceFrame {...props} browser={phone} />);
+    prepared();
     expect(
       (within(screen.getByTestId("leaving-screen")).getByTestId("frozen-page") as HTMLIFrameElement)
         .srcdoc,
-    ).toContain("Go Pro");
+    ).toContain("Now");
   });
 
-  it("stages the frozen screen at the tap and moves it in without a reload where the browser can", () => {
+  it("moves the prepared copy in without a reload where the browser can", () => {
     const moved: Node[] = [];
     const moveBefore = vi.fn(function (this: Element, node: Node, child: Node | null) {
       moved.push(node);
@@ -854,35 +814,34 @@ describe("DeviceFrame switching to Safari", () => {
     try {
       const view = render(<DeviceFrame {...props} />);
       writePage(frames()[0], "<h1>What are you after?</h1>");
-      frameWindow(frames()[0]).dispatchEvent(new Event("pointerdown"));
-      const staged = screen.getByTestId("staged-screen").firstElementChild;
-      expect(staged).not.toBeNull();
-      expect(within(staged as HTMLElement).getByTestId("frozen-page")).toBeDefined();
-      view.rerender(<DeviceFrame {...props} browser={phone} backTo="Headless SW" />);
-      const leaving = screen.getByTestId("leaving-screen");
-      expect(leaving.firstElementChild).toBe(staged);
-      expect(moved).toContain(staged);
-      expect(screen.getByTestId("staged-screen").childElementCount).toBe(0);
-
-      act(() => vi.advanceTimersByTime(SWITCH_MS));
-      view.rerender(<DeviceFrame {...props} />);
-      expect(screen.getByTestId("returning-app").firstElementChild).toBe(staged);
+      view.rerender(<DeviceFrame {...props} browser={phone} />);
+      const copy = screen.getByTestId("preparing-screen").firstElementChild;
+      prepared();
+      expect(screen.getByTestId("leaving-screen").firstElementChild).toBe(copy);
+      expect(moved).toContain(copy);
     } finally {
       delete (Element.prototype as { moveBefore?: unknown }).moveBefore;
     }
   });
 
-  it("freezes the screen anew when the staged copy is stale or from the other side", () => {
+  it("switches with nothing sliding away when there is no screen to freeze", () => {
+    const view = renderHook(({ browser }) => useAppSwitch(browser, 402, 874), {
+      initialProps: { browser: undefined as typeof phone | undefined },
+    });
+    view.rerender({ browser: phone });
+    expect(view.result.current).toMatchObject({ arriving: true, leaving: undefined });
+    act(() => vi.advanceTimersByTime(SWITCH_MS));
+    expect(view.result.current).toMatchObject({ arriving: false, layout: phone });
+  });
+
+  it("drops a copy still loading when the preview moves on before it is ready", () => {
     const view = render(<DeviceFrame {...props} />);
-    writePage(frames()[0], "<h1>Old tap</h1>");
-    frameWindow(frames()[0]).dispatchEvent(new Event("pointerdown"));
-    act(() => vi.advanceTimersByTime(2000));
-    writePage(frames()[0], "<h1>Now</h1>");
+    writePage(frames()[0], "<h1>What are you after?</h1>");
     view.rerender(<DeviceFrame {...props} browser={phone} />);
-    expect(
-      (within(screen.getByTestId("leaving-screen")).getByTestId("frozen-page") as HTMLIFrameElement)
-        .srcdoc,
-    ).toContain("Now");
+    view.rerender(<DeviceFrame {...props} />);
+    prepared();
+    expect(browserOf()).toBeNull();
+    expect(screen.queryByTestId("leaving-screen")).toBeNull();
   });
 
   it("shows Safari's Open prompt over the page; Open goes back to the app and Cancel hands focus back", () => {
@@ -909,37 +868,6 @@ describe("DeviceFrame switching to Safari", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open" }));
     expect(screen.queryByTestId("open-app-prompt")).toBeNull();
     expect(posted(send).flat()).toContainEqual({ event_name: "back_button_input" });
-  });
-
-  it("shows the staged screen the moment the shopper leaves, before the switch catches up", () => {
-    const sheets = createPurchaseSheetStore();
-    render(<DeviceFrame {...props} browser={phone} sheets={sheets} backTo="Headless SW" />);
-    act(() => vi.advanceTimersByTime(SWITCH_MS));
-    writePage(frames()[0], "<h1>Go Pro</h1>");
-    const staging = screen.getByTestId("staged-screen");
-    sheets.placeChanged({ where: "app", teleported: true });
-    expect(staging.style.visibility).toBe("");
-
-    frameWindow(frames()[0]).dispatchEvent(new Event("pointerdown"));
-    sheets.placeChanged({ where: "browser", teleported: true, route: "plan" });
-    expect(staging.style.visibility).toBe("");
-    sheets.placeChanged({ where: "app", teleported: true });
-    expect(staging.style.visibility).toBe("visible");
-    act(() => vi.advanceTimersByTime(SWITCH_MS));
-    expect(staging.style.visibility).toBe("");
-  });
-
-  it("leaves the staged screen hidden for reduced motion", () => {
-    const sheets = createPurchaseSheetStore();
-    render(<DeviceFrame {...props} browser={phone} sheets={sheets} />);
-    frameWindow(frames()[0]).dispatchEvent(new Event("pointerdown"));
-    vi.stubGlobal(
-      "matchMedia",
-      vi.fn(() => ({ matches: true })),
-    );
-    sheets.placeChanged({ where: "app", teleported: true });
-    expect(screen.getByTestId("staged-screen").style.visibility).toBe("");
-    vi.unstubAllGlobals();
   });
 
   it("never shows the Open prompt in the app", () => {

@@ -27,8 +27,6 @@ export type InlineRouter = {
   back: (count: number) => void;
 };
 
-export const STUDIO_ROUTE_DELAY_MS = 16;
-
 export const STUDIO_APP_LINK = "superwall-studio://teleport?reason=purchased";
 
 const SAFARI_STATUS_BAR = 62;
@@ -45,6 +43,29 @@ export const studioPromptView = (): PromptView => ({
 });
 
 const inlineRouters = new WeakMap<object, InlineRouter>();
+
+const webDepths = new WeakMap<object, number>();
+
+const webShown = new WeakMap<object, boolean>();
+
+export const STUDIO_SWITCH_FALLBACK_MS = 800;
+
+export const studioShowsWebHalf = (paywall: object): boolean => webShown.get(paywall) === true;
+
+const afterSwitch = (run: () => void): void => {
+  const go = () => {
+    window.removeEventListener("resize", go);
+    clearTimeout(timer);
+    run();
+  };
+  const timer = setTimeout(go, STUDIO_SWITCH_FALLBACK_MS);
+  window.addEventListener("resize", go);
+};
+
+export const leavesInlineTeleport = (paywall: object, depth: number): boolean => {
+  const at = webDepths.get(paywall);
+  return at !== undefined && depth < at;
+};
 
 export const provideInlineRouter = (paywall: object, router: InlineRouter): (() => void) => {
   inlineRouters.set(paywall, router);
@@ -78,6 +99,12 @@ export const createStudioTeleporter = (paywall: TeleportSession): AppTeleport =>
   let success: TeleportScreen | undefined;
   let asking: { dim: ReturnDim; answered: () => void } | undefined;
 
+  const show = (on: boolean) => {
+    if (studioShowsWebHalf(paywall) === on) return;
+    webShown.set(paywall, on);
+    store.notify();
+  };
+
   const clearSuccess = () => {
     success?.remove({ instant: true });
     success = undefined;
@@ -90,16 +117,24 @@ export const createStudioTeleporter = (paywall: TeleportSession): AppTeleport =>
     asking = undefined;
   };
 
+  let leaving: WebHalf | undefined;
+
   const backInApp = () => {
     const left = web;
-    if (left === undefined) return;
-    web = undefined;
-    stopAsking();
-    clearSuccess();
-    store.setStatus({ status: "idle" });
-    store.emit("return");
-    if (left.data !== undefined) store.emit("data", left.data);
-    left.settle("abandoned");
+    if (left === undefined || leaving === left) return;
+    leaving = left;
+    webDepths.delete(paywall);
+    afterSwitch(() => {
+      leaving = undefined;
+      web = undefined;
+      stopAsking();
+      clearSuccess();
+      store.setStatus({ status: "idle" });
+      show(false);
+      store.emit("return");
+      if (left.data !== undefined) store.emit("data", left.data);
+      left.settle("abandoned");
+    });
   };
 
   const copyFor = () =>
@@ -189,14 +224,17 @@ export const createStudioTeleporter = (paywall: TeleportSession): AppTeleport =>
             : { productReference: request.productReference }),
         };
       });
+      if (half !== undefined) webDepths.set(paywall, half.depth);
       paywall.postMessage({
         event_name: "open_url_external",
         url: studioTeleportUrl(target, request.productReference),
         teleport: true,
       });
-      setTimeout(() => {
-        if (web === half) router.push(target);
-      }, STUDIO_ROUTE_DELAY_MS);
+      afterSwitch(() => {
+        if (web !== half || leaving === half) return;
+        show(true);
+        router.push(target);
+      });
       store.setStatus(
         request.productReference === undefined
           ? { status: "arrived" }
@@ -222,7 +260,7 @@ export const createStudioTeleporter = (paywall: TeleportSession): AppTeleport =>
       half.settle({ reference, result, reported: true });
       result.then(
         (bought) => {
-          if (bought.status === "completed" && web === half) completed(half);
+          if (bought.status === "completed" && web === half && leaving !== half) completed(half);
         },
         () => {},
       );

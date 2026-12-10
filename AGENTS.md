@@ -632,12 +632,18 @@ state, delegate })` answers the handshake, streams variables as a patch, and
     layout swaps the screen that leaves is frozen (`freezeScreen` clones
     the screen and swaps the iframe for a script-free `srcdoc` copy from
     `lib/pageSnapshot.ts`) and slides away while the live page slides in,
-    already loaded: Safari never shows a blank or loading page. The way
-    back uses the copy taken every 400ms while in Safari, since the page
-    has already navigated by the time the studio hears of it. The studio
-    teleporter (`checkout/teleport/studio.ts`) pushes the teleport route
-    `STUDIO_ROUTE_DELAY_MS` (16ms) after it asks for Safari, so the studio
-    freezes the app's page before it changes. A purchase made in Safari ends in that page's own
+    already loaded: Safari never shows a blank or loading page. The copy is
+    taken as the switch starts and the layout waits for it to load
+    (`whenFrozen`, at most `PREPARE_MS`), so the live page never changes
+    under it. The studio teleporter (`checkout/teleport/studio.ts`) keeps
+    the page as it is until the studio has switched: it pushes the teleport
+    route (with no transition) and flips the document to the web half on
+    the iframe's `resize`, which is the studio's layout change landing
+    (`STUDIO_SWITCH_FALLBACK_MS` without one). Going back, the router holds
+    Safari's page on top of the app (`hold`, no transition) and the
+    teleporter keeps its status, success screen and dim until that same
+    resize, so the copy that slides away is Safari's page and the app
+    arrives as it was left. A purchase made in Safari ends in that page's own
     state (the teleport success screen, or straight back with
     `completion: "direct"`), never an alert there; a teleported one's
     "You’re all set." alert is held by the sheet store (`placeChanged`) and

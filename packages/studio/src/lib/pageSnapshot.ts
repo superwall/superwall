@@ -11,6 +11,9 @@ const rulesOf = (sheet: CSSStyleSheet): string | undefined => {
   }
 };
 
+const STILL =
+  "<style>*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}</style>";
+
 const escapeAttribute = (value: string): string =>
   value.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
 
@@ -37,7 +40,7 @@ export const snapshotPage = (
   }
   const head = root.querySelector("head");
   const base = `<base href="${escapeAttribute(doc.baseURI)}">`;
-  if (head) head.insertAdjacentHTML("afterbegin", `${base}${styles}`);
+  if (head) head.insertAdjacentHTML("afterbegin", `${base}${styles}${STILL}`);
   return {
     html: `<!doctype html>${root.outerHTML}`,
     scrollTop: doc.scrollingElement?.scrollTop ?? 0,

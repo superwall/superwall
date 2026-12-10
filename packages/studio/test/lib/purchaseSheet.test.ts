@@ -219,16 +219,6 @@ describe("createPurchaseSheetStore", () => {
     expect(store.getPrompt()).toBeUndefined();
   });
 
-  it("tells each place watcher where the preview is, until it stops watching", () => {
-    const store = createPurchaseSheetStore();
-    const watcher = vi.fn();
-    const stop = store.watchPlace(watcher);
-    store.placeChanged(SAFARI);
-    stop();
-    store.placeChanged(IN_APP);
-    expect(watcher.mock.calls).toEqual([[SAFARI]]);
-  });
-
   it("asks without a name when the studio has none", () => {
     const store = createPurchaseSheetStore(() => on({ place: SAFARI }));
     store.askToOpenApp();
