@@ -1,4 +1,4 @@
-import { canonicalLanguage, localeScript } from "./locale";
+import { canonicalLanguage } from "./locale";
 
 export type TextDirection = "ltr" | "rtl";
 
@@ -57,10 +57,6 @@ const explicitScript = (tag: string): string | undefined => {
 };
 
 const listedDirection = (tag: string): TextDirection => {
-  const script = localeScript(tag);
-  if (script !== undefined) {
-    return RTL_SCRIPTS.has(script) ? "rtl" : "ltr";
-  }
   const [language = ""] = tag.toLowerCase().split("-");
   return RTL_LANGUAGES.has(canonicalLanguage(language)) ? "rtl" : "ltr";
 };
