@@ -8,17 +8,27 @@ export type SuperwallTranslator = {
   locales: readonly string[];
 };
 
-const lookupMessage = (
-  messages: SuperwallMessages | undefined,
-  key: string,
+const lookupSegments = (
+  messages: SuperwallMessages,
+  segments: readonly string[],
 ): string | undefined => {
-  let current: SuperwallMessages | string | undefined = messages;
-  for (const segment of key.split(".")) {
-    if (typeof current !== "object" || current === null) return undefined;
-    current = current[segment];
+  for (let end = segments.length; end > 0; end -= 1) {
+    const key = segments.slice(0, end).join(".");
+    if (!Object.hasOwn(messages, key)) continue;
+    const value = messages[key];
+    if (end === segments.length) {
+      if (typeof value === "string") return value;
+      continue;
+    }
+    if (typeof value !== "object" || value === null) continue;
+    const found = lookupSegments(value, segments.slice(end));
+    if (found !== undefined) return found;
   }
-  return typeof current === "string" ? current : undefined;
+  return undefined;
 };
+
+const lookupMessage = (messages: SuperwallMessages | undefined, key: string): string | undefined =>
+  messages ? lookupSegments(messages, key.split(".")) : undefined;
 
 const interpolate = (template: string, values: SuperwallTranslateValues = {}): string =>
   template.replace(/\{(\w+)\}/g, (match, name: string) =>
