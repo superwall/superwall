@@ -124,6 +124,45 @@ describe("PaywallToasts", () => {
     await act(async () => sheets.settle("completed"));
   });
 
+  it("asks Abandon, Fail or Complete for a Stripe purchase inside an iOS app, which has no sheet", async () => {
+    const sheets = createPurchaseSheetStore(() => ({
+      platform: "iOS",
+      web: false,
+      place: { where: "app", teleported: false },
+      paymentDomains: { stripe: "not_configured" },
+    }));
+    const delegate = createStudioDelegate(undefined, undefined, sheets);
+    render(<PaywallToasts surfaceKey="a/pro" />);
+    const buy = async (choice: string) => {
+      let outcome: string | undefined;
+      await act(async () => {
+        void Promise.resolve(
+          delegate.purchase({ reference: "annual", productId: "test:price_1", variables: {} }),
+        ).then((value) => {
+          outcome = value;
+        });
+      });
+      expect(sheets.getSnapshot()).toBeUndefined();
+      await screen.findAllByRole("button", { name: choice });
+      const asking = screen
+        .getAllByText("annual")
+        .map((pill) => pill.closest("[data-sonner-toast]"))
+        .find(
+          (toast) =>
+            toast instanceof HTMLElement && within(toast).queryAllByRole("button").length > 0,
+        );
+      fireEvent.click(within(asking as HTMLElement).getByRole("button", { name: choice }));
+      await settle();
+      return outcome;
+    };
+
+    expect(await buy("Complete")).toBe("completed");
+    expect(await screen.findByText(/no Stripe keys/)).toBeTruthy();
+    expect(await screen.findByText(/purchase completed\./)).toBeTruthy();
+    expect(await buy("Abandon")).toBe("abandoned");
+    expect(await buy("Fail")).toBe("failed");
+  });
+
   it("asks you whether a restore finds anything", async () => {
     const delegate = mount();
     let outcome: string | undefined;
@@ -420,7 +459,11 @@ describe("PaywallToasts teleports", () => {
 
   it("leaves a teleported purchase to its sheet once the shopper buys in Safari", async () => {
     const tracker = createTeleportTracker();
-    const sheets = createPurchaseSheetStore();
+    const sheets = createPurchaseSheetStore(() => ({
+      platform: "iOS",
+      web: false,
+      place: tracker.getSnapshot(),
+    }));
     const delegate = createStudioDelegate(undefined, tracker, sheets);
     render(<PaywallToasts surfaceKey="a/pro" />);
     await act(async () => {

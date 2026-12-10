@@ -22,7 +22,7 @@ type Reason = (typeof REASONS)[number];
  * Asked after a purchase was abandoned, in the app or in Safari. Each answer
  * offers a checkout that fits it: in the app through the App Store, or on
  * the web, which teleports again (or opens Stripe's hosted page without a
- * teleport).
+ * teleport, which the studio answers with a toast).
  */
 export function ExitSurvey({ from }: { from: "app" | "safari" }) {
   const router = useRouter();

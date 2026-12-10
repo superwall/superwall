@@ -543,7 +543,7 @@ describe("DeviceFrame purchase sheets", () => {
     const outcomes: string[] = [];
     const buy = () =>
       act(async () => {
-        void sheets.open(custom).then((outcome) => outcomes.push(outcome));
+        void sheets.open(custom)?.then((outcome) => outcomes.push(outcome));
       });
 
     await buy();
@@ -573,7 +573,7 @@ describe("DeviceFrame purchase sheets", () => {
     const outcomes: string[] = [];
     const buy = () =>
       act(async () => {
-        void sheets.open(custom).then((outcome) => outcomes.push(outcome));
+        void sheets.open(custom)?.then((outcome) => outcomes.push(outcome));
       });
 
     await buy();
@@ -912,32 +912,18 @@ describe("DeviceFrame switching to Safari", () => {
     expect(screenClass()).not.toContain("sw-switch");
   });
 
-  it("opens Stripe's hosted checkout over the app, and alerts once the app is back", async () => {
+  it("draws nothing for a Stripe purchase inside an iOS app, which only gets a toast", async () => {
     const sheets = createPurchaseSheetStore(() => ({
       platform: "iOS",
       web: false,
       place: { where: "app", teleported: false },
-      appName: "Headless SW",
     }));
-    render(<DeviceFrame {...props} sheets={sheets} theme="dark" />);
+    render(<DeviceFrame {...props} sheets={sheets} />);
     await act(async () => {
-      void sheets.open(stripe);
+      expect(sheets.open(stripe)).toBeUndefined();
     });
-    expect(screen.getByTestId("hosted-checkout")).toBeDefined();
     expect(screen.queryByTestId("purchase-sheet")).toBeNull();
-    expect(screenClass()).toContain("sw-switch-away");
-    expect(screen.getByTestId("status-breadcrumb").textContent).toBe("Headless SW");
-    expect(screen.getByTestId("device-chrome").style.color).toBe("rgba(0, 0, 0, 0.95)");
-
-    await act(async () => sheets.settle("completed"));
-    expect(screenClass()).toContain("sw-switch-arrive");
-    expect(screen.getByTestId("hosted-checkout").dataset.state).toBe("closed");
-    expect(screen.queryByTestId("purchased-alert")).toBeNull();
-    await act(async () => vi.advanceTimersByTime(SWITCH_MS));
     expect(screenClass()).not.toContain("sw-switch");
-    expect(screen.getByTestId("purchased-alert").dataset.sheet).toBe("hosted");
-    await act(async () => vi.advanceTimersByTime(SHEET_CLOSE_MS));
-    expect(screen.queryByTestId("hosted-checkout")).toBeNull();
   });
 
   it("sends the paywall back when the app breadcrumb is tapped, and only in Safari", () => {

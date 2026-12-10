@@ -5,7 +5,8 @@ export default definePaywall({
 
   /**
    * Sold in the iOS app and on the web. In the app a Stripe purchase opens
-   * Stripe's hosted checkout in Safari; on the web Apple Pay opens in the page.
+   * Stripe's hosted checkout in Safari (a toast in the studio); on the web
+   * Apple Pay opens in the page.
    */
   platforms: ["ios", "web"],
 

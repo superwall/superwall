@@ -604,13 +604,15 @@ state, delegate })` answers the handshake, streams variables as a patch, and
     `src/lib/surfaces.ts` is the studio's own domain (`StudioSurface`,
     `StudioSource`) that either host fills in; everything else in `lib/` is
     studio-internal.
-  - **Purchases open pay sheets, never toasts.** `createStudioDelegate().purchase`
+  - **Purchases open pay sheets.** `createStudioDelegate().purchase`
     asks the pane's sheet store (`src/lib/purchaseSheet.ts`, one per pane,
     shaped like `TeleportTracker`), and `DeviceFrame` draws its open sheet
     above the page and below the device chrome. `sheetFor` is the one pure
     picker, and it follows the framework's `checkoutModeFor`: a `custom|` id
-    is the custom store sheet; a Stripe id inside an iOS app is `hosted`
-    (the SDK sends that purchase to Stripe's hosted checkout in Safari), on
+    is the custom store sheet; a Stripe id inside an iOS app is `external`
+    (the SDK sends it to Stripe's hosted checkout in Safari, which the
+    studio does not draw: `open` returns nothing and the delegate asks
+    Abandon / Fail / Complete in a toast, as before the sheets), on
     a teleport's browser place Apple Pay unless the surface's `checkout`
     (`StudioSurface.checkout`, read from the payload's settings by
     `lib/project.ts`) is `sheet`, and on a web surface Apple Pay only with
@@ -618,17 +620,15 @@ state, delegate })` answers the handshake, streams variables as a patch, and
     (`applePayOn` in `lib/host.ts`: on by default for iOS, off for Android,
     the same value the Variables switch shows and the paywall's
     `useApplePay()` hears) or on Android it is the embedded sheet; any other
-    id is the App Store on iOS and Google Play on Android. `hosted` is not a
-    sheet: `HostedCheckout` is Stripe's checkout page in a drawn Safari
-    (`preview/SafariBar.tsx`, Safari's iPhone bar measured from the iOS 27.2
-    simulator), and `DeviceFrame` plays iOS's app switch, captured from the
+    id is the App Store on iOS and Google Play on Android. A teleport's
+    Safari is drawn by `preview/SafariBar.tsx` (Safari's iPhone bar measured
+    from the iOS 27.2 simulator), and `DeviceFrame` plays iOS's app switch, captured from the
     same simulator: the screen leaving shrinks to 0.93 and slides off to
     the left on top, while the one coming forward waits behind it at 0.9
     and grows to full size (`sw-switch-*` in `styles.css`, keyframes taken
     frame by frame from the capture, 680ms (`SWITCH_MS`); the way back is the same
     motion). `DeviceChrome`'s `backTo` draws "◀ App" under the clock once
-    Safari is in front, which goes back too. A teleport uses the same switch
-    (`useAppSwitch`): the page and the app are one iframe, so as the
+    Safari is in front, which goes back too. The switch is `useAppSwitch`: the page and the app are one iframe, so as the
     layout swaps the screen that leaves is frozen (`freezeScreen` clones
     the screen and swaps the iframe for a script-free `srcdoc` copy from
     `lib/pageSnapshot.ts`) and slides away while the live page slides in,
@@ -667,8 +667,8 @@ state, delegate })` answers the handshake, streams variables as a patch, and
     `StudioSource.app`, else "Your App". `Samples.paymentDomains` (the CLI
     reads `/v2/stripe/payment-method-domains`) feeds `paymentDomainWarning`:
     opening Apple Pay or the embedded sheet toasts a warning when a Stripe
-    payment domain is not ready, and every Stripe sheet (hosted checkout
-    included) when the app has no Stripe keys or the check failed (never
+    payment domain is not ready, and every Stripe purchase (the external
+    one's toast included) when the app has no Stripe keys or the check failed (never
     read as set up). Each warning toasts once per pane until a reload;
     absent means nobody checked, so nothing shows. The sheets in `src/components/sheets/` stand
     for what a shopper sees: Apple Pay and the App Store are rebuilt 1:1 from

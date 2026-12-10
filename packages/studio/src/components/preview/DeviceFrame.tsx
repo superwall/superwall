@@ -3,7 +3,6 @@ import type { HostDelegate, HostState } from "@superwall/host";
 import { BrowserChrome } from "./BrowserChrome";
 import { DeviceChrome, duoLayout } from "./DeviceChrome";
 import { HostedIframe } from "./HostedIframe";
-import { HostedCheckout } from "../sheets/HostedCheckout";
 import { OpenAppPrompt } from "../sheets/OpenAppPrompt";
 import { PurchasedAlert } from "../sheets/PurchasedAlert";
 import { PurchaseSheet } from "../sheets/PurchaseSheet";
@@ -51,13 +50,11 @@ const OpenSheet = ({
   theme,
   bottomInset,
   cornerRadius,
-  statusBar,
 }: {
   store: PurchaseSheetStore;
   theme: "light" | "dark";
   bottomInset: number;
   cornerRadius: number | undefined;
-  statusBar: number;
 }) => {
   const sheet = React.useSyncExternalStore(store.subscribe, store.getSnapshot);
   const last = React.useRef(sheet);
@@ -71,19 +68,6 @@ const OpenSheet = ({
   }, [sheet]);
   const visible = sheet ?? (last.current?.id === gone ? undefined : last.current);
   if (visible === undefined) return null;
-  if (visible.kind === "hosted") {
-    return (
-      <HostedCheckout
-        key={visible.id}
-        sheet={visible}
-        onSettle={sheet === undefined ? ignore : store.settle}
-        closing={sheet === undefined}
-        statusBar={statusBar}
-        screenRadius={cornerRadius ?? 0}
-        {...(visible.appName === undefined ? {} : { appName: visible.appName })}
-      />
-    );
-  }
   return (
     <PurchaseSheet
       key={visible.id}
@@ -103,8 +87,7 @@ const NOTHING = () => undefined;
 const usePurchased = (store: PurchaseSheetStore | undefined) =>
   React.useSyncExternalStore(store?.subscribe ?? NO_STORE, store?.getPurchased ?? NOTHING);
 
-const afterSwitch = (purchase: OpenedSheet): boolean =>
-  purchase.kind === "hosted" || purchase.teleported === true;
+const afterSwitch = (purchase: OpenedSheet): boolean => purchase.teleported === true;
 
 const Purchased = ({ store, theme }: { store: PurchaseSheetStore; theme: "light" | "dark" }) => {
   const purchased = usePurchased(store);
@@ -446,21 +429,6 @@ export const DeviceFrame = ({
     },
     preparingRef,
   );
-  const current = React.useSyncExternalStore(
-    sheets?.subscribe ?? NO_STORE,
-    sheets?.getSnapshot ?? NOTHING,
-  );
-  const hostedOpen = current?.kind === "hosted";
-  const [hostedBack, setHostedBack] = React.useState(false);
-  const wasHosted = React.useRef(false);
-  React.useEffect(() => {
-    const was = wasHosted.current;
-    wasHosted.current = hostedOpen;
-    if (!was || hostedOpen) return;
-    setHostedBack(true);
-    const timer = setTimeout(() => setHostedBack(false), reducedMotion() ? 0 : SWITCH_MS);
-    return () => clearTimeout(timer);
-  }, [hostedOpen]);
   const generation = React.useRef(0);
   const [frames, setFrames] = React.useState<Frame[]>([{ src, generation: 0, ready: true }]);
 
@@ -503,10 +471,8 @@ export const DeviceFrame = ({
   };
   const dark = theme === "dark";
   const switchRadius = chrome?.radius ?? 0;
-  const crumb = hostedOpen
-    ? (current.appName ?? "Your App")
-    : (layout !== undefined && !shownBrowser.arriving) ||
-        (shownBrowser.arriving && shownBrowser.back)
+  const crumb =
+    (layout !== undefined && !shownBrowser.arriving) || (shownBrowser.arriving && shownBrowser.back)
       ? backTo
       : undefined;
   const radius = chrome?.duo
@@ -520,7 +486,7 @@ export const DeviceFrame = ({
       className="relative flex-none overflow-hidden bg-background outline outline-foreground/20"
       data-testid="device-frame"
       data-browser={layout ? layout.kind : undefined}
-      data-switch={shownBrowser.arriving || hostedBack ? "arrive" : hostedOpen ? "away" : undefined}
+      data-switch={shownBrowser.arriving ? "arrive" : undefined}
       style={{
         width,
         height,
@@ -530,13 +496,9 @@ export const DeviceFrame = ({
     >
       <div
         className={`absolute inset-0 overflow-hidden bg-background ${
-          hostedOpen
-            ? "sw-switch-away"
-            : hostedBack
-              ? "sw-switch-arrive sw-switch-back"
-              : shownBrowser.arriving
-                ? `sw-switch-arrive ${shownBrowser.back ? "sw-switch-back" : ""}`
-                : ""
+          shownBrowser.arriving
+            ? `sw-switch-arrive ${shownBrowser.back ? "sw-switch-back" : ""}`
+            : ""
         }`}
         ref={screenRef}
         data-testid="device-screen"
@@ -640,7 +602,6 @@ export const DeviceFrame = ({
           store={sheets}
           theme={theme}
           cornerRadius={chrome?.radius}
-          statusBar={chrome?.statusBarHeight ?? 0}
           bottomInset={
             navigationBar > 0 ? navigationBar : chrome?.homeIndicator ? HOME_INDICATOR_INSET : 0
           }
@@ -667,9 +628,9 @@ export const DeviceFrame = ({
             width={width}
             height={height}
             landscape={landscape}
-            theme={hostedOpen ? "light" : theme}
+            theme={theme}
             {...(crumb === undefined ? {} : { backTo: crumb })}
-            {...(!hostedOpen && layout !== undefined && crumb !== undefined
+            {...(layout !== undefined && crumb !== undefined
               ? {
                   onBack: () => setBacks((count) => count + 1),
                 }

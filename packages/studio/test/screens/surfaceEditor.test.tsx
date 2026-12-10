@@ -769,15 +769,8 @@ describe("SurfaceEditor's smaller states", () => {
 
     await send([buy]);
     expect(screen.queryByTestId("purchase-sheet")).toBeNull();
-    expect(screen.getByTestId("hosted-checkout").dataset.state).toBe("open");
-    expect(screen.getByTestId("device-screen").className).toContain("sw-switch-away");
-    expect(screen.getByTestId("status-breadcrumb").textContent).toContain("Your App");
-    expect(screen.queryByRole("button", { name: "Complete" })).toBeNull();
-    await act(async () =>
-      fireEvent.click(screen.getByRole("button", { name: "Pay with Apple Pay" })),
-    );
-    expect(screen.getByTestId("hosted-checkout").dataset.state).toBe("closed");
-    expect(screen.getByTestId("device-screen").className).toContain("sw-switch-arrive");
+    expect(screen.getByTestId("device-screen").className).not.toContain("sw-switch");
+    await act(async () => fireEvent.click(await screen.findByRole("button", { name: "Complete" })));
     expect(replies()).toContain("transaction_complete");
 
     await send([{ event_name: "open_url_external", url: "http://x/", teleport: true }, buy]);

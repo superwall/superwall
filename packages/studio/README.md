@@ -87,10 +87,9 @@ visual editor's example prices for a slot the catalogue cannot price), and
 whatever the Variables panel edits on top. Every edit re-sends only what
 changed; nothing reloads. A purchase opens a simulated pay sheet inside the
 device frame, the one a shopper on that device would see. A Stripe product
-bought inside an iOS app opens Stripe's hosted checkout in Safari: the app
-shrinks and slides away to the left, Safari grows in behind it with "◀ App"
-under the clock and loads the page, and paying or going back plays the same
-motion back to the app. On a
+bought inside an iOS app goes to Stripe's hosted checkout in Safari on a
+device, which the studio does not draw: it asks Abandon, Fail or Complete in
+a toast instead. On a
 teleport page it is Apple Pay (Stripe's sheet when the surface's `checkout` is
 `sheet`), on a web surface Apple Pay when `checkout` is `applePay`; with Apple
 Pay switched off in the Variables panel, or on Android, it is Stripe's

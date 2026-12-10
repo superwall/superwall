@@ -180,6 +180,31 @@ const RESTORE: readonly Choice<"restored" | "failed">[] = [
   },
 ];
 
+const PURCHASE: readonly Choice<"completed" | "abandoned" | "failed">[] = [
+  {
+    label: "Abandon",
+    value: "abandoned",
+    action: "transaction_abandon",
+    tone: "warning",
+    done: "purchase abandoned.",
+  },
+  {
+    label: "Fail",
+    value: "failed",
+    action: "transaction_fail",
+    tone: "warning",
+    done: "purchase failed.",
+  },
+  {
+    label: "Complete",
+    value: "completed",
+    primary: true,
+    action: "transaction_complete",
+    tone: "success",
+    done: "purchase completed.",
+  },
+];
+
 const PERMISSION: readonly Choice<"granted" | "denied">[] = [
   {
     label: "Deny",
@@ -392,8 +417,9 @@ export const createStudioDelegate = (
     purchase: (product) => {
       if (tracker.getSnapshot().where === "browser") teleporting = undefined;
       const outcome = sheets.open(product);
-      const warning = sheets.getSnapshot()?.domainWarning;
+      const warning = sheets.getWarning();
       if (warning !== undefined) showDomainWarning(warning);
+      if (outcome === undefined) return ask("purchase", "purchase", product.reference, PURCHASE);
       return outcome.then((settled) => {
         if (settled !== "completed") showPurchaseOutcome(settled, product.productId);
         return settled;

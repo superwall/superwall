@@ -13,16 +13,18 @@ describe("paymentDomainWarning", () => {
     );
   });
 
-  it("tells a hosted checkout only what reaches it: no keys or no answer, never the domains", () => {
-    expect(paymentDomainWarning({ unreachable: "down" }, "hosted")).toMatch(/Couldn't check/);
-    expect(paymentDomainWarning({ stripe: "not_configured" }, "hosted")).toMatch(/no Stripe keys/);
+  it("tells an external checkout only what reaches it: no keys or no answer, never the domains", () => {
+    expect(paymentDomainWarning({ unreachable: "down" }, "external")).toMatch(/Couldn't check/);
+    expect(paymentDomainWarning({ stripe: "not_configured" }, "external")).toMatch(
+      /no Stripe keys/,
+    );
     expect(
       paymentDomainWarning(
         {
           stripe: "configured",
           domains: [{ domain: "b.superwall.app", livemode: true, ready: false }],
         },
-        "hosted",
+        "external",
       ),
     ).toBeUndefined();
   });

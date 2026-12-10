@@ -1,14 +1,14 @@
 import type { PaymentDomains } from "./contract";
-import type { PurchaseSheetKind } from "./purchaseSheet";
+import type { PurchaseRoute } from "./purchaseSheet";
 
-const ON_STRIPE: ReadonlySet<PurchaseSheetKind> = new Set(["applePay", "embedded", "hosted"]);
-const ON_STRIPE_DOMAINS: ReadonlySet<PurchaseSheetKind> = new Set(["applePay", "embedded"]);
+const ON_STRIPE: ReadonlySet<PurchaseRoute> = new Set(["applePay", "embedded", "external"]);
+const ON_STRIPE_DOMAINS: ReadonlySet<PurchaseRoute> = new Set(["applePay", "embedded"]);
 
 const environment = (livemode: boolean) => (livemode ? "live" : "test");
 
 export const paymentDomainWarning = (
   domains: PaymentDomains | undefined,
-  kind: PurchaseSheetKind,
+  kind: PurchaseRoute,
 ): string | undefined => {
   if (domains === undefined || !ON_STRIPE.has(kind)) return undefined;
   if ("unreachable" in domains) {

@@ -54,9 +54,9 @@ describe("sheetFor", () => {
   });
 
   it("sends a Stripe purchase in an iOS app to Stripe's hosted checkout in Safari", () => {
-    expect(sheetFor(STRIPE, on({}))).toBe("hosted");
-    expect(sheetFor(STRIPE, on({ checkout: "applePay" }))).toBe("hosted");
-    expect(sheetFor(STRIPE, on({ checkout: "sheet", applePayOff: true }))).toBe("hosted");
+    expect(sheetFor(STRIPE, on({}))).toBe("external");
+    expect(sheetFor(STRIPE, on({ checkout: "applePay" }))).toBe("external");
+    expect(sheetFor(STRIPE, on({ checkout: "sheet", applePayOff: true }))).toBe("external");
   });
 
   it("shows Stripe's sheet for a Stripe purchase on Android", () => {
@@ -145,7 +145,7 @@ describe("createPurchaseSheetStore", () => {
     store.acknowledge();
     expect(listener).not.toHaveBeenCalled();
 
-    const outcome = store.open(product(STRIPE));
+    const outcome = store.open(product(CUSTOM));
     const sheet = store.getSnapshot();
     store.settle("completed");
     await expect(outcome).resolves.toBe("completed");
@@ -245,20 +245,23 @@ describe("createPurchaseSheetStore", () => {
       on({ place: SAFARI, paymentDomains: { unreachable: "404" } }),
     );
     void store.open(product(STRIPE));
-    expect(store.getSnapshot()?.domainWarning).toMatch(/Couldn't check/);
+    expect(store.getWarning()).toMatch(/Couldn't check/);
     void store.open(product(STORE));
-    expect(store.getSnapshot()?.domainWarning).toBeUndefined();
+    expect(store.getWarning()).toBeUndefined();
     void store.open(product(STRIPE));
-    expect(store.getSnapshot()?.domainWarning).toBeUndefined();
+    expect(store.getWarning()).toBeUndefined();
   });
 
-  it("warns a hosted Stripe purchase in the app too", () => {
+  it("opens no sheet for a Stripe purchase in an iOS app, but still warns about it", () => {
     const store = createPurchaseSheetStore(() =>
       on({ paymentDomains: { stripe: "not_configured" } }),
     );
-    void store.open(product(STRIPE));
-    expect(store.getSnapshot()?.kind).toBe("hosted");
-    expect(store.getSnapshot()?.domainWarning).toMatch(/no Stripe keys/);
+    const listener = vi.fn();
+    store.subscribe(listener);
+    expect(store.open(product(STRIPE))).toBeUndefined();
+    expect(store.getSnapshot()).toBeUndefined();
+    expect(store.getWarning()).toMatch(/no Stripe keys/);
+    expect(listener).toHaveBeenCalledTimes(1);
   });
 
   it("remembers no purchase that was abandoned or failed", () => {
@@ -274,14 +277,14 @@ describe("createPurchaseSheetStore", () => {
     const store = createPurchaseSheetStore();
     const listener = vi.fn();
     store.subscribe(listener);
-    void store.open(product(STRIPE));
+    void store.open(product(CUSTOM));
     store.settle("completed");
     listener.mockClear();
     store.reset();
     expect(store.getPurchased()).toBeUndefined();
     expect(listener).toHaveBeenCalledTimes(1);
 
-    void store.open(product(STRIPE));
+    void store.open(product(CUSTOM));
     store.settle("completed");
     void store.open(product(CUSTOM));
     expect(store.getPurchased()).toBeUndefined();
@@ -310,9 +313,9 @@ describe("usePurchaseSheets", () => {
     const store = result.current;
     let outcome: Promise<string> | undefined;
     act(() => {
-      outcome = store.open(product(STRIPE));
+      outcome = store.open(product(STORE));
     });
-    expect(store.getSnapshot()?.kind).toBe("hosted");
+    expect(store.getSnapshot()?.kind).toBe("appStore");
 
     rerender({ resetKey: "a#1" });
     expect(result.current).toBe(store);

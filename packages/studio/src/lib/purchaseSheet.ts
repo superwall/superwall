@@ -5,13 +5,7 @@ import type { StudioCheckout } from "./surfaces";
 import { paymentDomainWarning } from "./paymentDomains";
 import type { PreviewPlace, TeleportTracker } from "./teleport";
 
-export type PurchaseSheetKind =
-  | "applePay"
-  | "embedded"
-  | "hosted"
-  | "appStore"
-  | "playStore"
-  | "customStore";
+export type PurchaseSheetKind = "applePay" | "embedded" | "appStore" | "playStore" | "customStore";
 
 export type PurchaseSheetContext = {
   platform: "iOS" | "Android";
@@ -32,13 +26,14 @@ export type PurchaseSheet = {
   wallet?: boolean;
   inBrowser?: boolean;
   teleported?: boolean;
-  domainWarning?: string;
 };
 
 const STRIPE_PRODUCT = /^(stripe\|)?(test|live):price_[^:]+/;
 const CUSTOM_PRODUCT = /^custom\|.+/;
 
-export const sheetFor = (productId: string, context: PurchaseSheetContext): PurchaseSheetKind => {
+export type PurchaseRoute = PurchaseSheetKind | "external";
+
+export const sheetFor = (productId: string, context: PurchaseSheetContext): PurchaseRoute => {
   if (CUSTOM_PRODUCT.test(productId)) return "customStore";
   if (STRIPE_PRODUCT.test(productId)) {
     const ios = context.platform === "iOS";
@@ -47,7 +42,7 @@ export const sheetFor = (productId: string, context: PurchaseSheetContext): Purc
       return context.checkout === "sheet" || !wallet ? "embedded" : "applePay";
     }
     if (context.web) return wallet && context.checkout === "applePay" ? "applePay" : "embedded";
-    return ios ? "hosted" : "embedded";
+    return ios ? "external" : "embedded";
   }
   return context.platform === "Android" ? "playStore" : "appStore";
 };
@@ -56,12 +51,13 @@ export type OpenAppPrompt = { id: number; appName?: string };
 
 export type PurchaseSheetStore = {
   getSnapshot: () => PurchaseSheet | undefined;
+  getWarning: () => string | undefined;
   getPrompt: () => OpenAppPrompt | undefined;
   askToOpenApp: () => void;
   answerPrompt: () => void;
   getPurchased: () => PurchaseSheet | undefined;
   subscribe: (listener: () => void) => () => void;
-  open: (product: HostProduct) => Promise<PurchaseOutcome>;
+  open: (product: HostProduct) => Promise<PurchaseOutcome> | undefined;
   settle: (outcome: PurchaseOutcome) => void;
   acknowledge: () => void;
   placeChanged: (place: PreviewPlace) => void;
@@ -83,6 +79,7 @@ export const createPurchaseSheetStore = (
   let answer: ((outcome: PurchaseOutcome) => void) | undefined;
   let opened = 0;
   let prompt: OpenAppPrompt | undefined;
+  let warning: string | undefined;
   const warned = new Set<string>();
   const listeners = new Set<() => void>();
   const notify = () => {
@@ -107,6 +104,7 @@ export const createPurchaseSheetStore = (
   };
   return {
     getSnapshot: () => sheet,
+    getWarning: () => warning,
     getPrompt: () => prompt,
     askToOpenApp: () => {
       const appName = context().appName;
@@ -129,9 +127,14 @@ export const createPurchaseSheetStore = (
       const current = context();
       opened += 1;
       const kind = sheetFor(product.productId, current);
-      const warning = paymentDomainWarning(current.paymentDomains, kind);
-      const domainWarning = warning === undefined || warned.has(warning) ? undefined : warning;
+      const found = paymentDomainWarning(current.paymentDomains, kind);
+      const domainWarning = found === undefined || warned.has(found) ? undefined : found;
       if (domainWarning !== undefined) warned.add(domainWarning);
+      warning = domainWarning;
+      if (kind === "external") {
+        notify();
+        return undefined;
+      }
       sheet = {
         id: opened,
         kind,
@@ -141,7 +144,6 @@ export const createPurchaseSheetStore = (
         ...(current.web || current.place.where === "browser" ? { inBrowser: true } : {}),
         ...(!current.web && current.place.where === "browser" ? { teleported: true } : {}),
         ...(current.appName === undefined ? {} : { appName: current.appName }),
-        ...(domainWarning === undefined ? {} : { domainWarning }),
       };
       const outcome = new Promise<PurchaseOutcome>((resolve) => {
         answer = resolve;
