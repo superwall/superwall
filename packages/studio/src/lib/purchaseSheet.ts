@@ -189,7 +189,10 @@ export const createPurchaseSheetStore = (
       notify();
     },
     placeChanged: (place) => {
-      if (place.where === "app") answerPrompt();
+      if (place.where === "app") {
+        answerPrompt();
+        if (sheet?.teleported === true) settle("abandoned");
+      }
       if (place.where !== "app" || inSafari === undefined) return;
       purchased = inSafari;
       inSafari = undefined;

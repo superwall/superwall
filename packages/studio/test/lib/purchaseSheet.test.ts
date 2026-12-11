@@ -269,6 +269,18 @@ describe("createPurchaseSheetStore", () => {
     expect(listener).toHaveBeenCalledTimes(1);
   });
 
+  it("abandons a teleported purchase still open when the shopper returns to the app", async () => {
+    let place: PreviewPlace = SAFARI;
+    const store = createPurchaseSheetStore(() => on({ place }));
+    const outcome = store.open(product(STRIPE));
+    expect(store.getSnapshot()?.teleported).toBe(true);
+    place = IN_APP;
+    store.placeChanged(IN_APP);
+    await expect(outcome).resolves.toBe("abandoned");
+    expect(store.getSnapshot()).toBeUndefined();
+    expect(store.getPurchased()).toBeUndefined();
+  });
+
   it("asks Safari's Open prompt, named for the app, until it is answered or the shopper leaves", () => {
     const store = createPurchaseSheetStore(() => on({ place: SAFARI, appName: "Headless SW" }));
     const listener = vi.fn();

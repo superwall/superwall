@@ -135,6 +135,7 @@ export const IosPanel = ({
         right: IOS_SHEET_INSET,
         bottom: IOS_SHEET_INSET,
         height,
+        maxHeight: `calc(100% - ${IOS_SHEET_INSET + 48}px)`,
         borderRadius: `${IOS_SHEET_TOP_RADIUS}px ${IOS_SHEET_TOP_RADIUS}px ${iosSheetBottomRadius(screenRadius)}px ${iosSheetBottomRadius(screenRadius)}px`,
         background: palette.sheet,
         color: palette.label,
@@ -142,7 +143,7 @@ export const IosPanel = ({
         boxShadow: "0 0 24px rgba(0, 0, 0, 0.12)",
       }}
     >
-      <div ref={content} className="relative flex shrink-0 flex-col">
+      <div ref={content} className="relative flex min-h-0 flex-col overflow-y-auto">
         {children}
       </div>
       {footer !== undefined && <div className="absolute inset-x-0 bottom-0">{footer}</div>}
