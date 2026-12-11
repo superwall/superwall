@@ -336,7 +336,23 @@ function mergeLocks(
   if (Object.keys(products).length > 0) merged.products = products;
   const campaigns = { ...other.campaigns, ...own.campaigns };
   if (Object.keys(campaigns).length > 0) merged.campaigns = campaigns;
-  const sandboxes = { ...other.sandboxes, ...own.sandboxes };
+  const sandboxes: NonNullable<LockFile["sandboxes"]> = { ...other.sandboxes };
+  for (const [name, mine] of Object.entries(own.sandboxes ?? {})) {
+    const theirs = sandboxes[name];
+    sandboxes[name] =
+      theirs === undefined
+        ? mine
+        : {
+            ...theirs,
+            ...mine,
+            apps: { ...theirs.apps, ...mine.apps },
+            keys: { ...theirs.keys, ...mine.keys },
+            paywalls: { ...theirs.paywalls, ...mine.paywalls },
+            funnels: { ...theirs.funnels, ...mine.funnels },
+            ...(theirs.products || mine.products ? { products: { ...theirs.products, ...mine.products } } : {}),
+            ...(theirs.campaigns || mine.campaigns ? { campaigns: { ...theirs.campaigns, ...mine.campaigns } } : {}),
+          };
+  }
   if (Object.keys(sandboxes).length > 0) merged.sandboxes = sandboxes;
 
   return formatLock(merged);

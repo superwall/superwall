@@ -15,13 +15,13 @@ export interface SelectedSandbox {
 export async function currentBranch(dir: string, env: NodeJS.ProcessEnv = process.env): Promise<string | undefined> {
   try {
     const { stdout } = await run("git", ["symbolic-ref", "--quiet", "HEAD"], { cwd: dir });
-    const branch = stdout.trim();
+    const branch = stdout.replace(/\r?\n$/, "");
     if (branch.startsWith("refs/heads/")) return branch.slice("refs/heads/".length);
   } catch (error) {
     if (!gitHasNoAnswer(error)) throw error;
   }
-  const ci = env.GITHUB_HEAD_REF?.trim();
-  return ci ? ci : undefined;
+  const ci = env.GITHUB_HEAD_REF;
+  return ci !== undefined && ci.trim() !== "" ? ci : undefined;
 }
 
 export function selectSandbox(
