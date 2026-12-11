@@ -187,9 +187,7 @@ export const currentBranch = (
     const branch = execFileSync("git", ["symbolic-ref", "--quiet", "HEAD"], {
       cwd: dir,
       env: Object.fromEntries(
-        Object.entries(process.env).filter(
-          ([key]) => !key.startsWith("GIT_") || key === "GIT_SSH_COMMAND",
-        ),
+        Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")),
       ),
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],

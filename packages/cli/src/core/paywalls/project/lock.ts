@@ -208,7 +208,12 @@ const readSandboxes = (value: unknown): Record<string, SandboxState> => {
   if (!isRecord(value)) return sandboxes;
   for (const [name, candidate] of Object.entries(value)) {
     const sandbox = readSandbox(candidate);
-    if (sandbox) Object.defineProperty(sandboxes, name, { value: sandbox, enumerable: true, writable: true, configurable: true });
+    if (!sandbox) {
+      throw new Error(
+        `superwall.lock has a damaged entry for sandbox "${name}" — fix it or restore it from git, so this branch never falls back to production.`,
+      );
+    }
+    Object.defineProperty(sandboxes, name, { value: sandbox, enumerable: true, writable: true, configurable: true });
   }
   return sandboxes;
 };

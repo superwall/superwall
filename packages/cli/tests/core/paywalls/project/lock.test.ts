@@ -272,7 +272,7 @@ test("a screen origin with an unknown framework or no path is dropped", () => {
   });
 });
 
-test("sandboxes round-trip through superwall.lock, and malformed ones are dropped", () => {
+test("sandboxes round-trip through superwall.lock, and a damaged one is refused, never dropped", () => {
   const dir = scaffold();
   const state = {
     id: "sbx_1",
@@ -289,8 +289,14 @@ test("sandboxes round-trip through superwall.lock, and malformed ones are droppe
 
   const file = path.join(dir, "superwall.lock");
   const raw = JSON.parse(fs.readFileSync(file, "utf8"));
-  raw.sandboxes.broken = { id: 4 };
+  raw.sandboxes.broken = { id: "sbx_3", projectId: 72, apps: { ios: "201" } };
+  fs.writeFileSync(file, JSON.stringify(raw));
+  assert.throws(() => readLock(dir), /damaged entry for sandbox "broken"/);
+  delete raw.sandboxes.broken;
   raw.sandboxes.junk = "x";
+  fs.writeFileSync(file, JSON.stringify(raw));
+  assert.throws(() => readLock(dir), /damaged entry for sandbox "junk"/);
+  delete raw.sandboxes.junk;
   raw.sandboxes.bare = { id: "sbx_2", projectId: "71", apps: { ios: 1, android: "1102" }, keys: "x" };
   fs.writeFileSync(file, JSON.stringify(raw));
   assert.deepEqual(Object.keys(readLock(dir).sandboxes ?? {}), ["feat/onboarding", "bare"]);

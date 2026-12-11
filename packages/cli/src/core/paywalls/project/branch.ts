@@ -6,7 +6,7 @@ import { readLock, type LockFile, type SandboxState } from "./lock";
 const run = promisify(execFile);
 
 export const gitEnv = (env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv =>
-  Object.fromEntries(Object.entries(env).filter(([key]) => !key.startsWith("GIT_") || key === "GIT_SSH_COMMAND"));
+  Object.fromEntries(Object.entries(env).filter(([key]) => !key.startsWith("GIT_")));
 
 export class SandboxSelectionError extends Error {}
 
