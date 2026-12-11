@@ -143,6 +143,39 @@ Commands resolve the framework from `<cwd>/superwall/` first, then `<cwd>`,
 so they work from the host root and from inside the directory alike; `.env` is
 read from both, the project's own file winning.
 
+## Setup as code and sandboxes
+
+Beyond paywalls, the whole setup an app sees can live in files, and a git
+branch gets a Superwall **sandbox**: production is main, a sandbox is a branch.
+The repository is the version store; Superwall mirrors it, not a second git.
+
+- `superwall/campaigns/<id>/campaign.ts` — `defineCampaign`: placements,
+  audiences in match order (each with a stable `id`, a `rule` in the API's
+  `rule_conditions` shape, `variants` naming paywall directories or a
+  `holdout`). Identity is the directory name.
+- `superwall/products/<name>.ts` — `defineProduct`: the store identifier,
+  store, price, subscription and the entitlements it grants, inline. The file
+  name is local; the identifier is a field (Stripe ids contain colons).
+- Mistakes (a variant naming a missing paywall, percentages not 100, a
+  duplicate audience id, one placement in two campaigns) are diagnostics naming
+  the file: `superwall build` warns, `push` refuses.
+- `superwall.lock` gains a `sandboxes` section per sandbox (id, apps and
+  public keys per platform, paywall bindings, campaign and product ids with a
+  digest so an unchanged file sends nothing). Production stays the top-level
+  section.
+- The current sandbox is the one named after the git branch (CI:
+  `GITHUB_HEAD_REF`); `--sandbox <name>` overrides. With one, `push`,
+  `publish`, `promote`, studio actions and the dev device manifest write to
+  it and never to production; with none they behave as before. There is no
+  flag to force production from a sandbox branch.
+- `superwall sandbox create|list|delete`, `superwall push` (products, then
+  paywalls, then campaigns — only what the lock says the files own),
+  `superwall import [campaign|product <id>]` (existing setup to files), and
+  `superwall deploy [--dry-run] [--json] [--yes]` (the platform's sandbox diff,
+  refused on conflicts, confirmed, merged with the git revision, lock moved to
+  production's ids). The platform copies, diffs and merges; the CLI has no
+  fallback. `examples/setup-as-code` is the reference.
+
 ## Repository layout
 
 `artifacts/starter` is what `superwall artifacts create` downloads: a project for
