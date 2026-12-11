@@ -430,20 +430,8 @@ export async function pushCampaigns(
   };
   for (const { id, definition } of input.campaigns) {
     let pushedAny = false;
-    const boundPlatforms = Object.keys(
-      readTarget(input.superwallDir, input.sandbox).campaigns?.[id] ?? {},
-    );
     for (const [platform, applicationId] of Object.entries(input.apps)) {
-      if (
-        boundPlatforms.length > 0 &&
-        !boundPlatforms.includes(platform) &&
-        !input.explicitPlatforms?.includes(platform)
-      ) {
-        say(
-          `campaigns/${id} stays on ${boundPlatforms.join(", ")}: it is not bound on ${platform}`,
-        );
-        continue;
-      }
+      if (definition.platforms !== undefined && !(definition.platforms as readonly string[]).includes(platform)) continue;
       const target = readTarget(input.superwallDir, input.sandbox);
       const paywallOf: PaywallOf = (surfaceId) =>
         target.paywalls[surfaceId]?.[platform]?.paywallId ??

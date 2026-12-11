@@ -151,6 +151,11 @@ export type CampaignDefinition = {
   name?: string;
   /** Internal notes shown with the campaign on Superwall. Default: none. */
   notes?: string;
+  /**
+   * The platforms this campaign serves. Default: all of them. Two campaigns may
+   * share a placement when their platforms do not overlap.
+   */
+  platforms?: readonly ("ios" | "android" | "web")[];
   placements: readonly CampaignPlacement[];
   /**
    * The audiences, in the order they are matched: a user gets the first one

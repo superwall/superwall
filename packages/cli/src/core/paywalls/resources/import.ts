@@ -302,7 +302,7 @@ async function importCampaigns(api: SuperwallApi, input: ImportInput, report: Im
     for (const binding of Object.values(byPlatform)) owned.set(binding.id, campaign);
   }
   const taken = new Set(Object.keys(target.campaigns ?? {}));
-  const fresh = new Map<string, { id: string; source: string; platforms: Set<string> }>();
+  const fresh = new Map<string, { id: string; source: string; platforms: Set<string>; definition: CampaignDefinitionShape }>();
   const dir = path.join(input.superwallDir, "campaigns");
 
   for (const [platform, applicationId] of Object.entries(target.apps)) {
@@ -350,9 +350,13 @@ async function importCampaigns(api: SuperwallApi, input: ImportInput, report: Im
       writeNew(file, source);
       writeCampaignState(input.superwallDir, id, platform, binding, input.sandbox);
       taken.add(id);
-      fresh.set(id, { id, source, platforms: new Set([platform]) });
+      fresh.set(id, { id, source, platforms: new Set([platform]), definition: converted.definition });
       report.imported.push({ kind: "campaign", id, file: `campaigns/${id}/campaign.ts`, platforms: [platform] });
     }
+  }
+  for (const entry of fresh.values()) {
+    const platforms = [...entry.platforms] as NonNullable<CampaignDefinitionShape["platforms"]>;
+    fs.writeFileSync(path.join(dir, entry.id, "campaign.ts"), campaignSource({ ...entry.definition, platforms }));
   }
 }
 

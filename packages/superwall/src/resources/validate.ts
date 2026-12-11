@@ -300,6 +300,13 @@ const placementProblems = (placements: unknown, events: string[]): string[] => {
   return problems;
 };
 
+const PLATFORM_NAMES = ["ios", "android", "web"];
+
+const platformsOf = (definition: unknown): string[] =>
+  isRecord(definition) && Array.isArray(definition.platforms)
+    ? definition.platforms.filter((p): p is string => typeof p === "string")
+    : PLATFORM_NAMES;
+
 const campaignProblems = (
   definition: unknown,
   lookup: PaywallLookup,
@@ -316,6 +323,13 @@ const campaignProblems = (
   }
   if (definition.notes !== undefined && typeof definition.notes !== "string")
     problems.push("notes must be text");
+  if (
+    definition.platforms !== undefined &&
+    (!Array.isArray(definition.platforms) ||
+      definition.platforms.length === 0 ||
+      definition.platforms.some((p: unknown) => typeof p !== "string" || !PLATFORM_NAMES.includes(p)))
+  )
+    problems.push(`platforms must list at least one of ${PLATFORM_NAMES.join(", ")}`);
   problems.push(...placementProblems(definition.placements, events));
   if (!Array.isArray(definition.audiences) || definition.audiences.length === 0) {
     problems.push("audiences needs at least one audience");
@@ -405,16 +419,25 @@ export const validateResources = (
   const diagnostics: string[] = [];
   const lookup = paywallLookup(surfaces);
   const placementOwners = new Map<string, string[]>();
+  const placementPlatforms = new Map<string, { owner: string; platforms: string[] }[]>();
   const checkedCampaigns: CheckedCampaign[] = [];
   for (const campaign of campaigns) {
     const label = `campaigns/${campaign.id}/campaign.ts`;
     const events: string[] = [];
     const problems = campaignProblems(campaign.definition, lookup, events);
-    for (const event of events)
-      placementOwners.set(event, [
-        ...(placementOwners.get(event) ?? []),
-        `campaigns/${campaign.id}`,
-      ]);
+    for (const event of events) {
+      const owner = `campaigns/${campaign.id}`;
+      const rows = placementPlatforms.get(event) ?? [];
+      const platforms = platformsOf(campaign.definition);
+      const overlapping = rows.filter((row) => row.platforms.some((p) => platforms.includes(p)));
+      if (overlapping.length > 0) {
+        placementOwners.set(event, [
+          ...new Set([...(placementOwners.get(event) ?? overlapping.map((r) => r.owner)), ...overlapping.map((r) => r.owner), owner]),
+        ]);
+      }
+      rows.push({ owner, platforms });
+      placementPlatforms.set(event, rows);
+    }
     if (problems.length > 0) {
       diagnostics.push(report(label, problems));
       continue;

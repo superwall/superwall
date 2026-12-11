@@ -121,6 +121,7 @@ export interface ProductDefinitionShape {
 export interface CampaignDefinitionShape {
   name?: string;
   notes?: string;
+  platforms?: readonly ("ios" | "android" | "web")[];
   placements: readonly (string | { event: string; enabled?: boolean })[];
   audiences: readonly {
     id: string;

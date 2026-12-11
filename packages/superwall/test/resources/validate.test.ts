@@ -423,3 +423,21 @@ describe("validateResources", () => {
     expect(result.diagnostics).toEqual([]);
   });
 });
+
+describe("campaign platforms", () => {
+  const audience = { id: "all", variants: [{ holdout: true as const, percentage: 100 }] };
+  const campaign = (id: string, platforms?: ("ios" | "android" | "web")[]) => ({
+    id,
+    definition: defineCampaign({ ...(platforms ? { platforms } : {}), placements: ["p"], audiences: [audience] }),
+  });
+
+  it("lets disjoint platforms share a placement and flags overlapping ones", () => {
+    expect(validateResources(surfaces, [campaign("a", ["ios"]), campaign("b", ["android"])], []).diagnostics).toEqual([]);
+    expect(validateResources(surfaces, [campaign("a", ["ios"]), campaign("b")], []).diagnostics.join()).toMatch(/placement "p"/);
+  });
+
+  it("rejects an unknown or empty platform list", () => {
+    const bad = { id: "x", definition: { placements: ["p"], audiences: [audience], platforms: [] } };
+    expect(validateResources(surfaces, [bad], []).diagnostics.join()).toMatch(/platforms must list/);
+  });
+});
