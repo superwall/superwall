@@ -544,7 +544,7 @@ const StudioForm = ({ reference, product, callbacks, children }: StudioFormProps
       ...purchaseOptions
     } = callbacks.current;
     try {
-      const result = await purchase(reference, purchaseOptions);
+      const result = await purchase(reference as ProductReference, purchaseOptions);
       const status =
         result.status === "completed" || result.status === "failed" ? result.status : "abandoned";
       return { status, product };
