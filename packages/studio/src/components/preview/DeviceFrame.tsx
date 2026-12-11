@@ -3,7 +3,6 @@ import type { HostDelegate, HostState } from "@superwall/host";
 import { BrowserChrome } from "./BrowserChrome";
 import { DeviceChrome, duoLayout } from "./DeviceChrome";
 import { HostedIframe } from "./HostedIframe";
-import { OpenAppPrompt } from "../sheets/OpenAppPrompt";
 import { PurchasedAlert } from "../sheets/PurchasedAlert";
 import { PurchaseSheet } from "../sheets/PurchaseSheet";
 import type { BrowserLayout, DeviceChromeSpec } from "../../lib/devices";
@@ -117,45 +116,6 @@ const Purchased = ({ store, theme }: { store: PurchaseSheetStore; theme: "light"
       theme={theme}
       closing={purchased === undefined}
       onOk={store.acknowledge}
-    />
-  );
-};
-
-const usePrompt = (store: PurchaseSheetStore) =>
-  React.useSyncExternalStore(store.subscribe, store.getPrompt);
-
-const AskToOpenApp = ({
-  store,
-  theme,
-  top,
-  bottom,
-  onOpen,
-  onCancel,
-}: {
-  store: PurchaseSheetStore;
-  theme: "light" | "dark";
-  top: number;
-  bottom: number;
-  onOpen: () => void;
-  onCancel: () => void;
-}) => {
-  const prompt = usePrompt(store);
-  if (prompt === undefined) return null;
-  return (
-    <OpenAppPrompt
-      key={prompt.id}
-      theme={theme}
-      top={top}
-      bottom={bottom}
-      {...(prompt.appName === undefined ? {} : { appName: prompt.appName })}
-      onOpen={() => {
-        store.answerPrompt();
-        onOpen();
-      }}
-      onCancel={() => {
-        store.answerPrompt();
-        onCancel();
-      }}
     />
   );
 };
@@ -608,19 +568,6 @@ export const DeviceFrame = ({
         />
       )}
       {sheets && <Purchased store={sheets} theme={theme} />}
-      {sheets && layout && (
-        <AskToOpenApp
-          store={sheets}
-          theme={theme}
-          top={layout.top}
-          bottom={layout.bottom}
-          onOpen={() => setBacks((count) => count + 1)}
-          onCancel={() => {
-            if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-            liveFrameOf(pageRef.current)?.contentWindow?.focus();
-          }}
-        />
-      )}
       {chrome && (
         <div className="pointer-events-none absolute inset-0" style={{ width, height, zIndex: 2 }}>
           <DeviceChrome

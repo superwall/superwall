@@ -95,24 +95,14 @@ Apple Pay when `checkout` is `applePay`, the App Store sheet for a store
 product on iOS and the Google Play sheet on Android. Everything else (Stripe's
 embedded sheet, Apple Pay switched off or on Android, a Stripe elements form,
 a `custom|` product) asks in the same toast, since those checkouts are the
-customer's own or Stripe's web pages. A `<StripeCheckout>` form in the studio
-is ready at once and its `<PurchaseButton>` hands the purchase to that toast;
-Stripe's own fields render nothing there. Paying sends `transaction_complete`
+customer's own or Stripe's web pages. Paying sends `transaction_complete`
 (and `freeTrial_start` with a trial), closing the sheet `transaction_abandon`.
 An abandoned or failed purchase also shows a toast naming the product.
 Google Play's sheet can fail: tap its payment method for the declining test
 card. Apple Pay and the App Store have no such control on a device, so they
 never fail here. A purchase made in Safari (a teleport page or a web surface)
 ends in that page's own state: the teleport success screen, or straight back
-to the app with `completion: "direct"`. How Safari gets back to the app is
-switchable under Variables › App › `returnLink` and starts on a universal
-link: a tapped Return to App or Back opens the app at once through a
-universal link, while `completion: "direct"` always shows Safari's "Open this
-page in “App”?" prompt after paying, since no tap opened the link. A URL
-scheme alone shows that prompt every time, and with neither the
-success screen has no Return to App button and Back stays on the page. When
-the bound iOS app's settings have only a URL scheme or nothing, the first
-teleport purchase says so in a toast. Back in the app after a teleport
+to the app with `completion: "direct"`. Back in the app after a teleport
 purchase, the "You’re all set." alert shows there. The "◀ App" breadcrumb
 under the clock
 in Safari goes back to the app, named after the bound app. Opening Apple

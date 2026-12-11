@@ -69,7 +69,6 @@ import {
   SCREEN_FRAMEWORK_LABEL,
   type CompareTarget,
   type Samples,
-  type ReturnLink,
   type StudioActionName,
   type StudioPresentation,
   type StudioSource,
@@ -94,17 +93,6 @@ const initialDeviceId = (): string => {
 const APPLE_PAY_HINT =
   "Simulates Apple Pay for useApplePay() and the pay sheets. On by default on iOS.";
 
-const RETURN_LINK_PATH = "app.returnLink";
-
-const RETURN_LINK_OPTIONS = [
-  { value: "universal", label: "Universal link" },
-  { value: "scheme", label: "URL scheme only" },
-  { value: "none", label: "None" },
-] as const;
-
-const RETURN_LINK_HINT =
-  "How Safari opens your app after a teleport. A universal link opens it at once, a URL scheme asks “Open in App?” first, and with neither the shopper can’t get back. Starts on a universal link; a toast says when your app’s settings can’t do that.";
-
 const PAYMENT_DOMAINS_PATH = "app.paymentDomains";
 
 const PAYMENT_DOMAIN_OPTIONS = [
@@ -120,18 +108,6 @@ const PAYMENT_DOMAINS_HINT =
 
 const isPaymentDomainSetting = (value: unknown): value is PaymentDomainSetting =>
   PAYMENT_DOMAIN_OPTIONS.some((option) => option.value === value);
-
-const isReturnLink = (value: unknown): value is ReturnLink =>
-  RETURN_LINK_OPTIONS.some((option) => option.value === value);
-
-export const withReturnLink = (src: string, link: ReturnLink): string => {
-  if (link === "universal") return src;
-  const url = new URL(src, "http://studio.invalid");
-  url.searchParams.set("sw_return_link", link);
-  return url.origin === "http://studio.invalid"
-    ? `${url.pathname}${url.search}${url.hash}`
-    : url.toString();
-};
 
 const STEPPER =
   "flex w-8 items-center justify-center outline-none transition-colors duration-hover hover:bg-accent focus-visible:bg-accent hover:[&>svg]:filter-none focus-visible:[&>svg]:filter-none";
@@ -446,15 +422,11 @@ export const SurfaceEditor = ({
     screenWidth: reminderScreen.width,
     app: source.app ?? { name: surface.project ?? source.title },
   };
-  const sampledReturnLink: ReturnLink = "universal";
-  const returnLink = isReturnLink(edited.app?.returnLink)
-    ? edited.app.returnLink
-    : sampledReturnLink;
   const paymentDomains = simulatedPaymentDomains(
     isPaymentDomainSetting(edited.app?.paymentDomains) ? edited.app.paymentDomains : "app",
     samples.paymentDomains,
   );
-  const previewSrc = withReturnLink(source.previewUrl(surface), returnLink);
+  const previewSrc = source.previewUrl(surface);
   const local = usePreviewPlace(`${previewSrc}#${reloadKey}`);
   const comparing = usePreviewPlace(`${previewSrc}|${compareKeyOf(compareWith)}#${reloadKey}`);
   const compareWeb =
@@ -471,7 +443,6 @@ export const SurfaceEditor = ({
     ...(appName === undefined ? {} : { appName }),
     ...(appIcon === undefined ? {} : { appIcon }),
     ...(paymentDomains === undefined ? {} : { paymentDomains }),
-    ...(samples.returnLink === undefined ? {} : { appReturnLink: samples.returnLink }),
   });
   const compareCheckout =
     compareWith?.type === "surface" ? compareWith.surface.checkout : surface.checkout;
@@ -486,7 +457,6 @@ export const SurfaceEditor = ({
       ...(appName === undefined ? {} : { appName }),
       ...(appIcon === undefined ? {} : { appIcon }),
       ...(paymentDomains === undefined ? {} : { paymentDomains }),
-      ...(samples.returnLink === undefined ? {} : { appReturnLink: samples.returnLink }),
     },
   );
   const delegate = useStudioDelegate(reminder, local.tracker, localSheets, recordWrites);
@@ -665,7 +635,7 @@ export const SurfaceEditor = ({
           }
         : {
             label: nameOf(compareWith.surface),
-            src: withReturnLink(source.previewUrl(compareWith.surface), returnLink),
+            src: source.previewUrl(compareWith.surface),
             title: `${nameOf(compareWith.surface)} preview`,
           });
 
@@ -695,12 +665,6 @@ export const SurfaceEditor = ({
       }).map((row) => (row.path === APPLE_PAY_PATH ? { ...row, hint: APPLE_PAY_HINT } : row)),
       app: [
         {
-          path: RETURN_LINK_PATH,
-          value: sampledReturnLink,
-          hint: RETURN_LINK_HINT,
-          options: RETURN_LINK_OPTIONS,
-        },
-        {
           path: PAYMENT_DOMAINS_PATH,
           value: "app",
           hint: PAYMENT_DOMAINS_HINT,
@@ -721,7 +685,6 @@ export const SurfaceEditor = ({
     frameDevice,
     surface.products,
     sheetPlatform,
-    sampledReturnLink,
   ]);
 
   const missingProducts = React.useMemo(() => {

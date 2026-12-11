@@ -82,6 +82,24 @@ describe("AppStoreSheet", () => {
     expect(onSettle).toHaveBeenCalledExactlyOnceWith("completed");
   });
 
+  it("shows the icon grid once the app's icon fails to load", () => {
+    render(
+      <AppStoreSheet
+        sheet={sheetOf(ANNUAL)}
+        appName="Acme"
+        appIcon="https://cdn.test/acme.png"
+        now={NOW}
+        onSettle={vi.fn()}
+      />,
+    );
+    expect(screen.queryByTestId("app-icon-grid")).toBeNull();
+    const icon = screen
+      .getByTestId("app-icon")
+      .querySelector("img[src='https://cdn.test/acme.png']:not([aria-hidden])");
+    fireEvent.error(icon as Element);
+    expect(screen.getByTestId("app-icon-grid")).toBeTruthy();
+  });
+
   it("abandons when closed", () => {
     const onSettle = vi.fn();
     render(<AppStoreSheet sheet={sheetOf(ANNUAL)} theme="dark" onSettle={onSettle} />);

@@ -1,6 +1,6 @@
 import * as React from "react";
 import type { HostProduct, PurchaseOutcome } from "@superwall/host";
-import type { PaymentDomains, ReturnLink } from "./contract";
+import type { PaymentDomains } from "./contract";
 import type { StudioCheckout } from "./surfaces";
 import { paymentDomainWarning } from "./paymentDomains";
 import type { PreviewPlace, TeleportTracker } from "./teleport";
@@ -18,7 +18,6 @@ export type PurchaseSheetContext = {
   appName?: string;
   appIcon?: string;
   paymentDomains?: PaymentDomains;
-  appReturnLink?: ReturnLink;
 };
 
 export type PurchaseSheet = {
@@ -59,20 +58,9 @@ export const sheetFor = (productId: string, context: PurchaseSheetContext): Purc
   return DRAWN.has(checkout) ? (checkout as PurchaseSheetKind) : "external";
 };
 
-const RETURN_LINK_WARNING: Partial<Record<ReturnLink, string>> = {
-  scheme:
-    "This app has only a URL scheme, so on a device Safari asks to open it before returning. Pick “URL scheme only” under Variables › App › returnLink to see it.",
-  none: "This app has no universal link or URL scheme in its settings, so on a device Safari can't return to it after a purchase. Pick “None” under Variables › App › returnLink to see it.",
-};
-
-export type OpenAppPrompt = { id: number; appName?: string };
-
 export type PurchaseSheetStore = {
   getSnapshot: () => PurchaseSheet | undefined;
   getWarnings: () => readonly string[];
-  getPrompt: () => OpenAppPrompt | undefined;
-  askToOpenApp: () => void;
-  answerPrompt: () => void;
   getPurchased: () => PurchaseSheet | undefined;
   subscribe: (listener: () => void) => () => void;
   open: (product: HostProduct) => Promise<PurchaseOutcome> | undefined;
@@ -96,7 +84,6 @@ export const createPurchaseSheetStore = (
   let inSafari: PurchaseSheet | undefined;
   let answer: ((outcome: PurchaseOutcome) => void) | undefined;
   let opened = 0;
-  let prompt: OpenAppPrompt | undefined;
   let warnings: readonly string[] = [];
   const warned = new Set<string>();
   let warnedFor = "";
@@ -116,22 +103,9 @@ export const createPurchaseSheetStore = (
     notify();
     resolve(outcome);
   };
-  const answerPrompt = () => {
-    if (prompt === undefined) return;
-    prompt = undefined;
-    notify();
-  };
   return {
     getSnapshot: () => sheet,
     getWarnings: () => warnings,
-    getPrompt: () => prompt,
-    askToOpenApp: () => {
-      const appName = context().appName;
-      opened += 1;
-      prompt = { id: opened, ...(appName === undefined ? {} : { appName }) };
-      notify();
-    },
-    answerPrompt,
     getPurchased: () => purchased,
     subscribe: (listener) => {
       listeners.add(listener);
@@ -153,12 +127,9 @@ export const createPurchaseSheetStore = (
         warned.clear();
         warnedFor = setting;
       }
-      const found = [
-        paymentDomainWarning(current.paymentDomains, checkout),
-        teleported && current.appReturnLink !== undefined
-          ? RETURN_LINK_WARNING[current.appReturnLink]
-          : undefined,
-      ].filter((text): text is string => text !== undefined && !warned.has(text));
+      const found = [paymentDomainWarning(current.paymentDomains, checkout)].filter(
+        (text): text is string => text !== undefined && !warned.has(text),
+      );
       for (const text of found) warned.add(text);
       warnings = found;
       if (kind === "external") {
@@ -190,7 +161,6 @@ export const createPurchaseSheetStore = (
     },
     placeChanged: (place) => {
       if (place.where === "app") {
-        answerPrompt();
         if (sheet?.teleported === true) settle("abandoned");
       }
       if (place.where !== "app" || inSafari === undefined) return;
@@ -200,7 +170,6 @@ export const createPurchaseSheetStore = (
     },
     reset: () => {
       settle("abandoned");
-      answerPrompt();
       inSafari = undefined;
       if (purchased === undefined) return;
       purchased = undefined;

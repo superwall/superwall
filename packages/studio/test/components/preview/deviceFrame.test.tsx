@@ -826,39 +826,6 @@ describe("DeviceFrame switching to Safari", () => {
     expect(screen.queryByTestId("leaving-screen")).toBeNull();
   });
 
-  it("shows Safari's Open prompt over the page; Open goes back to the app and Cancel hands focus back", () => {
-    const sheets = createPurchaseSheetStore();
-    render(<DeviceFrame {...props} browser={phone} sheets={sheets} backTo="Headless SW" />);
-    const target = frameWindow(frames()[0]);
-    const send = vi.spyOn(target, "postMessage").mockImplementation(() => {});
-    const focus = vi.spyOn(target, "focus").mockImplementation(() => {});
-    act(() => sheets.askToOpenApp());
-    expect(
-      screen.getByRole("alertdialog", { name: "Open this page in “Your App”?" }),
-    ).toBeDefined();
-
-    const button = document.createElement("button");
-    document.body.append(button);
-    button.focus();
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(screen.queryByTestId("open-app-prompt")).toBeNull();
-    expect(focus).toHaveBeenCalledTimes(1);
-    expect(document.activeElement).not.toBe(button);
-    button.remove();
-
-    act(() => sheets.askToOpenApp());
-    fireEvent.click(screen.getByRole("button", { name: "Open" }));
-    expect(screen.queryByTestId("open-app-prompt")).toBeNull();
-    expect(posted(send).flat()).toContainEqual({ event_name: "back_button_input" });
-  });
-
-  it("never shows the Open prompt in the app", () => {
-    const sheets = createPurchaseSheetStore();
-    render(<DeviceFrame {...props} sheets={sheets} />);
-    act(() => sheets.askToOpenApp());
-    expect(screen.queryByTestId("open-app-prompt")).toBeNull();
-  });
-
   it("swaps at once when the layout changes without leaving the app, or the device changes", () => {
     const view = render(<DeviceFrame {...props} browser={phone} />);
     view.rerender(<DeviceFrame {...props} browser={{ ...phone, kind: "tablet", top: 90 }} />);

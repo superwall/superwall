@@ -1,7 +1,7 @@
 import * as React from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SurfaceEditor, withReturnLink } from "../../src/screens/SurfaceEditor";
+import { SurfaceEditor } from "../../src/screens/SurfaceEditor";
 import { StudioHostProvider } from "../../src/lib/studio-host";
 
 const renderEditor = (element: React.ReactElement<React.ComponentProps<typeof SurfaceEditor>>) =>
@@ -928,41 +928,6 @@ describe("SurfaceEditor's smaller states", () => {
     expect(replies()).toContain("transaction_abandon");
   });
 
-  it("previews on a universal link whatever the app's settings say, and Variables › App changes it", async () => {
-    renderEditor(
-      <SurfaceEditor
-        source={{ ...source, previewUrl: () => "/preview/paywall/plus?transport=editor" }}
-        surface={live}
-        samples={{ returnLink: "scheme" }}
-      />,
-    );
-    await act(async () => {});
-    const link = () => new URL(preview().src).searchParams.get("sw_return_link");
-    expect(link()).toBeNull();
-
-    fireEvent.click(screen.getByRole("button", { name: "Variables" }));
-    fireEvent.click(screen.getByRole("button", { name: /^App/ }));
-    const select = screen.getByRole("combobox", { name: "app.returnLink" });
-    expect(screen.getByText(/asks “Open in App\?” first/)).toBeTruthy();
-
-    fireEvent.change(select, { target: { value: "scheme" } });
-    await act(async () => {});
-    expect(link()).toBe("scheme");
-
-    fireEvent.change(screen.getByRole("combobox", { name: "app.returnLink" }), {
-      target: { value: "universal" },
-    });
-    await act(async () => {});
-    expect(link()).toBeNull();
-    expect(new URL(preview().src).searchParams.get("transport")).toBe("editor");
-
-    fireEvent.change(screen.getByRole("combobox", { name: "app.returnLink" }), {
-      target: { value: "none" },
-    });
-    await act(async () => {});
-    expect(link()).toBe("none");
-  });
-
   it("warns on a Stripe purchase in each payment-domain state picked under Variables › App", async () => {
     const stripe: StudioSurface = {
       ...live,
@@ -1009,15 +974,6 @@ describe("SurfaceEditor's smaller states", () => {
     expect(
       await screen.findByText(/Not set up as a Stripe payment domain: app\.superwall\.app/),
     ).toBeTruthy();
-  });
-
-  it("adds the return link to an absolute preview URL too", () => {
-    expect(withReturnLink("https://cdn.test/v1.html?a=1#x", "none")).toBe(
-      "https://cdn.test/v1.html?a=1&sw_return_link=none#x",
-    );
-    expect(withReturnLink("https://cdn.test/v1.html", "universal")).toBe(
-      "https://cdn.test/v1.html",
-    );
   });
 
   it("shows Apple Pay on by default, as the sheet picker reads it, and off leaves the purchase to a toast", async () => {

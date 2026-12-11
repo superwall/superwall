@@ -281,33 +281,6 @@ describe("createPurchaseSheetStore", () => {
     expect(store.getPurchased()).toBeUndefined();
   });
 
-  it("asks Safari's Open prompt, named for the app, until it is answered or the shopper leaves", () => {
-    const store = createPurchaseSheetStore(() => on({ place: SAFARI, appName: "Headless SW" }));
-    const listener = vi.fn();
-    store.subscribe(listener);
-    store.answerPrompt();
-    expect(listener).not.toHaveBeenCalled();
-
-    store.askToOpenApp();
-    expect(store.getPrompt()).toEqual({ id: 1, appName: "Headless SW" });
-    store.answerPrompt();
-    expect(store.getPrompt()).toBeUndefined();
-    expect(listener).toHaveBeenCalledTimes(2);
-
-    store.askToOpenApp();
-    store.placeChanged(IN_APP);
-    expect(store.getPrompt()).toBeUndefined();
-    store.askToOpenApp();
-    store.reset();
-    expect(store.getPrompt()).toBeUndefined();
-  });
-
-  it("asks without a name when the studio has none", () => {
-    const store = createPurchaseSheetStore(() => on({ place: SAFARI }));
-    store.askToOpenApp();
-    expect(store.getPrompt()).toEqual({ id: 1 });
-  });
-
   it("drops a held teleport alert on reset or the next purchase", () => {
     const store = createPurchaseSheetStore(() => on({ place: SAFARI }));
     void store.open(product(STRIPE));
@@ -348,29 +321,6 @@ describe("createPurchaseSheetStore", () => {
     domains = { unreachable: "500" };
     void store.open(product(STRIPE));
     expect(store.getWarnings()).toHaveLength(1);
-  });
-
-  it("warns once on a teleport when the app's settings can't bring Safari back to it", () => {
-    for (const [link, text] of [
-      ["none", /no universal link or URL scheme/],
-      ["scheme", /only a URL scheme/],
-    ] as const) {
-      const store = createPurchaseSheetStore(() => on({ place: SAFARI, appReturnLink: link }));
-      void store.open(product(STRIPE));
-      expect(store.getWarnings()).toEqual([expect.stringMatching(text)]);
-      void store.open(product(STRIPE));
-      expect(store.getWarnings()).toEqual([]);
-    }
-    const universal = createPurchaseSheetStore(() =>
-      on({ place: SAFARI, appReturnLink: "universal" }),
-    );
-    void universal.open(product(STRIPE));
-    expect(universal.getWarnings()).toEqual([]);
-    const web = createPurchaseSheetStore(() =>
-      on({ web: true, checkout: "applePay", appReturnLink: "none" }),
-    );
-    void web.open(product(STRIPE));
-    expect(web.getWarnings()).toEqual([]);
   });
 
   it("opens no sheet for a Stripe purchase in an iOS app, but still warns about it", () => {

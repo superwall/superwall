@@ -5,9 +5,7 @@ export default definePaywall({
 
   /**
    * Like app-to-web, but a purchase in Safari opens the app at once
-   * (`completion: "direct"`). With only a URL scheme Safari asks "Open in
-   * App?" first; with no link at all the page shows "You're all set" with no
-   * way back. Variables › App › returnLink switches between them.
+   * (`completion: "direct"`).
    */
   platforms: ["ios", "web"],
   background: { light: "#fdfef6", dark: "#0c0d0f" },

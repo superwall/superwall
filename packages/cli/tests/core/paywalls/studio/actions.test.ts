@@ -5,7 +5,7 @@ import * as http from "node:http";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, test } from "node:test";
-import { createStudioActions, returnLinkOf } from "@/core/paywalls/studio/actions";
+import { createStudioActions } from "@/core/paywalls/studio/actions";
 import { VERSION } from "@/environment";
 import type {
   Framework,
@@ -819,7 +819,6 @@ test("samples carry the app's name, live properties and the products its project
   });
   assert.equal(samples?.appName, "Acme");
   assert.equal(samples?.appIcon, undefined);
-  assert.equal(samples?.returnLink, "scheme");
   assert.deepEqual(samples?.paymentDomains, {
     stripe: "configured",
     domains: [
@@ -860,26 +859,6 @@ test("samples carry the app's icon when the dashboard has one", async () => {
 
   assert.equal(samples?.appName, "Acme");
   assert.equal(samples?.appIcon, "https://cdn.test/acme.png");
-});
-
-test("the return link follows how the iOS app is set up, as the teleport backend reads it", () => {
-  assert.equal(returnLinkOf(undefined), undefined);
-  assert.equal(returnLinkOf({ id: 1, team_id: "T", bundle_id: "com.acme" }), "universal");
-  assert.equal(returnLinkOf({ id: 1, team_id: "T", apple_url_scheme: "acme" }), "scheme");
-  assert.equal(returnLinkOf({ id: 1, bundle_id: "com.acme" }), "none");
-});
-
-test("samples leave the return link out when the project binds no iOS app", async () => {
-  const api = await startApi();
-  api.gate = (url) =>
-    url.startsWith("/v2/projects") ? { status: 200, body: PROJECTS } : undefined;
-  const project = scaffold();
-  writeApp(project.superwallDir, "web", "42");
-
-  const samples = await createStudioActions(framework, project).samples?.();
-
-  assert.equal(samples?.appName, "Acme");
-  assert.equal(samples?.returnLink, undefined);
 });
 
 test("samples say why the products could not be read, and keep the properties", async () => {

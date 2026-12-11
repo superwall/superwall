@@ -358,11 +358,7 @@ The stack, bottom to top — each layer depends only on the one below it:
       quote and nothing exists in Stripe until the shopper pays, and every
       submit, wallet included, goes through `flow.purchaseWithElements`, so a
       form purchase reports the same `usePurchase` callbacks and
-      `stripe_checkout_*` messages as Apple Pay and the sheet. In the studio
-      (`hostOf() === "studio"`) a Stripe product's form is `StudioForm`
-      instead: ready at once, Stripe's fields render nothing, and submit is
-      `usePurchase().purchase()` with the form's callbacks, so the studio
-      host answers it in its purchase toast. A project never
+      `stripe_checkout_*` messages as Apple Pay and the sheet. A project never
       installs Stripe. Every form purchase carries the shopper's email, as
       the sheet and Apple Pay do, first of: the `email` prop, the wired
       `LinkAuthenticationElement.tsx`'s, the user's `email` attribute, the
@@ -656,34 +652,9 @@ state, delegate })` answers the handshake, streams variables as a patch, and
     already loaded: Safari never shows a blank or loading page. The copy is
     taken as the switch starts and the layout waits for it to load
     (`whenFrozen`, at most `PREPARE_MS`), so the live page never changes
-    under it. The studio teleporter (`checkout/teleport/studio.ts`) keeps
-    the page as it is until the studio has switched: it pushes the teleport
-    route (with no transition) and flips the document to the web half on
-    the iframe's `resize`, which is the studio's layout change landing
-    (`STUDIO_SWITCH_FALLBACK_MS` without one). Going back, the router holds
-    Safari's page on top of the app (`hold`, no transition) and the
-    teleporter keeps its status, success screen and dim until that same
-    resize, so the copy that slides away is Safari's page and the app
-    arrives as it was left. A purchase made in Safari ends in that page's own
-    state (the teleport success screen, or straight back with
-    `completion: "direct"`), never an alert there. Every way back from
-    Safari (Return to App, Back from the first web route, `returnToApp()`,
-    a direct completion) follows the app's return link, which the studio
-    puts in the preview URL as `sw_return_link` (`universal`, `scheme`,
-    `none`; `universal` unless Variables › App picks another).
-    `Samples.returnLink`, which the CLI derives from the bound iOS app's
-    team and bundle IDs and URL scheme as the teleport backend does, is the
-    sheet store's `appReturnLink`: a teleported purchase toasts once when it
-    is `scheme` or `none`, so a missing app link shows without breaking the
-    flow: `universal` returns at once from a tap (Return to App, Back),
-    but a direct completion opens no link from a tap, so it shows Safari's
-    prompt as `scheme` does; `scheme` posts
-    `open_deep_link` so the studio shows Safari's prompt (Open sends
-    `back_button_input`, which the teleporter takes as the app opening;
-    Cancel refocuses the frame), and `none` leaves the success screen
-    without a button and Back on the page. `studioInterceptsReturn` stops
-    the router popping out of the web half, `studioTakesBack` turns a back
-    press into the return (the breadcrumb always returns). A teleported one's
+    under it. Safari's way back is whatever the paywall's own router does:
+    the studio draws no return link, Open prompt or app-link warning.
+    A teleported purchase's
     "You’re all set." alert is held by the sheet store (`placeChanged`) and
     shows once the tracker is back in the app, after the switch. A web
     surface has no app, so it shows none. Tapping the breadcrumb on a

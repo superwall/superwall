@@ -413,10 +413,6 @@ export const createStudioDelegate = (
         showReminder(message, reminderTarget());
         return;
       }
-      if (message.event_name === "open_deep_link" && tracker.getSnapshot().where === "browser") {
-        sheets.askToOpenApp();
-        return;
-      }
       const notice = noticeFor(message);
       if (notice) toast.custom(() => <Notice notice={notice} />);
     },
