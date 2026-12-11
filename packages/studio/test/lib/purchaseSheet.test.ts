@@ -323,6 +323,21 @@ describe("createPurchaseSheetStore", () => {
     expect(store.getWarnings()).toEqual([]);
   });
 
+  it("warns again once the payment domain setting changes", () => {
+    let domains: { unreachable: string } = { unreachable: "404" };
+    const store = createPurchaseSheetStore(() => on({ place: SAFARI, paymentDomains: domains }));
+    void store.open(product(STRIPE));
+    expect(store.getWarnings()).toHaveLength(1);
+    void store.open(product(STRIPE));
+    expect(store.getWarnings()).toEqual([]);
+    domains = { unreachable: "404" };
+    void store.open(product(STRIPE));
+    expect(store.getWarnings()).toEqual([]);
+    domains = { unreachable: "500" };
+    void store.open(product(STRIPE));
+    expect(store.getWarnings()).toHaveLength(1);
+  });
+
   it("warns once on a teleport when the app's settings can't bring Safari back to it", () => {
     for (const [link, text] of [
       ["none", /no universal link or URL scheme/],

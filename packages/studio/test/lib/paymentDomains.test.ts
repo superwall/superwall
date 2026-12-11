@@ -13,7 +13,7 @@ describe("paymentDomainWarning", () => {
     );
   });
 
-  it("tells an external checkout only what reaches it: no keys or no answer, never the domains", () => {
+  it("tells a hosted checkout that missing domains don't stop it", () => {
     expect(paymentDomainWarning({ unreachable: "down" }, "hosted")).toMatch(/Couldn't check/);
     expect(paymentDomainWarning({ stripe: "not_configured" }, "hosted")).toMatch(/no Stripe keys/);
     expect(
@@ -24,7 +24,7 @@ describe("paymentDomainWarning", () => {
         },
         "hosted",
       ),
-    ).toBeUndefined();
+    ).toMatch(/b\.superwall\.app \(live\).*hosted page, which doesn't need it/);
   });
 
   it("names an app without Stripe keys", () => {

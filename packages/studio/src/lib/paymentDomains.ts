@@ -17,7 +17,6 @@ export const paymentDomainWarning = (
   if (domains.stripe === "not_configured") {
     return "This app has no Stripe keys, so a Stripe purchase fails on a device.";
   }
-  if (!ON_STRIPE_DOMAINS.has(kind)) return undefined;
   const missing = domains.domains.filter((domain) => !domain.ready);
   if (missing.length === 0) return undefined;
   const named = missing
@@ -26,6 +25,9 @@ export const paymentDomainWarning = (
         `${domain.domain} (${environment(domain.livemode)}${domain.reason === undefined ? "" : `: ${domain.reason}`})`,
     )
     .join(", ");
+  if (!ON_STRIPE_DOMAINS.has(kind)) {
+    return `Not set up as a Stripe payment domain: ${named}. This purchase opens Stripe's hosted page, which doesn't need it; a paywall that takes payment itself (checkout "sheet" or "applePay") does.`;
+  }
   return `Not set up as a Stripe payment domain: ${named}. Apple Pay won't show there and the payment sheet may not load.`;
 };
 

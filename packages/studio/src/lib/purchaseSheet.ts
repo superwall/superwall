@@ -99,6 +99,7 @@ export const createPurchaseSheetStore = (
   let prompt: OpenAppPrompt | undefined;
   let warnings: readonly string[] = [];
   const warned = new Set<string>();
+  let warnedFor = "";
   const listeners = new Set<() => void>();
   const notify = () => {
     for (const listener of listeners) listener();
@@ -147,6 +148,11 @@ export const createPurchaseSheetStore = (
       const checkout = checkoutFor(product.productId, current);
       const kind = sheetFor(product.productId, current);
       const teleported = !current.web && current.place.where === "browser";
+      const setting = JSON.stringify(current.paymentDomains ?? null);
+      if (setting !== warnedFor) {
+        warned.clear();
+        warnedFor = setting;
+      }
       const found = [
         paymentDomainWarning(current.paymentDomains, checkout),
         teleported && current.appReturnLink !== undefined
