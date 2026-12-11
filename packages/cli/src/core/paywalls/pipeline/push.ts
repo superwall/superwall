@@ -832,7 +832,9 @@ export async function runPushPipeline(context: PushContext, options: PushOptions
         projectId: sandboxState.projectId,
         apps: campaignApps(readTarget(project.superwallDir, sandbox).apps, options.platforms ?? []),
         campaigns: resources.campaigns,
-        explicitPlatforms: parsePlatformFlags(options.platforms ?? []),
+        explicitPlatforms: parsePlatformFlags(options.platforms ?? []).map(
+          (entry) => platformFor(readTarget(project.superwallDir, sandbox).apps, entry) ?? entry,
+        ),
       },
       (line) => ui.step(line),
     );

@@ -111,8 +111,13 @@ export async function pushProducts(
         }
       }
     }
-    return liveByIdentifier.get(`${store.toLowerCase()}|${identifier}`);
+    const found = liveByIdentifier.get(`${store.toLowerCase()}|${identifier}`);
+    return found !== undefined && !ownedElsewhere(found) ? found : undefined;
   };
+  const ownedElsewhere = (id: string): boolean =>
+    Object.values(readTarget(input.superwallDir, input.sandbox).products ?? {}).some(
+      (state) => state.id === id,
+    );
   for (const { name, definition } of input.products) {
     const ids = definition.entitlements.map((identifier) => entitlements.get(identifier) as string);
     const body = productBody(definition, ids);

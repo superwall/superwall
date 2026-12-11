@@ -136,7 +136,8 @@ test("the production project is the one that holds the bound apps", async () => 
   const { api } = routedApi({ "GET /v2/projects": PROJECTS });
   assert.equal(await productionProjectId(api, { ios: "101" }), "7");
   await assert.rejects(productionProjectId(api, { ios: "999" }), /No project your account reaches/);
-  await assert.rejects(productionProjectId(api, { ios: "101", web: "201" }), /belong to 2 projects/);
+  await assert.rejects(productionProjectId(api, { ios: "101", web: "201" }), /No project your account reaches/);
+  await assert.rejects(productionProjectId(api, { ios: "101", android: "999" }), /No project your account reaches/);
 });
 
 test("sandbox apps map to platforms by the app they copy, else by their own platform", () => {

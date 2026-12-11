@@ -337,9 +337,21 @@ function mergeLocks(
   const campaigns = { ...other.campaigns, ...own.campaigns };
   if (Object.keys(campaigns).length > 0) merged.campaigns = campaigns;
   const sandboxes: NonNullable<LockFile["sandboxes"]> = { ...other.sandboxes };
+  const bindingsOf = (theirs: Record<string, SurfaceBindings>, mine: Record<string, SurfaceBindings>) => {
+    const out: Record<string, SurfaceBindings> = { ...theirs };
+    for (const [id, entry] of Object.entries(mine)) {
+      Object.defineProperty(out, id, {
+        value: { ...(Object.hasOwn(theirs, id) ? theirs[id] : {}), ...entry },
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
+    }
+    return out;
+  };
   for (const [name, mine] of Object.entries(own.sandboxes ?? {})) {
-    const theirs = sandboxes[name];
-    sandboxes[name] =
+    const theirs = Object.hasOwn(sandboxes, name) ? sandboxes[name] : undefined;
+    const value =
       theirs === undefined || theirs.id !== mine.id
         ? mine
         : {
@@ -347,11 +359,12 @@ function mergeLocks(
             ...mine,
             apps: { ...theirs.apps, ...mine.apps },
             keys: { ...theirs.keys, ...mine.keys },
-            paywalls: { ...theirs.paywalls, ...mine.paywalls },
-            funnels: { ...theirs.funnels, ...mine.funnels },
+            paywalls: bindingsOf(theirs.paywalls, mine.paywalls),
+            funnels: bindingsOf(theirs.funnels, mine.funnels),
             ...(theirs.products || mine.products ? { products: { ...theirs.products, ...mine.products } } : {}),
             ...(theirs.campaigns || mine.campaigns ? { campaigns: { ...theirs.campaigns, ...mine.campaigns } } : {}),
           };
+    Object.defineProperty(sandboxes, name, { value, enumerable: true, writable: true, configurable: true });
   }
   if (Object.keys(sandboxes).length > 0) merged.sandboxes = sandboxes;
 

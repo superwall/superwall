@@ -45,9 +45,10 @@ export async function productionProjectId(
   apps: Record<string, string>,
 ): Promise<string> {
   const ids = new Set(Object.values(apps));
-  const owners = (await listProjects(api)).filter((project) =>
-    (project.applications ?? []).some((application) => ids.has(String(application.id))),
-  );
+  const owners = (await listProjects(api)).filter((project) => {
+    const held = new Set((project.applications ?? []).map((application) => String(application.id)));
+    return [...ids].every((id) => held.has(id));
+  });
   const [only, ...rest] = owners;
   if (only === undefined) {
     throw new SandboxError(
@@ -179,6 +180,7 @@ interface ListedSandbox {
   current: boolean;
   inLock: boolean;
   onSuperwall: boolean;
+  stale?: boolean;
   apps: Record<string, string>;
 }
 
@@ -204,6 +206,9 @@ export async function runSandboxList(
     current: sandbox.name === branch,
     inLock: Object.hasOwn(tracked, sandbox.name),
     onSuperwall: true,
+    ...(Object.hasOwn(tracked, sandbox.name) && tracked[sandbox.name]?.id !== sandbox.id
+      ? { stale: true }
+      : {}),
     apps: sandboxState(sandbox, lock.apps).apps,
   }));
   for (const [name, sandbox] of Object.entries(tracked)) {
