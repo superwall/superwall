@@ -174,9 +174,9 @@ export const boundPaywallIds = (bindings: SurfaceBindings | undefined): string[]
   bindings === undefined ? [] : Object.values(bindings).map((binding) => binding.paywallId);
 
 const isNoBranch = (error: unknown): boolean => {
-  const failure = error as { status?: unknown; code?: unknown; stderr?: unknown } | null;
-  if (failure?.code === "ENOENT" || failure?.status === 1) return true;
-  return failure?.status === 128 && /not a git repository/i.test(String(failure.stderr ?? ""));
+  const failure = error as { status?: unknown; code?: unknown; stderr?: unknown };
+  if (failure.code === "ENOENT" || failure.status === 1) return true;
+  return failure.status === 128 && /not a git repository/i.test(String(failure.stderr));
 };
 
 export const currentBranch = (
@@ -206,11 +206,10 @@ export const branchLock = (
   lock: LockFile,
   branch: string | undefined,
 ): { lock: LockFile; sandbox?: string } => {
-  const sandbox =
-    branch === undefined || !Object.hasOwn(lock.sandboxes ?? {}, branch)
-      ? undefined
-      : lock.sandboxes?.[branch];
-  if (sandbox === undefined || branch === undefined) return { lock };
+  const sandboxes = lock.sandboxes;
+  if (branch === undefined || sandboxes === undefined || !Object.hasOwn(sandboxes, branch))
+    return { lock };
+  const sandbox = sandboxes[branch];
   return {
     lock: { ...lock, apps: sandbox.apps, paywalls: sandbox.paywalls, funnels: sandbox.funnels },
     sandbox: branch,
