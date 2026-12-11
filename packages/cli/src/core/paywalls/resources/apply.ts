@@ -253,7 +253,7 @@ async function updateCampaignRemote(
   const liveAudiences = new Set(rows(live.audiences).map((row) => idOf(row)));
   const audiences: Record<string, string> = {};
   for (const audience of definition.audiences) {
-    const remoteId = binding.audiences[audience.id];
+    const remoteId = Object.hasOwn(binding.audiences, audience.id) ? binding.audiences[audience.id] : undefined;
     const body = audienceBody(audience, audience.id, input.paywallOf, true);
     if (remoteId !== undefined && liveAudiences.has(remoteId)) {
       await api.patch(`${base}/audiences/${remoteId}`, { ...body, frequency_limit: frequencyBody(audience.frequencyLimit) });
@@ -270,7 +270,7 @@ async function updateCampaignRemote(
     }
   }
   for (const [localId, remoteId] of Object.entries(binding.audiences)) {
-    if (localId in audiences || !liveAudiences.has(remoteId)) continue;
+    if (Object.hasOwn(audiences, localId) || !liveAudiences.has(remoteId)) continue;
     await api.del(`${base}/audiences/${remoteId}`);
   }
   await api.put(`${base}/audiences/order`, {
@@ -343,7 +343,7 @@ export async function pushCampaigns(
       return (text === undefined || text === null || text === "") && !taken().includes(idOf(row) as string);
     });
     for (const audience of definition.audiences) {
-      if (audience.id in audiences) continue;
+      if (Object.hasOwn(audiences, audience.id)) continue;
       const next = blank.shift();
       const nextId = next === undefined ? undefined : idOf(next);
       if (nextId !== undefined) audiences[audience.id] = nextId;

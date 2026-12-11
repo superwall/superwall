@@ -302,7 +302,7 @@ async function importCampaigns(api: SuperwallApi, input: ImportInput, report: Im
     for (const binding of Object.values(byPlatform)) owned.set(binding.id, campaign);
   }
   const taken = new Set(Object.keys(target.campaigns ?? {}));
-  const fresh = new Map<string, { id: string; source: string }>();
+  const fresh = new Map<string, { id: string; source: string; platforms: Set<string> }>();
   const dir = path.join(input.superwallDir, "campaigns");
 
   for (const [platform, applicationId] of Object.entries(target.apps)) {
@@ -333,9 +333,10 @@ async function importCampaigns(api: SuperwallApi, input: ImportInput, report: Im
       const source = campaignSource(converted.definition);
       const binding: CampaignBinding = { id: remoteId, audiences: converted.audiences };
 
-      const same = [...fresh.values()].find((entry) => entry.source === source);
+      const same = [...fresh.values()].find((entry) => entry.source === source && !entry.platforms.has(platform));
       if (same !== undefined) {
         writeCampaignState(input.superwallDir, same.id, platform, binding, input.sandbox);
+        same.platforms.add(platform);
         const done = report.imported.find((entry) => entry.kind === "campaign" && entry.id === same.id);
         done?.platforms?.push(platform);
         continue;
@@ -349,7 +350,7 @@ async function importCampaigns(api: SuperwallApi, input: ImportInput, report: Im
       writeNew(file, source);
       writeCampaignState(input.superwallDir, id, platform, binding, input.sandbox);
       taken.add(id);
-      fresh.set(id, { id, source });
+      fresh.set(id, { id, source, platforms: new Set([platform]) });
       report.imported.push({ kind: "campaign", id, file: `campaigns/${id}/campaign.ts`, platforms: [platform] });
     }
   }
