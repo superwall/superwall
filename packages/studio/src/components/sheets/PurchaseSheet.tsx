@@ -1,5 +1,6 @@
 import type { PurchaseOutcome } from "@superwall/host";
 import * as React from "react";
+import { useModalFocus } from "./useModalFocus";
 import type { PurchaseSheet as Sheet } from "../../lib/purchaseSheet";
 import { ApplePaySheet } from "./ApplePaySheet";
 import { AppStoreSheet } from "./AppStoreSheet";
@@ -23,20 +24,7 @@ export const PurchaseSheet = ({
   closing?: boolean;
 }) => {
   const root = React.useRef<HTMLDivElement>(null);
-  React.useEffect(() => {
-    const node = root.current;
-    if (!node) return undefined;
-    const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    let scope = node.parentElement;
-    while (scope && scope.querySelectorAll("iframe").length === 0) scope = scope.parentElement;
-    const frames = Array.from(scope?.querySelectorAll("iframe") ?? []);
-    for (const frame of frames) frame.setAttribute("inert", "");
-    node.focus({ preventScroll: true });
-    return () => {
-      for (const frame of frames) frame.removeAttribute("inert");
-      if (before?.isConnected) before.focus({ preventScroll: true });
-    };
-  }, []);
+  useModalFocus(root);
   const [backdrop, setBackdrop] = React.useState<PurchaseOutcome | null>("abandoned");
   const name = appName ?? sheet.appName;
   const named = {

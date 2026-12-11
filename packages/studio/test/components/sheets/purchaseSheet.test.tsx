@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import * as React from "react";
 import { describe, expect, it, vi } from "vitest";
 import { APPLE_PAY_TIMING } from "../../../src/components/sheets/ApplePaySheet";
 import { APP_STORE_TIMING } from "../../../src/components/sheets/AppStoreSheet";
@@ -140,5 +141,31 @@ describe("PurchaseSheet", () => {
     render(<PurchaseSheet sheet={sheetOf("applePay")} onSettle={onSettle} />);
     fireEvent.click(screen.getByRole("button", { name: "Cancel purchase" }));
     expect(onSettle).toHaveBeenCalledExactlyOnceWith("abandoned");
+  });
+});
+
+describe("useModalFocus", () => {
+  it("keeps the paywall frames inert until the last overlay is gone", async () => {
+    const { useModalFocus } = await import("../../../src/components/sheets/useModalFocus");
+    const Overlay = () => {
+      const ref = React.useRef<HTMLDivElement>(null);
+      useModalFocus(ref);
+      return <div ref={ref} tabIndex={-1} />;
+    };
+    const Stage = ({ sheet, alert }: { sheet: boolean; alert: boolean }) => (
+      <div>
+        <iframe title="paywall" />
+        {sheet && <Overlay />}
+        {alert && <Overlay />}
+      </div>
+    );
+    const view = render(<Stage sheet alert={false} />);
+    const frame = view.container.querySelector("iframe") as HTMLIFrameElement;
+    expect(frame.hasAttribute("inert")).toBe(true);
+    view.rerender(<Stage sheet alert />);
+    view.rerender(<Stage sheet={false} alert />);
+    expect(frame.hasAttribute("inert")).toBe(true);
+    view.rerender(<Stage sheet={false} alert={false} />);
+    expect(frame.hasAttribute("inert")).toBe(false);
   });
 });
