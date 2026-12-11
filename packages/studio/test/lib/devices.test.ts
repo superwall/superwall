@@ -69,7 +69,7 @@ describe("web paywalls", () => {
   });
 
   it("get the viewport a browser leaves, not the whole screen", () => {
-    expect(webViewportFor(deviceById("iphone-17"))).toEqual({ width: 402, height: 874 - 64 - 84 });
+    expect(webViewportFor(deviceById("iphone-17"))).toEqual({ width: 402, height: 874 - 64 - 98 });
     expect(webViewportFor(deviceById("pixel-10"))).toEqual({ width: 412, height: 915 - 24 - 104 });
     expect(webViewportFor(deviceById("ipad-pro-11"))).toEqual({
       width: 834,
@@ -163,7 +163,7 @@ describe("browserLayoutFor", () => {
     expect(browserLayoutFor(deviceById("iphone-17"), { teleported: false })).toEqual({
       kind: "phone",
       top: 64,
-      bottom: 84,
+      bottom: 98,
       statusBar: 64,
       right: 0,
     });
@@ -191,7 +191,7 @@ describe("browserLayoutFor", () => {
     expect(browserLayoutFor(deviceById("iphone-17"), { teleported: true })).toEqual({
       kind: "phone",
       top: 64,
-      bottom: 84,
+      bottom: 98,
       statusBar: 64,
       right: 0,
     });

@@ -9,5 +9,6 @@ export type VariableOverrides = {
   user?: Record<string, unknown>;
   params?: Record<string, unknown>;
   products?: Record<string, Record<string, unknown>>;
+  app?: Record<string, unknown>;
   introductoryOfferEligible?: boolean;
 };

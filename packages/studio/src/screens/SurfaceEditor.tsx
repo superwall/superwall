@@ -18,6 +18,7 @@ import { DeviceFrame, DevicePlaceholder } from "../components/preview/DeviceFram
 import { type FrameSize, ResizeHandles } from "../components/preview/ResizeHandles";
 import { MissingProducts } from "../components/panels/MissingProducts";
 import { PaywallToasts, useStudioDelegate } from "../components/PaywallToasts";
+import { simulatedPaymentDomains, type PaymentDomainSetting } from "../lib/paymentDomains";
 import { DownloadScreenshot } from "../components/DownloadScreenshot";
 import { PreviewOnDevice } from "../components/PreviewOnDevice";
 import { Segmented, Select, Switch } from "../components/controls";
@@ -57,7 +58,7 @@ import {
   type BrowserLayout,
   type DeviceChromeSpec,
 } from "../lib/devices";
-import { hostStateFor, previewDevice, studioDefaults } from "../lib/host";
+import { applePayOn, hostStateFor, previewDevice, studioDefaults } from "../lib/host";
 import { percent } from "../lib/canvas";
 import { hostedUrl, originalUrl, surfacePath } from "../lib/preview";
 import { latestVersion, liveVersion } from "../lib/promotion";
@@ -75,13 +76,38 @@ import {
   type StudioSurface,
   type StudioVersion,
 } from "../lib/surfaces";
+import { usePurchaseSheets, type PurchaseSheetStore } from "../lib/purchaseSheet";
 import { usePreviewPlace, type PreviewPlace } from "../lib/teleport";
 import { timeAgo } from "../lib/time";
 import { type VariableOverrides } from "../lib/variables";
 
 const APPLE_PAY_PATH = "device.isApplePayAvailable";
+
+const initialDeviceId = (): string => {
+  const asked = new URLSearchParams(window.location.search).get("device");
+  if (asked === RESPONSIVE_ID) return asked;
+  return asked !== null && STUDIO_DEVICES.some((device) => device.id === asked)
+    ? asked
+    : DEFAULT_DEVICE_ID;
+};
 const APPLE_PAY_HINT =
-  "Simulates Apple Pay for useApplePay(). Unset, the browser’s own check decides.";
+  "Simulates Apple Pay for useApplePay() and the pay sheets. On by default on iOS.";
+
+const PAYMENT_DOMAINS_PATH = "app.paymentDomains";
+
+const PAYMENT_DOMAIN_OPTIONS = [
+  { value: "app", label: "From your app" },
+  { value: "ready", label: "Set up" },
+  { value: "missing", label: "Not set up" },
+  { value: "no_keys", label: "No Stripe keys" },
+  { value: "unchecked", label: "Couldn’t check" },
+] as const;
+
+const PAYMENT_DOMAINS_HINT =
+  "What Stripe says about your app’s payment domains. Stripe purchases warn when they aren’t set up.";
+
+const isPaymentDomainSetting = (value: unknown): value is PaymentDomainSetting =>
+  PAYMENT_DOMAIN_OPTIONS.some((option) => option.value === value);
 
 const STEPPER =
   "flex w-8 items-center justify-center outline-none transition-colors duration-hover hover:bg-accent focus-visible:bg-accent hover:[&>svg]:filter-none focus-visible:[&>svg]:filter-none";
@@ -142,6 +168,8 @@ const StagePane = ({
   onResize,
   canvas,
   browser,
+  sheets,
+  backTo,
 }: {
   label?: string;
   width: number;
@@ -160,6 +188,8 @@ const StagePane = ({
   onResize?: (next: FrameSize) => void;
   canvas?: React.RefObject<CanvasHandle | null>;
   browser?: BrowserLayout;
+  sheets?: PurchaseSheetStore;
+  backTo?: string;
 }) => {
   const scale = useCanvasScale();
   const [broken, setBroken] = React.useState(false);
@@ -203,6 +233,8 @@ const StagePane = ({
             landscape={landscape}
             theme={theme}
             browser={browser}
+            sheets={sheets}
+            backTo={backTo}
           />
         ) : (
           <DevicePlaceholder width={width} height={height}>
@@ -262,7 +294,7 @@ export const SurfaceEditor = ({
   samplesPending?: boolean;
   actions?: React.ReactNode;
 }) => {
-  const [deviceId, setDeviceId] = React.useState(DEFAULT_DEVICE_ID);
+  const [deviceId, setDeviceId] = React.useState(initialDeviceId);
   const [size, setSize] = React.useState(RESPONSIVE_DEFAULT);
   const [theme, setTheme] = React.useState<"light" | "dark">("light");
   const [locale, setLocale] = React.useState<string | undefined>(undefined);
@@ -390,13 +422,50 @@ export const SurfaceEditor = ({
     screenWidth: reminderScreen.width,
     app: source.app ?? { name: surface.project ?? source.title },
   };
+  const paymentDomains = simulatedPaymentDomains(
+    isPaymentDomainSetting(edited.app?.paymentDomains) ? edited.app.paymentDomains : "app",
+    samples.paymentDomains,
+  );
   const previewSrc = source.previewUrl(surface);
   const local = usePreviewPlace(`${previewSrc}#${reloadKey}`);
-  const delegate = useStudioDelegate(reminder, local.tracker, recordWrites);
   const comparing = usePreviewPlace(`${previewSrc}|${compareKeyOf(compareWith)}#${reloadKey}`);
-  const compareDelegate = useStudioDelegate(reminder, comparing.tracker, recordWrites);
   const compareWeb =
     compareWith?.type === "surface" ? previewsAsWeb(device, compareWith.surface.platforms) : web;
+  const sheetPlatform = device.device?.platform ?? "iOS";
+  const appName = samples.appName ?? source.app?.name;
+  const appIcon = samples.appIcon ?? source.app?.iconUrl;
+  const applePayOff = !applePayOn(sheetPlatform, edited.device?.isApplePayAvailable);
+  const localSheets = usePurchaseSheets(`${previewSrc}#${reloadKey}|${deviceId}`, local.tracker, {
+    platform: sheetPlatform,
+    web,
+    applePayOff,
+    ...(surface.checkout === undefined ? {} : { checkout: surface.checkout }),
+    ...(appName === undefined ? {} : { appName }),
+    ...(appIcon === undefined ? {} : { appIcon }),
+    ...(paymentDomains === undefined ? {} : { paymentDomains }),
+  });
+  const compareCheckout =
+    compareWith?.type === "surface" ? compareWith.surface.checkout : surface.checkout;
+  const compareSheets = usePurchaseSheets(
+    `${previewSrc}|${compareKeyOf(compareWith)}#${reloadKey}|${deviceId}`,
+    comparing.tracker,
+    {
+      platform: sheetPlatform,
+      web: compareWeb,
+      applePayOff,
+      ...(compareCheckout === undefined ? {} : { checkout: compareCheckout }),
+      ...(appName === undefined ? {} : { appName }),
+      ...(appIcon === undefined ? {} : { appIcon }),
+      ...(paymentDomains === undefined ? {} : { paymentDomains }),
+    },
+  );
+  const delegate = useStudioDelegate(reminder, local.tracker, localSheets, recordWrites);
+  const compareDelegate = useStudioDelegate(
+    reminder,
+    comparing.tracker,
+    compareSheets,
+    recordWrites,
+  );
   const browserFor = (place: PreviewPlace, paneWeb: boolean): BrowserLayout | undefined => {
     if (responsive) return undefined;
     if (paneWeb) return browserLayoutFor(device, { teleported: false, landscape });
@@ -404,6 +473,7 @@ export const SurfaceEditor = ({
       ? browserLayoutFor(device, { teleported: true, landscape })
       : undefined;
   };
+  const crumbName = appName ?? "Your App";
   const frame = landscape ? { width: upright.height, height: upright.width } : upright;
   const chooseDevice = (id: string) => {
     setDeviceId(id);
@@ -440,6 +510,7 @@ export const SurfaceEditor = ({
         theme,
         locale,
         edited,
+        applePayPlatform: sheetPlatform,
       }),
     [
       surface,
@@ -472,6 +543,7 @@ export const SurfaceEditor = ({
             theme,
             locale,
             edited,
+            applePayPlatform: sheetPlatform,
           }),
     [
       compareWeb,
@@ -589,14 +661,31 @@ export const SurfaceEditor = ({
           ...samples.device,
           ...frameDevice,
         }),
-        isApplePayAvailable: false,
+        isApplePayAvailable: applePayOn(sheetPlatform, undefined),
       }).map((row) => (row.path === APPLE_PAY_PATH ? { ...row, hint: APPLE_PAY_HINT } : row)),
+      app: [
+        {
+          path: PAYMENT_DOMAINS_PATH,
+          value: "app",
+          hint: PAYMENT_DOMAINS_HINT,
+          options: PAYMENT_DOMAIN_OPTIONS,
+        },
+      ],
       params: rows("params", { ...defaults.params, ...source.samples?.params }),
       products: Object.entries(surface.products ?? {}).flatMap(([reference, identifier]) =>
         rows(`products.${reference}`, samples.products?.[identifier]),
       ),
     };
-  }, [defaults, source.samples, samples, written, edited.user, frameDevice, surface.products]);
+  }, [
+    defaults,
+    source.samples,
+    samples,
+    written,
+    edited.user,
+    frameDevice,
+    surface.products,
+    sheetPlatform,
+  ]);
 
   const missingProducts = React.useMemo(() => {
     if (!samples.products) return [];
@@ -612,7 +701,8 @@ export const SurfaceEditor = ({
   const overrideCount =
     Object.keys(edited.user ?? {}).length +
     Object.keys(edited.params ?? {}).length +
-    Object.keys(edited.device ?? {}).length;
+    Object.keys(edited.device ?? {}).length +
+    Object.keys(edited.app ?? {}).length;
 
   return (
     <>
@@ -725,12 +815,14 @@ export const SurfaceEditor = ({
                   }
                   hostState={compareHostState}
                   delegate={compareDelegate}
+                  sheets={compareSheets}
                   reloadKey={reloadKey}
                   empty={"empty" in comparePane ? comparePane.empty : undefined}
                   chrome={chrome}
                   landscape={landscape}
                   theme={theme}
                   browser={browserFor(comparing.place, compareWeb)}
+                  backTo={comparing.place.where === "browser" ? crumbName : undefined}
                 />
               )}
               <StagePane
@@ -742,11 +834,13 @@ export const SurfaceEditor = ({
                 presentation={local.place.where === "browser" ? undefined : presentation}
                 hostState={hostState}
                 delegate={delegate}
+                sheets={localSheets}
                 reloadKey={reloadKey}
                 chrome={chrome}
                 landscape={landscape}
                 theme={theme}
                 browser={browserFor(local.place, web)}
+                backTo={local.place.where === "browser" ? crumbName : undefined}
                 onResize={
                   responsive
                     ? (next) =>

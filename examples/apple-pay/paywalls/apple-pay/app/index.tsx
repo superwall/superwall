@@ -98,7 +98,7 @@ export default function Index() {
   // The intro plan names its price in the label; until the store supplies one it says what it is instead.
   const labelFor = (plan: Plan) => {
     if (plan.reference !== "intro") return t(plan.label);
-    const price = getProduct("intro")?.variables.price;
+    const price = getProduct("intro")?.variables.trialPeriodPrice;
     return price ? t("plans.intro", { price }) : t("plans.introBare");
   };
 

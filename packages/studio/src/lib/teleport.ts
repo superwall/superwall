@@ -2,6 +2,7 @@ import * as React from "react";
 import type { TOutgoingMessage } from "@superwall/host";
 
 const ROUTE_QUERY_KEY = "sw_nav";
+const TAPPED_PRODUCT_QUERY_KEY = "sw_ref";
 
 export type PreviewPlace =
   | { where: "app"; teleported: boolean }
@@ -14,6 +15,15 @@ export const IN_APP: PreviewPlace = { where: "app", teleported: false };
 const routeOf = (url: string): string | undefined => {
   try {
     return new URL(url).searchParams.get(ROUTE_QUERY_KEY) ?? undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+export const tappedProductOf = (message: TOutgoingMessage): string | undefined => {
+  if (message.event_name !== "open_url_external" || message.teleport !== true) return undefined;
+  try {
+    return new URL(message.url).searchParams.get(TAPPED_PRODUCT_QUERY_KEY) ?? undefined;
   } catch {
     return undefined;
   }

@@ -4,6 +4,13 @@ export default definePaywall({
   name: "Apple Pay",
 
   /**
+   * Sold in the iOS app and on the web. In the app a Stripe purchase opens
+   * Stripe's hosted checkout in Safari (a toast in the studio); on the web
+   * Apple Pay opens in the page.
+   */
+  platforms: ["ios", "web"],
+
+  /**
    * What the host paints behind the paywall, per scheme. `--sw-background` in
    * theme.css paints the routes; this is what shows when an iOS scroll
    * rubber-bands past the content, so the two carry the same colours.

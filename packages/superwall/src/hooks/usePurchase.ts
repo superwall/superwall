@@ -203,7 +203,8 @@ export const usePurchase = <
   const hasApiKey =
     typeof snapshot.device.publicApiKey === "string" && snapshot.device.publicApiKey !== "";
 
-  const webMode: CheckoutMode | undefined = hasApiKey ? mode : undefined;
+  const studio = hostOf() === "studio";
+  const webMode: CheckoutMode | undefined = hasApiKey && !studio ? mode : undefined;
   useAttributionRefresh();
   useAutoPrefetch();
   useIdentityRefresh();

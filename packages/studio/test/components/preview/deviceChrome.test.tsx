@@ -86,6 +86,30 @@ describe("DeviceChrome", () => {
     expect(light?.textContent).not.toContain("9:41");
   });
 
+  it("shows Safari's way back to the app under the time, and nothing in the app", () => {
+    const safari = render(
+      <DeviceChrome
+        spec={island}
+        width={390}
+        height={844}
+        landscape={false}
+        theme="light"
+        backTo="Headless SW"
+      />,
+    );
+    const crumb = safari.getByTestId("status-breadcrumb");
+    expect(crumb.textContent).toBe("Headless SW");
+    expect(crumb.style.top).toBe("30px");
+    expect(safari.getByText("9:41").style.marginTop).toBe("-8px");
+    safari.unmount();
+
+    const app = render(
+      <DeviceChrome spec={island} width={390} height={844} landscape={false} theme="light" />,
+    );
+    expect(app.queryByTestId("status-breadcrumb")).toBeNull();
+    expect(app.getByText("9:41").style.marginTop).toBe("");
+  });
+
   it("draws no cutout for a device that has none", () => {
     const { container } = render(
       <DeviceChrome

@@ -616,7 +616,7 @@ state, delegate })` answers the handshake, streams variables as a patch, and
   until pass H).
 - `packages/studio` — `@superwall/studio`: the preview UI around that host —
   device frames, theme/locale/orientation switches, the variables panel, the
-  outcome prompts, the surface list. A component library, not an app: its only
+  pay sheets and outcome prompts, the surface list. A component library, not an app: its only
   wiring to a paywall is `HostedIframe`, which calls `createWindowHost` on the
   iframe's `contentWindow` and sends `hostPatch(sent, next)` diffs as state
   changes.
@@ -656,6 +656,77 @@ state, delegate })` answers the handshake, streams variables as a patch, and
     `src/lib/surfaces.ts` is the studio's own domain (`StudioSurface`,
     `StudioSource`) that either host fills in; everything else in `lib/` is
     studio-internal.
+  - **Purchases open pay sheets.** `createStudioDelegate().purchase`
+    asks the pane's sheet store (`src/lib/purchaseSheet.ts`, one per pane,
+    shaped like `TeleportTracker`), and `DeviceFrame` draws its open sheet
+    above the page and below the device chrome. `sheetFor` is the one pure
+    picker over `checkoutFor`, which follows the framework's
+    `checkoutModeFor`, and draws only the native sheets (`applePay`,
+    `appStore`, `playStore`); every other checkout (`embedded`, `hosted`,
+    `customStore`) is `external`: a `custom|` id is `customStore`; a Stripe id inside an iOS app is `hosted`
+    (the SDK sends it to Stripe's hosted checkout in Safari, which the
+    studio does not draw: `open` returns nothing and the delegate asks
+    Abandon / Fail / Complete in a toast, as before the sheets), on
+    a teleport's browser place Apple Pay unless the surface's `checkout`
+    (`StudioSurface.checkout`, read from the payload's settings by
+    `lib/project.ts`) is `sheet`, and on a web surface Apple Pay only with
+    `checkout: "applePay"`; with `isApplePayAvailable` switched off
+    (`applePayOn` in `lib/host.ts`: on by default for iOS, off for Android,
+    the same value the Variables switch shows and the paywall's
+    `useApplePay()` hears) or on Android it is `embedded`, which the toast
+    answers too; any other
+    id is the App Store on iOS and Google Play on Android. A teleport's
+    Safari is drawn by `preview/SafariBar.tsx` (Safari's iPhone bar measured
+    from the iOS 27.2 simulator), and `DeviceFrame` plays iOS's app switch, captured from the
+    same simulator: the screen leaving shrinks to 0.93 and slides off to
+    the left on top, while the one coming forward waits behind it at 0.9
+    and grows to full size (`sw-switch-*` in `styles.css`, keyframes taken
+    frame by frame from the capture, 680ms (`SWITCH_MS`); the way back is the same
+    motion). `DeviceChrome`'s `backTo` draws "◀ App" under the clock once
+    Safari is in front, which goes back too. The switch is `useAppSwitch`: the page and the app are one iframe, so as the
+    layout swaps the screen that leaves is frozen (`freezeScreen` clones
+    the screen and swaps the iframe for a script-free `srcdoc` copy from
+    `lib/pageSnapshot.ts`) and slides away while the live page slides in,
+    already loaded: Safari never shows a blank or loading page. The copy is
+    taken as the switch starts and the layout waits for it to load
+    (`whenFrozen`, at most `PREPARE_MS`), so the live page never changes
+    under it. Safari's way back is whatever the paywall's own router does:
+    the studio draws no return link, Open prompt or app-link warning.
+    A teleported purchase's
+    "You’re all set." alert is held by the sheet store (`placeChanged`) and
+    shows once the tracker is back in the app, after the switch. A web
+    surface has no app, so it shows none. Tapping the breadcrumb on a
+    teleport sends the paywall `back_button_input` (`HostedIframe`'s
+    `backs`), which steps the router back and returns to the app as the
+    page's own Back does. The breadcrumb names `Samples.appName`, else
+    `StudioSource.app`, else "Your App". `Samples.paymentDomains` (the CLI
+    reads `/v2/stripe/payment-method-domains`) feeds `paymentDomainWarning`:
+    opening Apple Pay, Stripe's embedded sheet or a hosted purchase toasts a warning when a
+    Stripe payment domain is not ready, and every Stripe purchase (the external
+    one's toast included) when the app has no Stripe keys or the check failed (never
+    read as set up). Each warning toasts once per pane, and shows again after a
+    reload or when the `paymentDomains` setting changes;
+    absent means nobody checked, so nothing shows. Variables › App ›
+    `paymentDomains` replaces it with `simulatedPaymentDomains` (`app` keeps
+    the CLI's answer; `ready`, `missing`, `no_keys`, `unchecked` stand in for
+    each answer) so every warning can be seen. The sheets in `src/components/sheets/` stand
+    for what a shopper sees: Apple Pay and the App Store are rebuilt 1:1 from
+    iOS simulator captures and Google Play follows Play's billing sheet (not
+    captured); a store sheet without `Samples.appIcon` draws Apple's icon
+    template grid. Pay completes and closing abandons. Failure is chosen
+    inside a sheet, never by a studio switch: Google Play's payment method
+    toggles to its declining test card; Apple Pay and the App Store offer no
+    such control on a device, so they never fail. Once a sheet has failed, closing it settles `failed`. A store reset
+    (reload, device, surface) settles an open sheet `abandoned`. A `completed`
+    settle of any sheet but the App Store's (which ends in the alert itself)
+    is kept as `getPurchased()` until `acknowledge()`, the next purchase or a
+    reset, and `DeviceFrame` draws `PurchasedAlert` over it: iOS's "You’re all
+    set." alert, or Android's dialog. The paywall stays put. An `abandoned`
+    or `failed` outcome is also named in a toast by `createStudioDelegate`,
+    since the paywall shows nothing for it. For these sheets to open at all, the
+    framework's `usePurchase` sends Stripe and custom store purchases to the
+    host's `purchase` when `hostOf()` is `"studio"`, instead of running a real
+    checkout inside the preview.
   - `src/lib/` keeps its name on purpose: its modules are each named for what
     they own, and the package's public entries (`@superwall/studio/contract`,
     `/products`) point into `dist/lib/lib/*`, which the dashboard's tsconfig and

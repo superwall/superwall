@@ -118,6 +118,33 @@ describe("parseProjectPayload", () => {
     expect(payload.surfaces[0]).not.toHaveProperty("presentation");
   });
 
+  it("reads each web checkout destination as the surface's checkout", () => {
+    const checkoutOf = (destination: unknown) =>
+      parseProjectPayload({
+        surfaces: [
+          {
+            kind: "paywall",
+            id: "pro",
+            routes: [],
+            locales: [],
+            settings: { web_checkout_destination: destination },
+          },
+        ],
+      }).surfaces[0];
+    expect(checkoutOf("EXTERNAL")?.checkout).toBe("external");
+    expect(checkoutOf("PAYWALL_EMBEDDED")?.checkout).toBe("sheet");
+    expect(checkoutOf("PAYWALL_APPLE_PAY")?.checkout).toBe("applePay");
+    expect(checkoutOf("toString")).not.toHaveProperty("checkout");
+    expect(checkoutOf(3)).not.toHaveProperty("checkout");
+  });
+
+  it("leaves checkout off a surface whose settings name no destination", () => {
+    const payload = parseProjectPayload({
+      surfaces: [{ kind: "paywall", id: "plain", routes: [], locales: [], settings: {} }],
+    });
+    expect(payload.surfaces[0]).not.toHaveProperty("checkout");
+  });
+
   it("takes a surface's products only when every entry is a store identifier", () => {
     const payload = parseProjectPayload({
       surfaces: [

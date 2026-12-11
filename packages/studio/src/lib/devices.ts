@@ -176,7 +176,7 @@ export type BrowserLayout = {
   right: number;
 };
 
-export const BROWSER_BAR = { phone: 84, tablet: 66, desktop: 52 } as const;
+export const BROWSER_BAR = { phone: 98, tablet: 66, desktop: 52 } as const;
 
 const ANDROID_BROWSER_BARS = { phone: 104, tablet: 66 } as const;
 
