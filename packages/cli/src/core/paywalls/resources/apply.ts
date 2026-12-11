@@ -302,30 +302,51 @@ export async function pushCampaigns(
     }
     const description = (definition.name ?? titleCase(id)).slice(0, 191);
     const events = new Set(placementsOf(definition).map((placement) => placement.event_name));
-    for (const row of live) {
+    const candidates = live.filter((row) => {
       const remoteId = idOf(row);
-      if (remoteId === undefined || claimed.has(remoteId)) continue;
-      const full = await api.get<Row>(`/v2/campaigns/${encodeURIComponent(remoteId)}`);
-      const sharesPlacement = rows(full.placements).some((placement) => events.has(placement.event_name as string));
-      if (row.description !== description && !sharesPlacement) continue;
-      const audiences: Record<string, string> = {};
-      const liveAudiences = rows(full.audiences);
-      for (const audience of definition.audiences) {
-        const wanted = audience.name ?? titleCase(audience.id);
-        const match = liveAudiences.find(
-          (row) => row.description === wanted && !Object.values(audiences).includes(idOf(row) as string),
-        );
-        const matchId = match === undefined ? undefined : idOf(match);
-        if (matchId !== undefined) audiences[audience.id] = matchId;
+      return remoteId !== undefined && !claimed.has(remoteId);
+    });
+    const read = (row: Row) => api.get<Row>(`/v2/campaigns/${encodeURIComponent(idOf(row) as string)}`);
+    let chosen: { remoteId: string; full: Row } | undefined;
+    const byName = candidates.find((row) => row.description === description);
+    if (byName !== undefined) {
+      chosen = { remoteId: idOf(byName) as string, full: await read(byName) };
+    } else {
+      for (const row of candidates) {
+        const full = await read(row);
+        if (rows(full.placements).some((placement) => events.has(placement.event_name as string))) {
+          chosen = { remoteId: idOf(row) as string, full };
+          break;
+        }
       }
-      for (const [index, row] of liveAudiences.entries()) {
-        const liveId = idOf(row);
-        if (liveId !== undefined && !Object.values(audiences).includes(liveId)) audiences[`__adopted_${index}__`] = liveId;
-      }
-      claimed.add(remoteId);
-      return { id: remoteId, audiences };
     }
-    return undefined;
+    if (chosen === undefined) return undefined;
+    const { remoteId, full } = chosen;
+    const audiences: Record<string, string> = {};
+    const liveAudiences = rows(full.audiences);
+    const taken = () => Object.values(audiences);
+    for (const audience of definition.audiences) {
+      const wanted = audience.name ?? titleCase(audience.id);
+      const match = liveAudiences.find((row) => row.description === wanted && !taken().includes(idOf(row) as string));
+      const matchId = match === undefined ? undefined : idOf(match);
+      if (matchId !== undefined) audiences[audience.id] = matchId;
+    }
+    const blank = liveAudiences.filter((row) => {
+      const text = row.description;
+      return (text === undefined || text === null || text === "") && !taken().includes(idOf(row) as string);
+    });
+    for (const audience of definition.audiences) {
+      if (audience.id in audiences) continue;
+      const next = blank.shift();
+      const nextId = next === undefined ? undefined : idOf(next);
+      if (nextId !== undefined) audiences[audience.id] = nextId;
+    }
+    for (const [index, row] of liveAudiences.entries()) {
+      const liveId = idOf(row);
+      if (liveId !== undefined && !taken().includes(liveId)) audiences[`__adopted_${index}__`] = liveId;
+    }
+    claimed.add(remoteId);
+    return { id: remoteId, audiences };
   };
   for (const { id, definition } of input.campaigns) {
     let pushedAny = false;

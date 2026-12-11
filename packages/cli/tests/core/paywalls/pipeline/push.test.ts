@@ -2647,6 +2647,25 @@ test("push pushes the campaigns files declare into the branch's sandbox after th
   assert.equal(lock.campaigns, undefined);
 });
 
+test("a sandbox push never sends a request that names production's app or paywalls", async () => {
+  const project = withSandbox(scaffold());
+  const fake = await fakeApi({
+    live: { body: { id: "3080" } },
+    other: { body: { id: 500, audiences: [{ id: 601 }] } },
+  });
+
+  await runPushPipeline(contextFor(fake.api), {
+    promote: true,
+    load: async () => frameworkFor(project, withResources(project)),
+    branch: onBranch("feat/pricing"),
+  });
+
+  const production = fake.paths.filter((url) => /application_id=42(&|$)/.test(url) || /\/paywalls\/2080(\/|$)/.test(url));
+  assert.deepEqual(production, []);
+  assert.ok(fake.paths.some((url) => url.includes("application_id=420")), fake.paths.join("\n"));
+  for (const body of Object.values(fake.bodies)) assert.ok(!/"application_id":"?42"?[,}]/.test(body), body);
+});
+
 test("push with --id leaves products and campaigns alone", async () => {
   const project = withSandbox(scaffold());
   const fake = await fakeApi({ live: { body: { id: "3080" } } });

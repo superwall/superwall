@@ -387,3 +387,50 @@ test("two campaign files never adopt the same live campaign", async () => {
   assert.equal(state?.upsell?.ios?.id, "500");
   assert.ok(writes(sent).some((call) => call.method === "POST" && call.path === "/v2/campaigns"));
 });
+
+test("adopting a campaign keeps live audiences that have no description, pairing them in order instead of deleting them", async () => {
+  const dir = sandboxDir(BOUND);
+  const { api, sent } = routedApi({
+    "GET /v2/campaigns?application_id=420": { data: [{ id: 700, description: "Onboarding" }] },
+    "GET /v2/campaigns/700": {
+      id: 700,
+      placements: [{ id: 1, event_name: "onboarding", enabled: true }, { id: 2, event_name: "settings", enabled: false }],
+      audiences: [{ id: 801, description: "New-users" }, { id: 802, description: null }],
+    },
+    "PATCH /v2/campaigns/700": {},
+    "PATCH /v2/campaigns/700/audiences/801": {},
+    "PATCH /v2/campaigns/700/audiences/802": {},
+    "PUT /v2/campaigns/700/audiences/order": {},
+  });
+  await pushCampaigns(api, { superwallDir: dir, sandbox: BRANCH, projectId: "70", apps: { ios: "420" }, campaigns: [{ id: "onboarding", definition: CAMPAIGN }] }, () => {});
+  const calls = writes(sent).map((call) => `${call.method} ${call.path}`);
+  assert.ok(calls.includes("PATCH /v2/campaigns/700/audiences/802"));
+  assert.ok(!calls.some((call) => call.startsWith("DELETE")));
+  assert.ok(!calls.some((call) => call === "POST /v2/campaigns/700/audiences"));
+  const audiences = readLock(dir).sandboxes?.[BRANCH]?.campaigns?.onboarding?.ios?.audiences;
+  assert.equal(audiences?.everyone, "802");
+  assert.equal(audiences?.["new-users"], "801");
+});
+
+test("a campaign whose name matches exactly is adopted over one that only shares a placement", async () => {
+  const dir = sandboxDir(BOUND);
+  const { api } = routedApi({
+    "GET /v2/campaigns?application_id=420": {
+      data: [{ id: 600, description: "Other" }, { id: 700, description: "Onboarding" }],
+    },
+    "GET /v2/campaigns/600": { id: 600, placements: [{ id: 3, event_name: "onboarding", enabled: true }], audiences: [] },
+    "GET /v2/campaigns/700": {
+      id: 700,
+      placements: [{ id: 1, event_name: "unrelated", enabled: true }],
+      audiences: [{ id: 801, description: "Everyone" }, { id: 802, description: "New-users" }],
+    },
+    "PATCH /v2/campaigns/700": {},
+    "PATCH /v2/campaigns/700/audiences/801": {},
+    "PATCH /v2/campaigns/700/audiences/802": {},
+    "POST /v2/campaigns/700/placements": {},
+    "DELETE /v2/campaigns/700/placements/1": {},
+    "PUT /v2/campaigns/700/audiences/order": {},
+  });
+  await pushCampaigns(api, { superwallDir: dir, sandbox: BRANCH, projectId: "70", apps: { ios: "420" }, campaigns: [{ id: "onboarding", definition: CAMPAIGN }] }, () => {});
+  assert.equal(readLock(dir).sandboxes?.[BRANCH]?.campaigns?.onboarding?.ios?.id, "700");
+});
