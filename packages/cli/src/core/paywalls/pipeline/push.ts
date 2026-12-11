@@ -773,6 +773,7 @@ export async function runPushPipeline(context: PushContext, options: PushOptions
       {
         superwallDir: project.superwallDir,
         sandbox,
+        projectId: sandboxState.projectId,
         apps: readTarget(project.superwallDir, sandbox).apps,
         campaigns: resources.campaigns,
       },

@@ -175,7 +175,7 @@ test("a campaign is created per platform with every paywall bound there, audienc
   });
   const said: string[] = [];
 
-  await pushCampaigns(api, { superwallDir: dir, sandbox: BRANCH, apps: { ios: "420", android: "421" }, campaigns: [{ id: "onboarding", definition: CAMPAIGN }] }, (line) => said.push(line));
+  await pushCampaigns(api, { superwallDir: dir, sandbox: BRANCH, projectId: "70", apps: { ios: "420", android: "421" }, campaigns: [{ id: "onboarding", definition: CAMPAIGN }] }, (line) => said.push(line));
 
   assert.deepEqual(writes(sent).map((call) => `${call.method} ${call.path}`), [
     "POST /v2/campaigns",
@@ -211,7 +211,7 @@ test("a campaign is created per platform with every paywall bound there, audienc
 test("a campaign nothing changed in sends no write, and one whose paywall was rebound is updated", async () => {
   const dir = sandboxDir(BOUND);
   const apps = { ios: "420" };
-  const input = { superwallDir: dir, sandbox: BRANCH, apps, campaigns: [{ id: "onboarding", definition: CAMPAIGN }] };
+  const input = { superwallDir: dir, sandbox: BRANCH, projectId: "70", apps, campaigns: [{ id: "onboarding", definition: CAMPAIGN }] };
   await pushCampaigns(routedApi({ "GET /v2/campaigns?application_id=420": { data: [] }, "GET /v2/campaigns?application_id=421": { data: [] }, "POST /v2/campaigns": CREATED, "PATCH /v2/campaigns/500/audiences/601": {} }).api, input, () => {});
 
   const same = routedApi({});
@@ -263,7 +263,7 @@ test("a campaign nothing changed in sends no write, and one whose paywall was re
 test("an edit adds a new audience, drops a removed one the files owned, and a campaign deleted remotely is created again", async () => {
   const dir = sandboxDir(BOUND);
   const apps = { ios: "420" };
-  const full = { superwallDir: dir, sandbox: BRANCH, apps, campaigns: [{ id: "onboarding", definition: CAMPAIGN }] };
+  const full = { superwallDir: dir, sandbox: BRANCH, projectId: "70", apps, campaigns: [{ id: "onboarding", definition: CAMPAIGN }] };
   await pushCampaigns(routedApi({ "GET /v2/campaigns?application_id=420": { data: [] }, "GET /v2/campaigns?application_id=421": { data: [] }, "POST /v2/campaigns": CREATED, "PATCH /v2/campaigns/500/audiences/601": {} }).api, full, () => {});
 
   const [first, second] = CAMPAIGN.audiences;
@@ -310,14 +310,14 @@ test("a campaign no platform can show is reported, not pushed, and a created cam
   const dir = sandboxDir({});
   const said: string[] = [];
   const none = routedApi({});
-  await pushCampaigns(none.api, { superwallDir: dir, sandbox: BRANCH, apps: { ios: "420" }, campaigns: [{ id: "onboarding", definition: CAMPAIGN }] }, (line) => said.push(line));
+  await pushCampaigns(none.api, { superwallDir: dir, sandbox: BRANCH, projectId: "70", apps: { ios: "420" }, campaigns: [{ id: "onboarding", definition: CAMPAIGN }] }, (line) => said.push(line));
   assert.deepEqual(none.sent, []);
   assert.deepEqual(said.at(-1), "campaigns/onboarding was not pushed: no platform has all the paywalls it shows");
 
   const bound = sandboxDir(BOUND);
   const odd = routedApi({ "GET /v2/campaigns?application_id=420": { data: [] }, "GET /v2/campaigns?application_id=421": { data: [] }, "POST /v2/campaigns": { id: 9, audiences: [] } });
   await assert.rejects(
-    pushCampaigns(odd.api, { superwallDir: bound, sandbox: BRANCH, apps: { ios: "420" }, campaigns: [{ id: "onboarding", definition: CAMPAIGN }] }, () => {}),
+    pushCampaigns(odd.api, { superwallDir: bound, sandbox: BRANCH, projectId: "70", apps: { ios: "420" }, campaigns: [{ id: "onboarding", definition: CAMPAIGN }] }, () => {}),
     /did not answer with its audiences/,
   );
 });
@@ -341,7 +341,7 @@ test("a fresh sandbox adopts the campaign its copy already holds, rather than cr
     "GET /v2/campaigns/700": {
       id: 700,
       placements: [{ id: 1, event_name: "onboarding", enabled: true }, { id: 2, event_name: "settings", enabled: false }],
-      audiences: [{ id: 801 }, { id: 802 }, { id: 803 }],
+      audiences: [{ id: 801, description: "Everyone" }, { id: 802, description: "New-users" }, { id: 803, description: "Stale" }],
     },
     "PATCH /v2/campaigns/700": {},
     "PATCH /v2/campaigns/700/audiences/801": {},
@@ -349,9 +349,41 @@ test("a fresh sandbox adopts the campaign its copy already holds, rather than cr
     "DELETE /v2/campaigns/700/audiences/803": {},
     "PUT /v2/campaigns/700/audiences/order": {},
   });
-  await pushCampaigns(api, { superwallDir: dir, sandbox: BRANCH, apps: { ios: "420" }, campaigns: [{ id: "onboarding", definition: CAMPAIGN }] }, () => {});
+  await pushCampaigns(api, { superwallDir: dir, sandbox: BRANCH, projectId: "70", apps: { ios: "420" }, campaigns: [{ id: "onboarding", definition: CAMPAIGN }] }, () => {});
   const calls = writes(sent).map((call) => `${call.method} ${call.path}`);
   assert.ok(!calls.includes("POST /v2/campaigns"));
   assert.ok(calls.includes("DELETE /v2/campaigns/700/audiences/803"));
+  assert.ok(calls.includes("PATCH /v2/campaigns/700/audiences/801"));
+  const audiences = readLock(dir).sandboxes?.[BRANCH]?.campaigns?.onboarding?.ios?.audiences;
+  assert.equal(audiences?.["new-users"], "802");
+  assert.equal(audiences?.everyone, "801");
   assert.equal(readLock(dir).sandboxes?.[BRANCH]?.campaigns?.onboarding?.ios?.id, "700");
+});
+
+test("two campaign files never adopt the same live campaign", async () => {
+  const dir = sandboxDir(BOUND);
+  const second: CampaignDefinitionShape = { ...CAMPAIGN, name: "Upsell", placements: ["onboarding"] };
+  const { api, sent } = routedApi({
+    "GET /v2/campaigns?application_id=420": { data: [{ id: 700, description: "Onboarding" }] },
+    "GET /v2/campaigns/700": {
+      id: 700,
+      placements: [{ id: 1, event_name: "onboarding", enabled: true }, { id: 2, event_name: "settings", enabled: false }],
+      audiences: [{ id: 801, description: "New-users" }, { id: 802, description: "Everyone" }],
+    },
+    "PATCH /v2/campaigns/700": {},
+    "PATCH /v2/campaigns/700/audiences/801": {},
+    "PATCH /v2/campaigns/700/audiences/802": {},
+    "PUT /v2/campaigns/700/audiences/order": {},
+    "POST /v2/campaigns": CREATED,
+    "PATCH /v2/campaigns/500/audiences/601": {},
+  });
+  await pushCampaigns(
+    api,
+    { superwallDir: dir, sandbox: BRANCH, projectId: "70", apps: { ios: "420" }, campaigns: [{ id: "onboarding", definition: CAMPAIGN }, { id: "upsell", definition: second }] },
+    () => {},
+  );
+  const state = readLock(dir).sandboxes?.[BRANCH]?.campaigns;
+  assert.equal(state?.onboarding?.ios?.id, "700");
+  assert.equal(state?.upsell?.ios?.id, "500");
+  assert.ok(writes(sent).some((call) => call.method === "POST" && call.path === "/v2/campaigns"));
 });

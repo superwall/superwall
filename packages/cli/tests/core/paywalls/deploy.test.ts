@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import { afterEach, test } from "node:test";
 import { ApiError } from "@/core/api/client";
@@ -104,12 +105,18 @@ test("deploy asks, then merges with the revision and git head, and moves the loc
   assert.equal(sent.length, 1);
   assert.match(JSON.stringify(declined), /Nothing was deployed/);
 
+  const git = (...args: string[]): string => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+  git("init", "-q", "-b", "feat/x");
+  git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "init");
+  const head = git("rev-parse", "HEAD");
+
   const accepted: RendererCall[] = [];
   await runLine(`${base(root)}`, { api, interactive: true, renderer: confirming(accepted, true) });
   const post = sent.at(-1);
   assert.equal(post?.path, "/v2/sandboxes/sbx_1/deploy");
   const body = post?.body as { revision: string; source?: { commit: string; branch: string } };
   assert.equal(body.revision, "rev_1");
+  assert.deepEqual(body.source, { commit: head, branch: "feat/x" });
 
   const lock = readLock(root);
   assert.deepEqual(lock.products, { pro: { id: "p_9", digest: "d1" } });

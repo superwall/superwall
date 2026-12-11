@@ -277,12 +277,17 @@ export async function pushCampaigns(
   input: {
     superwallDir: string;
     sandbox: string;
+    projectId: string;
     apps: Record<string, string>;
     campaigns: readonly CampaignFile[];
   },
   say: Say,
 ): Promise<void> {
   const liveCache = new Map<string, Row[]>();
+  const claimed = new Set<string>();
+  for (const bindings of Object.values(readTarget(input.superwallDir, input.sandbox).campaigns ?? {})) {
+    for (const binding of Object.values(bindings)) claimed.add(binding.id);
+  }
   const adoptCampaign = async (
     applicationId: string,
     definition: CampaignDefinitionShape,
@@ -290,7 +295,7 @@ export async function pushCampaigns(
   ): Promise<CampaignBinding | undefined> => {
     let live = liveCache.get(applicationId);
     if (live === undefined) {
-      live = (await listResource(api, "campaigns", { projectId: "", applicationId })).filter(
+      live = (await listResource(api, "campaigns", { projectId: input.projectId, applicationId })).filter(
         (row) => row.archived !== true,
       );
       liveCache.set(applicationId, live);
@@ -299,16 +304,25 @@ export async function pushCampaigns(
     const events = new Set(placementsOf(definition).map((placement) => placement.event_name));
     for (const row of live) {
       const remoteId = idOf(row);
-      if (remoteId === undefined) continue;
+      if (remoteId === undefined || claimed.has(remoteId)) continue;
       const full = await api.get<Row>(`/v2/campaigns/${encodeURIComponent(remoteId)}`);
       const sharesPlacement = rows(full.placements).some((placement) => events.has(placement.event_name as string));
       if (row.description !== description && !sharesPlacement) continue;
-      const remote = rows(full.audiences).map((audience) => idOf(audience));
       const audiences: Record<string, string> = {};
-      for (const [index, remoteAudience] of remote.entries()) {
-        if (remoteAudience === undefined) continue;
-        audiences[definition.audiences[index]?.id ?? `__adopted_${index}__`] = remoteAudience;
+      const liveAudiences = rows(full.audiences);
+      for (const audience of definition.audiences) {
+        const wanted = audience.name ?? titleCase(audience.id);
+        const match = liveAudiences.find(
+          (row) => row.description === wanted && !Object.values(audiences).includes(idOf(row) as string),
+        );
+        const matchId = match === undefined ? undefined : idOf(match);
+        if (matchId !== undefined) audiences[audience.id] = matchId;
       }
+      for (const [index, row] of liveAudiences.entries()) {
+        const liveId = idOf(row);
+        if (liveId !== undefined && !Object.values(audiences).includes(liveId)) audiences[`__adopted_${index}__`] = liveId;
+      }
+      claimed.add(remoteId);
       return { id: remoteId, audiences };
     }
     return undefined;
