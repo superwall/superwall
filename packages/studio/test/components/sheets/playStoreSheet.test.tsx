@@ -83,7 +83,7 @@ describe("PlayStoreSheet", () => {
     render(<PlayStoreSheet sheet={sheetOf(ANNUAL)} onBackdrop={onBackdrop} onSettle={onSettle} />);
 
     expect(screen.getByText("Test card, always approves")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Payment method" }));
+    fireEvent.click(screen.getByRole("button", { name: /Test card, always approves/ }));
     expect(screen.getByText("Test card, always declines")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Subscribe" }));
     act(() => vi.advanceTimersByTime(PLAY_STORE_TIMING.processing));

@@ -540,6 +540,7 @@ export const SurfaceEditor = ({
         theme,
         locale,
         edited,
+        applePayPlatform: sheetPlatform,
       }),
     [
       surface,
@@ -572,6 +573,7 @@ export const SurfaceEditor = ({
             theme,
             locale,
             edited,
+            applePayPlatform: sheetPlatform,
           }),
     [
       compareWeb,

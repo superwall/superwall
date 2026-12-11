@@ -356,8 +356,8 @@ export const pageColorOf = (frame: HTMLIFrameElement | null | undefined): string
 const PAGE_COLOR_MS = 400;
 
 const liveFrameOf = (page: HTMLElement | null): HTMLIFrameElement | undefined => {
-  const frames = page?.querySelectorAll("iframe");
-  return frames?.[frames.length - 1];
+  const frames = Array.from(page?.querySelectorAll("iframe") ?? []);
+  return frames.findLast((frame) => !frame.classList.contains("opacity-0")) ?? frames.at(-1);
 };
 
 const usePageColor = (

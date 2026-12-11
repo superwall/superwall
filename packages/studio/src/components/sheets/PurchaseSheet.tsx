@@ -22,6 +22,21 @@ export const PurchaseSheet = ({
   appName?: string;
   closing?: boolean;
 }) => {
+  const root = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    const node = root.current;
+    if (!node) return undefined;
+    const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    let scope = node.parentElement;
+    while (scope && scope.querySelectorAll("iframe").length === 0) scope = scope.parentElement;
+    const frames = Array.from(scope?.querySelectorAll("iframe") ?? []);
+    for (const frame of frames) frame.setAttribute("inert", "");
+    node.focus({ preventScroll: true });
+    return () => {
+      for (const frame of frames) frame.removeAttribute("inert");
+      if (before?.isConnected) before.focus({ preventScroll: true });
+    };
+  }, []);
   const [backdrop, setBackdrop] = React.useState<PurchaseOutcome | null>("abandoned");
   const name = appName ?? sheet.appName;
   const named = {
@@ -30,7 +45,9 @@ export const PurchaseSheet = ({
   };
   return (
     <div
-      className="sw-pay absolute inset-0 flex flex-col justify-end"
+      ref={root}
+      tabIndex={-1}
+      className="sw-pay outline-none absolute inset-0 flex flex-col justify-end"
       data-testid="purchase-sheet"
       data-state={closing ? "closed" : "open"}
       aria-hidden={closing || undefined}

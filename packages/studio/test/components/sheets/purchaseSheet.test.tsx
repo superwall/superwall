@@ -14,6 +14,23 @@ const sheetOf = (kind: PurchaseSheetKind): Sheet => ({
 });
 
 describe("PurchaseSheet", () => {
+  it("moves focus into the sheet, makes the paywall frame inert, and gives both back on close", () => {
+    const { container, unmount } = render(
+      <div>
+        <button type="button">paywall</button>
+        <iframe title="paywall" />
+        <div>
+          <PurchaseSheet sheet={sheetOf("applePay")} onSettle={vi.fn()} />
+        </div>
+      </div>,
+    );
+    const frame = container.querySelector("iframe");
+    expect(frame?.hasAttribute("inert")).toBe(true);
+    expect(document.activeElement).toBe(screen.getByTestId("purchase-sheet"));
+    unmount();
+    expect(frame?.hasAttribute("inert")).toBe(false);
+  });
+
   it("draws Apple Pay with the app's name as the merchant", () => {
     render(<PurchaseSheet sheet={sheetOf("applePay")} appName="Acme" onSettle={vi.fn()} />);
     expect(screen.getByTestId("apple-pay-sheet")).toBeTruthy();
@@ -84,7 +101,7 @@ describe("PurchaseSheet", () => {
     vi.useFakeTimers();
     const onSettle = vi.fn();
     render(<PurchaseSheet sheet={sheetOf("playStore")} onSettle={onSettle} />);
-    fireEvent.click(screen.getByRole("button", { name: "Payment method" }));
+    fireEvent.click(screen.getByRole("button", { name: /Test card, always approves/ }));
     fireEvent.click(screen.getByRole("button", { name: "Buy" }));
     act(() => vi.runAllTimers());
     fireEvent.click(screen.getByRole("button", { name: "Cancel purchase" }));

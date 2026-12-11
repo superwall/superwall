@@ -232,7 +232,6 @@ export const PlayStoreSheet = ({
           </div>
           <button
             type="button"
-            aria-label="Payment method"
             onClick={() => setFailing((value) => !value)}
             className="flex items-center text-left"
             style={{

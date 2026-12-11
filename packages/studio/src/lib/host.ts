@@ -20,6 +20,7 @@ export type HostInputs = {
   theme: "light" | "dark";
   locale?: string;
   edited: VariableOverrides;
+  applePayPlatform?: unknown;
 };
 
 export const studioDefaults = (): SampleDefaults => ({
@@ -51,9 +52,10 @@ export const applePayOn = (platform: unknown, edited: unknown): boolean =>
 export const withApplePayOverride = (
   device: HostVariables,
   edited: HostVariables | undefined,
+  platform: unknown = device.platform,
 ): HostVariables => ({
   ...device,
-  isApplePayAvailable: applePayOn(device.platform, edited?.isApplePayAvailable),
+  isApplePayAvailable: applePayOn(platform, edited?.isApplePayAvailable),
 });
 
 export const hostStateFor = ({
@@ -66,6 +68,7 @@ export const hostStateFor = ({
   theme,
   locale,
   edited,
+  applePayPlatform,
 }: HostInputs): HostState => {
   const device: HostVariables = previewDevice({
     ...sampledDevice(defaults.device, frame),
@@ -101,7 +104,7 @@ export const hostStateFor = ({
   return createHostState({
     paywallId: surface.paywallId ?? "0",
     paywallIdentifier: surface.paywallIdentifier ?? surface.id,
-    device: withApplePayOverride(device, edited.device),
+    device: withApplePayOverride(device, edited.device, applePayPlatform ?? device.platform),
     user,
     params,
     products,

@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { deviceById, deviceVariablesFor } from "../../src/lib/devices";
-import { applePayOn, hostStateFor, previewDevice, studioDefaults } from "../../src/lib/host";
+import {
+  applePayOn,
+  hostStateFor,
+  previewDevice,
+  studioDefaults,
+  withApplePayOverride,
+} from "../../src/lib/host";
 import type { StudioSurface } from "../../src/lib/surfaces";
 
 const surface: StudioSurface = {
@@ -217,5 +223,14 @@ describe("device.isApplePayAvailable", () => {
       state(inputs({ samples: sampled, edited: { device: { isApplePayAvailable: "yes" } } }))
         .device,
     ).toMatchObject({ isApplePayAvailable: true });
+  });
+});
+
+describe("withApplePayOverride on a web preview of an Android device", () => {
+  it("defaults from the device's own platform, not the web one", () => {
+    expect(
+      withApplePayOverride({ platform: "web" }, undefined, "Android").isApplePayAvailable,
+    ).toBe(false);
+    expect(withApplePayOverride({ platform: "web" }, undefined).isApplePayAvailable).toBe(true);
   });
 });
