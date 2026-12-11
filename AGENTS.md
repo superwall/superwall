@@ -678,10 +678,11 @@ state, delegate })` answers the handshake, streams variables as a patch, and
     page's own Back does. The breadcrumb names `Samples.appName`, else
     `StudioSource.app`, else "Your App". `Samples.paymentDomains` (the CLI
     reads `/v2/stripe/payment-method-domains`) feeds `paymentDomainWarning`:
-    opening Apple Pay or Stripe's embedded sheet toasts a warning when a Stripe
-    payment domain is not ready, and every Stripe purchase (the external
+    opening Apple Pay, Stripe's embedded sheet or a hosted purchase toasts a warning when a
+    Stripe payment domain is not ready, and every Stripe purchase (the external
     one's toast included) when the app has no Stripe keys or the check failed (never
-    read as set up). Each warning toasts once per pane until a reload;
+    read as set up). Each warning toasts once per pane, and shows again after a
+    reload or when the `paymentDomains` setting changes;
     absent means nobody checked, so nothing shows. Variables › App ›
     `paymentDomains` replaces it with `simulatedPaymentDomains` (`app` keeps
     the CLI's answer; `ready`, `missing`, `no_keys`, `unchecked` stand in for

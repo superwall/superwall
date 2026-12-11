@@ -77,50 +77,55 @@ export const AppIcon = ({
   size: number;
   radius: number;
   glow: boolean;
-}) => (
-  <span
-    data-testid="app-icon"
-    className="relative block shrink-0"
-    style={{ width: size, height: size }}
-  >
-    {src !== undefined && glow && (
-      <img
-        src={src}
-        alt=""
-        aria-hidden
-        className="absolute inset-0 size-full object-cover"
-        style={{
-          borderRadius: radius,
-          filter: `blur(${Math.round(size / 7)}px)`,
-          opacity: 0.55,
-          transform: `translateY(${Math.round(size / 15)}px)`,
-        }}
-      />
-    )}
-    {src === undefined ? (
-      <span
-        data-testid="app-icon-grid"
-        className="absolute inset-0 overflow-hidden"
-        style={{
-          borderRadius: radius,
-          background: "linear-gradient(180deg, #fdfdfd 0%, #ececf0 100%)",
-          boxShadow: glow
-            ? "inset 0 0 0 1px rgba(0,0,0,0.08), 0 4px 12px rgba(0,0,0,0.12)"
-            : "inset 0 0 0 1px rgba(0,0,0,0.08)",
-        }}
-      >
-        <IconGrid />
-      </span>
-    ) : (
-      <img
-        src={src}
-        alt=""
-        className="absolute inset-0 size-full object-cover"
-        style={{ borderRadius: radius }}
-      />
-    )}
-  </span>
-);
+}) => {
+  const [failed, setFailed] = React.useState(false);
+  const shown = failed ? undefined : src;
+  return (
+    <span
+      data-testid="app-icon"
+      className="relative block shrink-0"
+      style={{ width: size, height: size }}
+    >
+      {shown !== undefined && glow && (
+        <img
+          src={shown}
+          alt=""
+          aria-hidden
+          className="absolute inset-0 size-full object-cover"
+          style={{
+            borderRadius: radius,
+            filter: `blur(${Math.round(size / 7)}px)`,
+            opacity: 0.55,
+            transform: `translateY(${Math.round(size / 15)}px)`,
+          }}
+        />
+      )}
+      {shown === undefined ? (
+        <span
+          data-testid="app-icon-grid"
+          className="absolute inset-0 overflow-hidden"
+          style={{
+            borderRadius: radius,
+            background: "linear-gradient(180deg, #fdfdfd 0%, #ececf0 100%)",
+            boxShadow: glow
+              ? "inset 0 0 0 1px rgba(0,0,0,0.08), 0 4px 12px rgba(0,0,0,0.12)"
+              : "inset 0 0 0 1px rgba(0,0,0,0.08)",
+          }}
+        >
+          <IconGrid />
+        </span>
+      ) : (
+        <img
+          src={shown}
+          alt=""
+          onError={() => setFailed(true)}
+          className="absolute inset-0 size-full object-cover"
+          style={{ borderRadius: radius }}
+        />
+      )}
+    </span>
+  );
+};
 
 export const AppStoreSheet = ({
   sheet,

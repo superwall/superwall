@@ -37,9 +37,9 @@ Safari on a device; the studio does not draw that page and asks Abandon,
 Fail or Complete in a toast. Pick the desktop device to see it on the web,
 where Continue opens the Apple Pay sheet. A completed purchase there ends in
 the page's own state, and closing abandons it.
-Switching Apple Pay off in Variables opens Stripe's card form instead, where
-tapping the card number switches to the declining test card. No Stripe call
-is made.
+Switching Apple Pay off in Variables sends the purchase through Stripe's
+in-page checkout, which the studio answers with the same Abandon, Fail or
+Complete toast. No Stripe call is made.
 
 **The button says whether Apple Pay opens.** `useApplePay(selected)` is
 `{ available }`, Apple's answer on whether Apple Pay is set up with a card on
