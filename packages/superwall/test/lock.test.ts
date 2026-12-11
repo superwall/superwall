@@ -86,6 +86,15 @@ describe("lock sandboxes", () => {
     expect(view.funnels).toEqual({});
   });
 
+  it("reads a sandbox whose apps or keys are not objects as empty", () => {
+    const lock = parseLock({
+      ...sandboxedLock,
+      sandboxes: { odd: { id: "9", apps: "x", keys: 3 } },
+    });
+    expect(lock?.sandboxes?.odd?.apps).toEqual({});
+    expect(lock?.sandboxes?.odd?.keys).toEqual({});
+  });
+
   it("skips a sandbox entry that is not an object", () => {
     expect(parseLock({ ...sandboxedLock, sandboxes: { bad: "x" } })?.sandboxes).toBeUndefined();
   });
