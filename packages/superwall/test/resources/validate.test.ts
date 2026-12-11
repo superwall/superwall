@@ -154,7 +154,13 @@ describe("validateResources", () => {
       valid({
         audiences: [
           "nope",
-          audience({ id: "Bad Id", name: "", enabled: 1, optimization: "best", frequencyLimit: 101 }),
+          audience({
+            id: "Bad Id",
+            name: "",
+            enabled: 1,
+            optimization: "best",
+            frequencyLimit: 101,
+          }),
           audience({ id: "dup" }),
           audience({ id: "dup" }),
           audience({ id: "none", variants: [] }),

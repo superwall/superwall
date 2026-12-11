@@ -44,9 +44,9 @@ control), and only the rules the example needs follow it.
 
 ## Setup as code
 
-| example                                | teaches                                                                                     |
-| -------------------------------------- | ------------------------------------------------------------------------------------------- |
-| [`setup-as-code`](./setup-as-code)     | products, paywalls and a campaign as files: `push` into a branch's sandbox, `deploy` to production |
+| example                            | teaches                                                                                            |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------- |
+| [`setup-as-code`](./setup-as-code) | products, paywalls and a campaign as files: `push` into a branch's sandbox, `deploy` to production |
 
 ## Purchases
 
