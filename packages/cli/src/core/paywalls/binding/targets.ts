@@ -69,6 +69,7 @@ export function planTargets(input: {
         );
       }
       for (const platform of wanted) {
+        if (only.length > 0 && !only.includes(platform)) continue;
         if (!(platform in apps)) {
           throw new TargetError(
             `${surface.kind} \`${surface.id}\` targets \`${platform}\`, which superwall.lock does not bind to an app.`,

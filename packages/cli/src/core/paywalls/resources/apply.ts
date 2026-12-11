@@ -345,6 +345,7 @@ export async function pushCampaigns(
     projectId: string;
     apps: Record<string, string>;
     campaigns: readonly CampaignFile[];
+    explicitPlatforms?: readonly string[];
   },
   say: Say,
 ): Promise<void> {
@@ -428,7 +429,11 @@ export async function pushCampaigns(
       readTarget(input.superwallDir, input.sandbox).campaigns?.[id] ?? {},
     );
     for (const [platform, applicationId] of Object.entries(input.apps)) {
-      if (boundPlatforms.length > 0 && !boundPlatforms.includes(platform)) {
+      if (
+        boundPlatforms.length > 0 &&
+        !boundPlatforms.includes(platform) &&
+        !input.explicitPlatforms?.includes(platform)
+      ) {
         say(
           `campaigns/${id} stays on ${boundPlatforms.join(", ")}: it is not bound on ${platform}`,
         );

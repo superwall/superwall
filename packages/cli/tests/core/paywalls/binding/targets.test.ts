@@ -137,3 +137,14 @@ test("targetLabel names the platform only when the project has several", () => {
   assert.equal(targetLabel(target, false), "plus-upgrade");
   assert.equal(targetLabel(target, true), "plus-upgrade · ios");
 });
+
+test("--platform skips a declared platform the project has no app for", () => {
+  const surface = { kind: "paywall", id: "plus" } as never;
+  const targets = planTargets({
+    surfaces: [surface],
+    declared: { "paywall/plus": ["ios", "android"] } as never,
+    apps: { ios: "1" },
+    only: ["ios"],
+  });
+  assert.deepEqual(targets.map((target) => target.platform), ["ios"]);
+});

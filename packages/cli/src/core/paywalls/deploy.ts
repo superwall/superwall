@@ -116,9 +116,8 @@ export function moveToProduction(lock: LockFile, sandbox: SandboxState, ids: Map
           unmapped.push(`${section === "paywalls" ? "paywall" : "funnel"} ${surface} (${platform})`);
           continue;
         }
-        if (next[platform]?.paywallId === id) continue;
+        if (next[platform]?.paywallId !== id) moved += 1;
         next[platform] = { paywallId: id };
-        moved += 1;
       }
       if (Object.keys(next).length > 0) lock[section][surface] = next;
     }
