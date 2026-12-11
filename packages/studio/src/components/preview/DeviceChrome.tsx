@@ -157,15 +157,23 @@ export const DeviceChrome = ({
   height,
   landscape,
   theme,
+  backTo,
+  onBack,
 }: {
   spec: DeviceChromeSpec;
   width: number;
   height: number;
   landscape: boolean;
   theme: "light" | "dark";
+  backTo?: string;
+  onBack?: () => void;
 }) => {
   const ink = theme === "dark" ? "rgba(255,255,255,0.95)" : "rgba(0,0,0,0.95)";
   const sidePadding = Math.max(28, spec.radius * 0.6);
+  const shortBar = spec.statusBarHeight < 30;
+  const crumbLeft = shortBar ? sidePadding + 48 : 16;
+  const crumbRoom =
+    spec.cutout === "island" ? (width - 124) / 2 - crumbLeft - 8 : width / 2 - crumbLeft - 8;
 
   return (
     <div
@@ -189,8 +197,36 @@ export const DeviceChrome = ({
             letterSpacing: "-0.2px",
           }}
         >
-          <span>9:41</span>
+          <span style={backTo === undefined || shortBar ? undefined : { marginTop: -8 }}>9:41</span>
           <StatusCluster />
+          {backTo !== undefined && (
+            <button
+              type="button"
+              className={`absolute flex cursor-default items-center border-0 bg-transparent p-0 ${onBack === undefined ? "" : "pointer-events-auto"}`}
+              data-testid="status-breadcrumb"
+              onClick={onBack}
+              onPointerDown={(event) => event.stopPropagation()}
+              disabled={onBack === undefined}
+              aria-label={`Back to ${backTo}`}
+              style={{
+                color: "inherit",
+                fontFamily: "inherit",
+                left: crumbLeft,
+                maxWidth: Math.max(0, crumbRoom),
+                top: shortBar ? (spec.statusBarHeight - 14) / 2 : spec.statusBarHeight / 2 + 3,
+                gap: 3,
+                fontSize: 12,
+                fontWeight: 600,
+                letterSpacing: -0.1,
+                lineHeight: "14px",
+              }}
+            >
+              <svg width="7" height="9" viewBox="0 0 7 9" aria-hidden="true" className="shrink-0">
+                <path d="M6.5 0.5v8L0.5 4.5Z" fill="currentColor" />
+              </svg>
+              <span className="min-w-0 truncate">{backTo}</span>
+            </button>
+          )}
         </div>
       )}
 

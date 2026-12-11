@@ -217,6 +217,19 @@
         "typescript": "5.8.3",
       },
     },
+    "examples/teleport-flows": {
+      "name": "teleport-flows",
+      "dependencies": {
+        "react": "19.1.0",
+        "react-dom": "19.1.0",
+        "superwall": "workspace:*",
+      },
+      "devDependencies": {
+        "@types/react": "^19.1.0",
+        "@types/react-dom": "^19.1.0",
+        "typescript": "5.8.3",
+      },
+    },
     "examples/transitions": {
       "name": "transitions",
       "dependencies": {
@@ -315,7 +328,7 @@
     },
     "packages/cli": {
       "name": "@superwall/cli",
-      "version": "2.8.2",
+      "version": "2.8.4",
       "dependencies": {
         "@superwall/studio": "workspace:*",
         "ansi-escapes": "^7.3.0",
@@ -349,7 +362,7 @@
     },
     "packages/host": {
       "name": "@superwall/host",
-      "version": "2.8.2",
+      "version": "2.8.4",
       "dependencies": {
         "@superwall/protocol": "workspace:*",
       },
@@ -362,7 +375,7 @@
     },
     "packages/protocol": {
       "name": "@superwall/protocol",
-      "version": "2.8.2",
+      "version": "2.8.4",
       "dependencies": {
         "zod": "4.6.7",
       },
@@ -375,7 +388,7 @@
     },
     "packages/runtime": {
       "name": "@superwall/runtime",
-      "version": "2.8.2",
+      "version": "2.8.4",
       "dependencies": {
         "@superwall/protocol": "workspace:*",
       },
@@ -390,7 +403,7 @@
     },
     "packages/studio": {
       "name": "@superwall/studio",
-      "version": "2.8.2",
+      "version": "2.8.4",
       "dependencies": {
         "@superwall/host": "workspace:*",
         "qrcode.react": "^4.2.0",
@@ -418,7 +431,7 @@
     },
     "packages/superwall": {
       "name": "superwall",
-      "version": "2.8.2",
+      "version": "2.8.4",
       "bin": {
         "superwall": "./bin/superwall.js",
         "sw": "./bin/superwall.js",
@@ -1497,6 +1510,8 @@
 
     "teleport": ["teleport@workspace:examples/teleport"],
 
+    "teleport-flows": ["teleport-flows@workspace:examples/teleport-flows"],
+
     "test-exclude": ["test-exclude@7.0.2", "", { "dependencies": { "@istanbuljs/schema": "^0.1.2", "glob": "^10.4.1", "minimatch": "^10.2.2" } }, "sha512-u9E6A+ZDYdp7a4WnarkXPZOx8Ilz46+kby6p1yZ8zsGTz9gYa6FIS7lj2oezzNKmtdyyJNNmmXDppga5GB7kSw=="],
 
     "tinybench": ["tinybench@2.9.0", "", {}, "sha512-0+DUvqWMValLmha6lr4kD8iAMK1HzV0/aKnCtWb9v9641TnP/MFb7Pc2bxoxQjTXAErryXVgUOfv2YqNllqGeg=="],
@@ -1847,6 +1862,14 @@
 
     "teleport/react-dom": ["react-dom@19.1.0", "", { "dependencies": { "scheduler": "^0.26.0" }, "peerDependencies": { "react": "^19.1.0" } }, "sha512-Xs1hdnE+DyKgeHJeJznQmYMIBG3TKIHJJT95Q58nHLSrElKlGQqDTR2HQ9fx5CN/Gk6Vh/kupBTDLU11/nDk/g=="],
 
+    "teleport-flows/@types/react": ["@types/react@19.2.17", "", { "dependencies": { "csstype": "^3.2.2" } }, "sha512-MXfmqaVPEVgkBT/aY0aGCkRWWtByiYQXo3xdQ8r5RzuFrPiRn8Gar2tQdXSUQ2GKV3bkXckek89V8wQBY2Q/Aw=="],
+
+    "teleport-flows/@types/react-dom": ["@types/react-dom@19.2.3", "", { "peerDependencies": { "@types/react": "^19.2.0" } }, "sha512-jp2L/eY6fn+KgVVQAOqYItbF0VY/YApe5Mz2F0aykSO8gx31bYCZyvSeYxCHKvzHG5eZjc+zyaS5BrBWya2+kQ=="],
+
+    "teleport-flows/react": ["react@19.1.0", "", {}, "sha512-FS+XFBNvn3GTAWq26joslQgWNoFu08F4kl0J4CgdNKADkdSGXQyTCnKteIAJy96Br6YbpEU1LSzV5dYtjMkMDg=="],
+
+    "teleport-flows/react-dom": ["react-dom@19.1.0", "", { "dependencies": { "scheduler": "^0.26.0" }, "peerDependencies": { "react": "^19.1.0" } }, "sha512-Xs1hdnE+DyKgeHJeJznQmYMIBG3TKIHJJT95Q58nHLSrElKlGQqDTR2HQ9fx5CN/Gk6Vh/kupBTDLU11/nDk/g=="],
+
     "transitions/@types/react": ["@types/react@19.2.17", "", { "dependencies": { "csstype": "^3.2.2" } }, "sha512-MXfmqaVPEVgkBT/aY0aGCkRWWtByiYQXo3xdQ8r5RzuFrPiRn8Gar2tQdXSUQ2GKV3bkXckek89V8wQBY2Q/Aw=="],
 
     "transitions/@types/react-dom": ["@types/react-dom@19.2.3", "", { "peerDependencies": { "@types/react": "^19.2.0" } }, "sha512-jp2L/eY6fn+KgVVQAOqYItbF0VY/YApe5Mz2F0aykSO8gx31bYCZyvSeYxCHKvzHG5eZjc+zyaS5BrBWya2+kQ=="],
@@ -1968,6 +1991,8 @@
     "string-width-cjs/strip-ansi/ansi-regex": ["ansi-regex@5.0.1", "", {}, "sha512-quJQXlTSUGL2LH9SUXo8VwsY4soanhgo6LNSm84E1LBcE8s3O0wpdiRzyR9z/ZZJMlMWv37qOOb9pdJlMUEKFQ=="],
 
     "superwall/react-dom/scheduler": ["scheduler@0.26.0", "", {}, "sha512-NlHwttCI/l5gCPR3D1nNXtWABUmBwvZpEQiD4IXSbIDq8BzLIK/7Ir5gTFSGZDUu37K5cMNp0hFtzO38sC7gWA=="],
+
+    "teleport-flows/react-dom/scheduler": ["scheduler@0.26.0", "", {}, "sha512-NlHwttCI/l5gCPR3D1nNXtWABUmBwvZpEQiD4IXSbIDq8BzLIK/7Ir5gTFSGZDUu37K5cMNp0hFtzO38sC7gWA=="],
 
     "teleport/react-dom/scheduler": ["scheduler@0.26.0", "", {}, "sha512-NlHwttCI/l5gCPR3D1nNXtWABUmBwvZpEQiD4IXSbIDq8BzLIK/7Ir5gTFSGZDUu37K5cMNp0hFtzO38sC7gWA=="],
 

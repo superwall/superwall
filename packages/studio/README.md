@@ -85,10 +85,41 @@ package's defaults), the selected device frame's `platform`/`deviceModel`/
 `deviceLocale`, one product per slot with the catalogue's variables (or the
 visual editor's example prices for a slot the catalogue cannot price), and
 whatever the Variables panel edits on top. Every edit re-sends only what
-changed; nothing reloads. Purchases, restores, permissions and callbacks come
-back as prompts in the toasts and are answered with the messages the iOS SDK
-sends. Nothing about this is specific to the studio: the paywall cannot tell
-it from a device.
+changed; nothing reloads. A purchase opens a simulated pay sheet inside the
+device frame, the one a shopper on that device would see. A Stripe product
+bought inside an iOS app goes to Stripe's hosted checkout in Safari on a
+device, which the studio does not draw: it asks Abandon, Fail or Complete in
+a toast instead. The studio draws only the native sheets: on a teleport page
+Apple Pay (unless the surface's `checkout` is `sheet`), on a web surface
+Apple Pay when `checkout` is `applePay`, the App Store sheet for a store
+product on iOS and the Google Play sheet on Android. Everything else (Stripe's
+embedded sheet, Apple Pay switched off or on Android, a `custom|` product)
+asks in the same toast, since those checkouts are the customer's own or
+Stripe's web pages. A Stripe elements form takes no payment in the studio: it
+reports `unsupported_host` and never reaches the toast. Paying sends `transaction_complete`
+(and `freeTrial_start` with a trial), closing the sheet `transaction_abandon`.
+An abandoned or failed purchase also shows a toast naming the product.
+Google Play's sheet can fail: tap its payment method for the declining test
+card. Apple Pay and the App Store have no such control on a device, so they
+never fail here. A purchase made in Safari (a teleport page or a web surface)
+ends in that page's own state: the teleport success screen, or straight back
+to the app with `completion: "direct"`. Back in the app after a teleport
+purchase, the "You’re all set." alert shows there. The "◀ App" breadcrumb
+under the clock
+in Safari goes back to the app, named after the bound app. Opening Apple
+Pay or Stripe's sheet warns in a toast when the app's Stripe payment
+domains are not set up, or could not be checked; Variables › App ›
+`paymentDomains` stands in for what Stripe said (set up, not set up, no
+Stripe keys, couldn't check) to see each warning. A completed in-app
+purchase ends in the iOS "You’re all set." alert (Android's dialog on an
+Android device); **OK** dismisses it and the paywall stays where it is. The
+App Store sheet already ends in that alert, with StoreKit's sandbox line.
+A reload, a device change or a new surface
+closes an open sheet as abandoned and returns to the paywall. Each compare pane has its own sheet.
+Every sheet is a drawing answered over the host protocol: nothing reaches
+Stripe or a store. Restores, permissions and callbacks still come back as
+prompts in the toasts. Nothing about this is specific to the studio: the
+paywall cannot tell it from a device.
 
 User attributes the paywall writes (`user_attribute_updated`) stay in the
 editor, as the SDK keeps them on a device: every new frame (Reload preview, a

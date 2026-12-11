@@ -1,8 +1,18 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHostState, recordingDelegate, type HostState } from "@superwall/host";
-import { DeviceFrame, DevicePlaceholder } from "../../../src/components/preview/DeviceFrame";
+import {
+  DeviceFrame,
+  DevicePlaceholder,
+  pageColorOf,
+  SHEET_CLOSE_MS,
+  PREPARE_MS,
+  SWITCH_MS,
+  useAppSwitch,
+} from "../../../src/components/preview/DeviceFrame";
 import { deviceById } from "../../../src/lib/devices";
+import { createPurchaseSheetStore } from "../../../src/lib/purchaseSheet";
+import type { PreviewPlace } from "../../../src/lib/teleport";
 
 /**
  * The double-buffer contract: a src change loads a second, hidden iframe
@@ -45,6 +55,13 @@ const Harness = ({
 };
 
 const frames = () => screen.getAllByTitle("preview");
+
+const writePage = (frame: HTMLElement, body: string) => {
+  const doc = (frame as HTMLIFrameElement).contentDocument;
+  if (!doc) throw new Error("iframe without a document");
+  if (!doc.documentElement) doc.append(doc.createElement("html"));
+  doc.documentElement.innerHTML = `<head></head><body>${body}</body>`;
+};
 
 const frameWindow = (frame: HTMLElement): Window => {
   if (!(frame instanceof HTMLIFrameElement) || !frame.contentWindow) {
@@ -311,10 +328,12 @@ describe("DeviceFrame in a browser", () => {
   };
 
   it("keeps the same iframe when it moves into Safari, dropping the sheet and the navigation bar", () => {
+    vi.useFakeTimers();
     const pixel = deviceById("pixel-10");
     const drawer = { style: "drawer", height: 50, cornerRadius: 24 } as const;
     const view = render(<DeviceFrame {...props} chrome={pixel.chrome} presentation={drawer} />);
     const before = frames()[0];
+    writePage(before, "<h1>Paywall</h1>");
     expect(screen.getByTestId("presentation-backdrop")).toBeDefined();
 
     view.rerender(
@@ -325,23 +344,61 @@ describe("DeviceFrame in a browser", () => {
         browser={{ kind: "phone", top: 0, bottom: 0, statusBar: 64, right: 0 }}
       />,
     );
+    act(() => vi.advanceTimersByTime(PREPARE_MS));
+    expect(screen.getByTestId("device-screen").className).toContain("sw-switch-arrive");
+    expect(screen.getByTestId("device-frame").getAttribute("data-browser")).toBe("phone");
+    const leaving = screen.getByTestId("leaving-screen");
+    expect(within(leaving).getByTestId("presentation-backdrop")).toBeDefined();
+    expect(within(leaving).getByTestId("frozen-page")).toBeDefined();
+    expect(screen.getAllByTestId("presentation-backdrop")).toHaveLength(1);
     expect(frames()).toEqual([before]);
-    expect(screen.queryByTestId("presentation-backdrop")).toBeNull();
     expect(screen.queryByTestId("navigation-bar")).toBeNull();
     expect(before.getAttribute("height")).toBe(String(device.height));
-    expect(screen.getByTestId("browser-bottom-bar")).toBeDefined();
-    expect(screen.getByTestId("device-frame").getAttribute("data-browser")).toBe("phone");
+    expect(screen.getAllByTestId("browser-bottom-bar")).toHaveLength(1);
+    act(() => vi.advanceTimersByTime(SWITCH_MS));
+    expect(screen.getByTestId("device-screen").className).not.toContain("sw-switch");
+    expect(screen.queryByTestId("leaving-screen")).toBeNull();
+    expect(frames()).toEqual([before]);
+    vi.useRealTimers();
+  });
+
+  it("paints the screen around a Safari page in the page's own background", () => {
+    vi.useFakeTimers();
+    render(
+      <DeviceFrame
+        {...props}
+        browser={{ kind: "phone", top: 64, bottom: 98, statusBar: 64, right: 0 }}
+      />,
+    );
+    const page = document.createElement("div");
+    page.style.backgroundColor = "rgb(253, 253, 247)";
+    Object.defineProperty(frames()[0], "contentDocument", {
+      value: { body: page, documentElement: null, defaultView: window },
+    });
+    act(() => vi.advanceTimersByTime(400));
+    expect(screen.getByTestId("device-screen").style.background).toBe("rgb(253, 253, 247)");
+    vi.useRealTimers();
+  });
+
+  it("falls back to white around a Safari page it cannot read", () => {
+    render(
+      <DeviceFrame
+        {...props}
+        browser={{ kind: "phone", top: 64, bottom: 98, statusBar: 64, right: 0 }}
+      />,
+    );
+    expect(screen.getByTestId("device-screen").style.background).toBe("rgb(255, 255, 255)");
   });
 
   it("fits the page between the bars the browser reserves", () => {
     render(
       <DeviceFrame
         {...props}
-        browser={{ kind: "phone", top: 64, bottom: 84, statusBar: 64, right: 0 }}
+        browser={{ kind: "phone", top: 64, bottom: 98, statusBar: 64, right: 0 }}
       />,
     );
     expect(screen.getByTestId("presentation-page").style.top).toBe("64px");
-    expect(frames()[0].getAttribute("height")).toBe(String(device.height - 64 - 84));
+    expect(frames()[0].getAttribute("height")).toBe(String(device.height - 64 - 98));
   });
 
   it("draws the tablet bar under the status bar, and the desktop bar with traffic lights", () => {
@@ -376,7 +433,521 @@ describe("DeviceFrame in a browser", () => {
         theme="dark"
       />,
     );
-    expect(screen.getByTestId("browser-bottom-bar").className).toContain("text-white");
-    expect(screen.getByTestId("device-frame").style.background).toBe("rgb(0, 0, 0)");
+    expect(screen.getByTestId("browser-bottom-bar").style.color).toBe("rgb(255, 255, 255)");
+    expect(screen.getByTestId("device-screen").style.background).toBe("rgb(0, 0, 0)");
+  });
+});
+
+const onTheWeb = () =>
+  ({ platform: "iOS", web: true, place: { where: "app", teleported: false } }) as const;
+const withApplePay = () =>
+  ({
+    platform: "iOS",
+    web: true,
+    checkout: "applePay",
+    place: { where: "app", teleported: false },
+  }) as const;
+const inAndroidApp = () =>
+  ({ platform: "Android", web: false, place: { where: "app", teleported: false } }) as const;
+
+describe("DeviceFrame purchase sheets", () => {
+  const props = {
+    title: "preview",
+    src: "/preview/paywall/a",
+    hostState: initialState,
+    delegate: recordingDelegate(),
+    width: device.width,
+    height: device.height,
+  };
+  const annual = {
+    reference: "annual",
+    productId: "pro_5999_year",
+    variables: { price: "$59.99", period: "year" },
+  };
+  const monthly = {
+    reference: "monthly",
+    productId: "test:price_1:no-trial",
+    variables: { price: "$9.99", period: "month" },
+  };
+
+  it("draws the pane's open sheet above the page and browser bars, under the device chrome", () => {
+    const sheets = createPurchaseSheetStore(onTheWeb);
+    render(
+      <DeviceFrame
+        {...props}
+        chrome={device.chrome}
+        browser={{ kind: "phone", top: 0, bottom: 0, statusBar: 64, right: 0 }}
+        sheets={sheets}
+      />,
+    );
+    expect(screen.queryByTestId("purchase-sheet")).toBeNull();
+
+    act(() => {
+      void sheets.open(annual);
+    });
+    const sheet = screen.getByTestId("purchase-sheet");
+    expect(sheet.dataset.sheet).toBe("appStore");
+    expect(screen.getByRole("dialog", { name: "App Store" })).toBeDefined();
+    expect(screen.getByText("$59.99 per year")).toBeDefined();
+
+    const layers = [...screen.getByTestId("device-frame").children];
+    const at = (element: Element) =>
+      layers.findIndex((layer) => layer === element || layer.contains(element));
+    expect(at(sheet)).toBeGreaterThan(at(screen.getByTestId("browser-bottom-bar")));
+    expect(at(sheet)).toBeLessThan(at(screen.getByTestId("device-chrome")));
+  });
+
+  it("sits the Google Play sheet above an Android navigation bar", () => {
+    const pixel = deviceById("pixel-10");
+    const navigationBar = pixel.chrome?.navigationBarHeight ?? 0;
+    const android = createPurchaseSheetStore(inAndroidApp);
+    render(
+      <DeviceFrame
+        {...props}
+        width={pixel.width}
+        height={pixel.height}
+        chrome={pixel.chrome}
+        sheets={android}
+      />,
+    );
+    act(() => {
+      void android.open(annual);
+    });
+    expect(screen.getByRole("dialog", { name: "Google Play" }).style.paddingBottom).toBe(
+      `${navigationBar + 16}px`,
+    );
+  });
+
+  it("answers the purchase from the sheet's confirm, cancel or backdrop", async () => {
+    vi.useFakeTimers();
+    const sheets = createPurchaseSheetStore(withApplePay);
+    render(<DeviceFrame {...props} theme="dark" sheets={sheets} />);
+    const outcomes: string[] = [];
+    const buy = () =>
+      act(async () => {
+        void sheets.open(monthly)?.then((outcome) => outcomes.push(outcome));
+      });
+
+    await buy();
+    expect(screen.getByTestId("apple-pay-sheet")).toBeDefined();
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Pay with Passcode" })),
+    );
+    await act(async () => vi.runAllTimers());
+    expect(screen.getByTestId("purchase-sheet").dataset.state).toBe("closed");
+    await act(async () => vi.runAllTimers());
+    expect(screen.queryByTestId("purchase-sheet")).toBeNull();
+
+    await buy();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Close" })));
+
+    await buy();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Cancel purchase" })));
+
+    expect(outcomes).toEqual(["completed", "abandoned", "abandoned"]);
+    vi.useRealTimers();
+  });
+
+  it("slides a settled sheet away before removing it, and opens the next one at once", async () => {
+    vi.useFakeTimers();
+    const sheets = createPurchaseSheetStore(withApplePay);
+    render(<DeviceFrame {...props} sheets={sheets} />);
+    const outcomes: string[] = [];
+    const buy = () =>
+      act(async () => {
+        void sheets.open(monthly)?.then((outcome) => outcomes.push(outcome));
+      });
+
+    await buy();
+    expect(screen.getByTestId("purchase-sheet").dataset.state).toBe("open");
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Close" })));
+    const leaving = screen.getByTestId("purchase-sheet");
+    expect(leaving.dataset.state).toBe("closed");
+    expect(leaving.getAttribute("aria-hidden")).toBe("true");
+    expect(
+      (screen.getByRole("button", { name: "Cancel purchase", hidden: true }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Close", hidden: true })),
+    );
+    expect(outcomes).toEqual(["abandoned"]);
+
+    await act(async () => vi.advanceTimersByTime(SHEET_CLOSE_MS - 10));
+    expect(screen.getByTestId("purchase-sheet").dataset.state).toBe("closed");
+    await buy();
+    expect(screen.getByTestId("purchase-sheet").dataset.state).toBe("open");
+    await act(async () => vi.advanceTimersByTime(SHEET_CLOSE_MS));
+    expect(screen.getByTestId("purchase-sheet").dataset.state).toBe("open");
+
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Close" })));
+    await act(async () => vi.advanceTimersByTime(SHEET_CLOSE_MS));
+    expect(screen.queryByTestId("purchase-sheet")).toBeNull();
+    expect(outcomes).toEqual(["abandoned", "abandoned"]);
+    vi.useRealTimers();
+  });
+
+  it("removes a settled sheet at once when motion is reduced", async () => {
+    const original = window.matchMedia;
+    window.matchMedia = (query: string) => ({ matches: true, media: query }) as MediaQueryList;
+    vi.useFakeTimers();
+    const sheets = createPurchaseSheetStore(withApplePay);
+    render(<DeviceFrame {...props} sheets={sheets} />);
+    await act(async () => {
+      void sheets.open(monthly);
+    });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Close" })));
+    await act(async () => vi.advanceTimersByTime(0));
+    expect(screen.queryByTestId("purchase-sheet")).toBeNull();
+    vi.useRealTimers();
+    window.matchMedia = original;
+  });
+
+  it("shows no app alert after a purchase on a web surface", async () => {
+    const sheets = createPurchaseSheetStore(onTheWeb);
+    render(<DeviceFrame {...props} chrome={device.chrome} sheets={sheets} />);
+    await act(async () => {
+      void sheets.open(monthly);
+    });
+    await act(async () => sheets.settle("completed"));
+    expect(screen.queryByTestId("purchased-alert")).toBeNull();
+  });
+
+  it("ends a purchase in the You're all set alert and keeps the paywall where it is", async () => {
+    vi.useFakeTimers();
+    const sheets = createPurchaseSheetStore(inAndroidApp);
+    render(<DeviceFrame {...props} chrome={device.chrome} sheets={sheets} />);
+    const page = screen.getByTestId("presentation-page");
+    expect(screen.queryByTestId("purchased-alert")).toBeNull();
+
+    await act(async () => {
+      void sheets.open(annual);
+    });
+    await act(async () => sheets.settle("completed"));
+    expect(screen.getByTestId("presentation-page")).toBe(page);
+    expect(page.style.transform).toBe("");
+    const alert = screen.getByTestId("purchased-alert");
+    expect(alert.dataset.sheet).toBe("playStore");
+    expect(screen.getByRole("alertdialog", { name: "You’re all set." })).toBeDefined();
+    expect(screen.getByText("Your purchase was successful.")).toBeDefined();
+    expect(screen.queryByText("[Environment: Sandbox]")).toBeNull();
+    const layers = [...screen.getByTestId("device-frame").children];
+    const at = (element: Element) =>
+      layers.findIndex((layer) => layer === element || layer.contains(element));
+    expect(at(alert)).toBeGreaterThan(at(page));
+    expect(at(alert)).toBeLessThan(at(screen.getByTestId("device-chrome")));
+
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "OK" })));
+    expect(screen.getByTestId("purchased-alert").dataset.state).toBe("closed");
+    await act(async () => vi.advanceTimersByTime(SHEET_CLOSE_MS));
+    expect(screen.queryByTestId("purchased-alert")).toBeNull();
+    vi.useRealTimers();
+  });
+
+  it("leaves an App Store purchase to its sheet, which already ends in the alert", async () => {
+    const sheets = createPurchaseSheetStore(onTheWeb);
+    render(<DeviceFrame {...props} chrome={device.chrome} sheets={sheets} />);
+    await act(async () => {
+      void sheets.open(annual);
+    });
+    await act(async () => sheets.settle("completed"));
+    expect(screen.queryByTestId("purchased-alert")).toBeNull();
+  });
+
+  it("draws Android's dialog on an Android device", async () => {
+    const sheets = createPurchaseSheetStore(() => ({
+      platform: "Android",
+      web: false,
+      place: { where: "app", teleported: false },
+    }));
+    render(<DeviceFrame {...props} sheets={sheets} theme="dark" />);
+    await act(async () => {
+      void sheets.open(annual);
+    });
+    await act(async () => sheets.settle("completed"));
+    expect(screen.getByRole("alertdialog", { name: "You’re all set." })).toBeDefined();
+    expect(
+      (screen.getByTestId("purchased-alert").firstElementChild as HTMLElement).style.background,
+    ).toBe("rgba(0, 0, 0, 0.32)");
+  });
+
+  it("draws no sheet without a store", () => {
+    render(<DeviceFrame {...props} />);
+    expect(screen.queryByTestId("purchase-sheet")).toBeNull();
+  });
+});
+
+const screenClass = () => screen.getByTestId("device-screen").className;
+const browserOf = () => screen.getByTestId("device-frame").getAttribute("data-browser");
+
+describe("DeviceFrame switching to Safari", () => {
+  const props = {
+    title: "preview",
+    src: "/preview/paywall/a",
+    hostState: initialState,
+    delegate: recordingDelegate(),
+    width: device.width,
+    height: device.height,
+    chrome: device.chrome,
+  };
+  const phone = { kind: "phone", top: 62, bottom: 84, statusBar: 62, right: 0 } as const;
+  const stripe = {
+    reference: "annual",
+    productId: "test:price_1:no-trial",
+    variables: { price: "$59.99", period: "year" },
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const prepared = () => act(() => vi.advanceTimersByTime(PREPARE_MS));
+
+  it("slides a frozen copy of the app away while the live page arrives in Safari, already loaded", () => {
+    const view = render(<DeviceFrame {...props} />);
+    writePage(frames()[0], "<h1>What are you after?</h1>");
+    view.rerender(<DeviceFrame {...props} browser={phone} backTo="Headless SW" />);
+    prepared();
+    expect(browserOf()).toBe("phone");
+    expect(screenClass()).toContain("sw-switch-arrive");
+    expect(screenClass()).not.toContain("sw-switch-back");
+    const leaving = screen.getByTestId("leaving-screen");
+    expect(leaving.className).toContain("sw-switch-away");
+    expect(leaving.className).not.toContain("sw-switch-back");
+    const still = within(leaving).getByTestId("frozen-page") as HTMLIFrameElement;
+    expect(still.getAttribute("sandbox")).toBe("allow-same-origin");
+    expect(still.getAttribute("src")).toBeNull();
+    expect(still.srcdoc).toContain("What are you after?");
+    expect(within(leaving).queryByTestId("browser-bottom-bar")).toBeNull();
+    expect(screen.queryByTestId("status-breadcrumb")).toBeNull();
+    act(() => vi.advanceTimersByTime(SWITCH_MS));
+    expect(screen.getByTestId("status-breadcrumb").textContent).toBe("Headless SW");
+    expect(screenClass()).not.toContain("sw-switch");
+    expect(screen.queryByTestId("leaving-screen")).toBeNull();
+  });
+
+  it("slides Safari's page away as it is when the switch starts, and lets the live app arrive", () => {
+    const view = render(<DeviceFrame {...props} />);
+    writePage(frames()[0], "<h1>What are you after?</h1>");
+    view.rerender(<DeviceFrame {...props} browser={phone} backTo="Headless SW" />);
+    prepared();
+    act(() => vi.advanceTimersByTime(SWITCH_MS));
+    writePage(frames()[0], "<h1>Go Pro</h1>");
+    view.rerender(<DeviceFrame {...props} />);
+    prepared();
+    expect(browserOf()).toBeNull();
+    expect(screenClass()).toContain("sw-switch-arrive");
+    expect(screenClass()).toContain("sw-switch-back");
+    const leaving = screen.getByTestId("leaving-screen");
+    expect(leaving.className).toContain("sw-switch-back");
+    expect(within(leaving).getByTestId("browser-bottom-bar")).toBeDefined();
+    expect((within(leaving).getByTestId("frozen-page") as HTMLIFrameElement).srcdoc).toContain(
+      "Go Pro",
+    );
+    expect(screen.getAllByTestId("frozen-page")).toHaveLength(1);
+    act(() => vi.advanceTimersByTime(SWITCH_MS));
+    expect(screenClass()).not.toContain("sw-switch");
+    expect(screen.queryByTestId("leaving-screen")).toBeNull();
+  });
+
+  it("keeps the live page where it is until its frozen copy is ready", () => {
+    const view = render(<DeviceFrame {...props} />);
+    writePage(frames()[0], "<h1>What are you after?</h1>");
+    view.rerender(<DeviceFrame {...props} browser={phone} />);
+    expect(browserOf()).toBeNull();
+    expect(screen.queryByTestId("leaving-screen")).toBeNull();
+    const ready = within(screen.getByTestId("preparing-screen")).getByTestId(
+      "frozen-page",
+    ) as HTMLIFrameElement;
+    expect(ready.srcdoc).toContain("What are you after?");
+    fireEvent.load(ready);
+    expect(browserOf()).toBe("phone");
+    expect(screen.getByTestId("leaving-screen")).toBeDefined();
+    expect(screen.getByTestId("preparing-screen").childElementCount).toBe(0);
+  });
+
+  it("freezes the page as it is when the switch starts", () => {
+    const view = render(<DeviceFrame {...props} />);
+    writePage(frames()[0], "<h1>Old</h1>");
+    act(() => vi.advanceTimersByTime(2000));
+    writePage(frames()[0], "<h1>Now</h1>");
+    view.rerender(<DeviceFrame {...props} browser={phone} />);
+    prepared();
+    expect(
+      (within(screen.getByTestId("leaving-screen")).getByTestId("frozen-page") as HTMLIFrameElement)
+        .srcdoc,
+    ).toContain("Now");
+  });
+
+  it("moves the prepared copy in without a reload where the browser can", () => {
+    const moved: Node[] = [];
+    const moveBefore = vi.fn(function (this: Element, node: Node, child: Node | null) {
+      moved.push(node);
+      this.insertBefore(node, child);
+    });
+    Object.defineProperty(Element.prototype, "moveBefore", {
+      value: moveBefore,
+      configurable: true,
+    });
+    try {
+      const view = render(<DeviceFrame {...props} />);
+      writePage(frames()[0], "<h1>What are you after?</h1>");
+      view.rerender(<DeviceFrame {...props} browser={phone} />);
+      const copy = screen.getByTestId("preparing-screen").firstElementChild;
+      prepared();
+      expect(screen.getByTestId("leaving-screen").firstElementChild).toBe(copy);
+      expect(moved).toContain(copy);
+    } finally {
+      delete (Element.prototype as { moveBefore?: unknown }).moveBefore;
+    }
+  });
+
+  it("switches with nothing sliding away when there is no screen to freeze", () => {
+    const view = renderHook(({ browser }) => useAppSwitch(browser, 402, 874), {
+      initialProps: { browser: undefined as typeof phone | undefined },
+    });
+    view.rerender({ browser: phone });
+    expect(view.result.current).toMatchObject({ arriving: true, leaving: undefined });
+    act(() => vi.advanceTimersByTime(SWITCH_MS));
+    expect(view.result.current).toMatchObject({ arriving: false, layout: phone });
+  });
+
+  it("drops a copy still loading when the preview moves on before it is ready", () => {
+    const view = render(<DeviceFrame {...props} />);
+    writePage(frames()[0], "<h1>What are you after?</h1>");
+    view.rerender(<DeviceFrame {...props} browser={phone} />);
+    view.rerender(<DeviceFrame {...props} />);
+    prepared();
+    expect(browserOf()).toBeNull();
+    expect(screen.queryByTestId("leaving-screen")).toBeNull();
+  });
+
+  it("swaps at once when the layout changes without leaving the app, or the device changes", () => {
+    const view = render(<DeviceFrame {...props} browser={phone} />);
+    view.rerender(<DeviceFrame {...props} browser={{ ...phone, kind: "tablet", top: 90 }} />);
+    expect(browserOf()).toBe("tablet");
+    expect(screenClass()).not.toContain("sw-switch");
+
+    view.rerender(<DeviceFrame {...props} width={820} height={1180} />);
+    expect(browserOf()).toBeNull();
+    expect(screenClass()).not.toContain("sw-switch");
+    expect(screen.queryByTestId("leaving-screen")).toBeNull();
+  });
+
+  it("swaps at once for reduced motion", () => {
+    const matchMedia = vi.fn(() => ({ matches: true }));
+    vi.stubGlobal("matchMedia", matchMedia);
+    const view = render(<DeviceFrame {...props} />);
+    view.rerender(<DeviceFrame {...props} browser={phone} />);
+    expect(browserOf()).toBe("phone");
+    expect(screen.queryByTestId("leaving-screen")).toBeNull();
+    vi.unstubAllGlobals();
+  });
+
+  it("settles on where the preview ended up when a switch is cut short", () => {
+    const view = render(<DeviceFrame {...props} />);
+    view.rerender(<DeviceFrame {...props} browser={phone} />);
+    expect(screen.getByTestId("leaving-screen")).toBeDefined();
+    view.rerender(<DeviceFrame {...props} />);
+    expect(screen.getAllByTestId("leaving-screen")).toHaveLength(1);
+    expect(screen.getByTestId("leaving-screen").className).toContain("sw-switch-back");
+    expect(screenClass()).toContain("sw-switch-arrive");
+    act(() => vi.advanceTimersByTime(SWITCH_MS));
+    expect(browserOf()).toBeNull();
+    expect(screenClass()).not.toContain("sw-switch");
+  });
+
+  it("draws nothing for a Stripe purchase inside an iOS app, which only gets a toast", async () => {
+    const sheets = createPurchaseSheetStore(() => ({
+      platform: "iOS",
+      web: false,
+      place: { where: "app", teleported: false },
+    }));
+    render(<DeviceFrame {...props} sheets={sheets} />);
+    await act(async () => {
+      expect(sheets.open(stripe)).toBeUndefined();
+    });
+    expect(screen.queryByTestId("purchase-sheet")).toBeNull();
+    expect(screenClass()).not.toContain("sw-switch");
+  });
+
+  it("sends the paywall back when the app breadcrumb is tapped, and only in Safari", () => {
+    const view = render(<DeviceFrame {...props} browser={phone} backTo="Headless SW" />);
+    const target = frameWindow(frames()[0]);
+    const post = vi.spyOn(target, "postMessage").mockImplementation(() => {});
+    const crumb = screen.getByTestId("status-breadcrumb");
+    expect(crumb.className).toContain("pointer-events-auto");
+    fireEvent.click(crumb);
+    expect(
+      posted(post)
+        .flat()
+        .map((event) => event.event_name),
+    ).toEqual(["back_button_input"]);
+    fireEvent.click(crumb);
+    expect(posted(post)).toHaveLength(2);
+
+    view.rerender(<DeviceFrame {...props} />);
+    act(() => vi.advanceTimersByTime(SWITCH_MS));
+    expect(screen.queryByTestId("status-breadcrumb")).toBeNull();
+  });
+
+  it("shows a teleported purchase's alert only once the app has switched back", async () => {
+    let place: PreviewPlace = { where: "browser", teleported: true };
+    const sheets = createPurchaseSheetStore(() => ({ platform: "iOS", web: false, place }));
+    const view = render(
+      <DeviceFrame {...props} browser={phone} backTo="Headless SW" sheets={sheets} />,
+    );
+    await act(async () => {
+      void sheets.open(stripe);
+    });
+    await act(async () => sheets.settle("completed"));
+    expect(screen.queryByTestId("purchased-alert")).toBeNull();
+
+    place = { where: "app", teleported: true };
+    view.rerender(<DeviceFrame {...props} sheets={sheets} />);
+    await act(async () => sheets.placeChanged(place));
+    expect(screen.queryByTestId("purchased-alert")).toBeNull();
+    await act(async () => vi.advanceTimersByTime(SWITCH_MS));
+    expect(screen.getByTestId("purchased-alert").dataset.state).toBe("open");
+  });
+});
+
+const frameWith = (body: string, html: string): HTMLIFrameElement => {
+  const frame = document.createElement("iframe");
+  document.body.append(frame);
+  const doc = frame.contentDocument;
+  if (!doc) throw new Error("iframe without a document");
+  doc.body.style.backgroundColor = body;
+  doc.documentElement.style.backgroundColor = html;
+  return frame;
+};
+
+describe("pageColorOf", () => {
+  afterEach(() => {
+    for (const frame of document.querySelectorAll("iframe")) frame.remove();
+  });
+
+  it("reads the body's background, then the document's", () => {
+    expect(pageColorOf(frameWith("rgb(1, 2, 3)", "rgb(4, 5, 6)"))).toBe("rgb(1, 2, 3)");
+    expect(pageColorOf(frameWith("transparent", "rgb(4, 5, 6)"))).toBe("rgb(4, 5, 6)");
+    expect(pageColorOf(frameWith("transparent", "transparent"))).toBeUndefined();
+  });
+
+  it("reads nothing from a missing or cross-origin page", () => {
+    expect(pageColorOf(undefined)).toBeUndefined();
+    expect(pageColorOf(null)).toBeUndefined();
+    const sealed = document.createElement("iframe");
+    Object.defineProperty(sealed, "contentDocument", {
+      get: () => {
+        throw new Error("cross-origin");
+      },
+    });
+    expect(pageColorOf(sealed)).toBeUndefined();
+    const detached = document.createElement("iframe");
+    expect(pageColorOf(detached)).toBeUndefined();
   });
 });

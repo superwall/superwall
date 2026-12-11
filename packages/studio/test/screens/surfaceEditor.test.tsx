@@ -1,5 +1,5 @@
 import * as React from "react";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SurfaceEditor } from "../../src/screens/SurfaceEditor";
 import { StudioHostProvider } from "../../src/lib/studio-host";
@@ -13,6 +13,17 @@ const renderEditor = (element: React.ReactElement<React.ComponentProps<typeof Su
 import { devServerActions } from "../../src/lib/actions";
 import { snapshotPreviewUrl } from "../../src/lib/preview";
 import type { StudioSource, StudioSurface } from "../../src/lib/surfaces";
+
+const switched = () =>
+  waitFor(
+    () => {
+      expect(screen.queryAllByTestId("leaving-screen")).toEqual([]);
+      expect(screen.queryAllByTestId("returning-app")).toEqual([]);
+      for (const frame of screen.getAllByTestId("device-screen"))
+        expect(frame.className).not.toContain("sw-switch");
+    },
+    { timeout: 3000 },
+  );
 
 /**
  * The hosted shape: one paywall, several sealed versions, each a surface with
@@ -417,6 +428,21 @@ describe("SurfaceEditor hosting a published paywall", () => {
     }
   });
 
+  it("opens on the device the URL names, and on the default for an unknown one", () => {
+    const device = () => (screen.getByLabelText("Device") as HTMLSelectElement).value;
+    for (const [asked, shown] of [
+      ["pixel-10", "pixel-10"],
+      ["responsive", "responsive"],
+      ["nokia-3310", "iphone-17"],
+    ]) {
+      window.history.replaceState({}, "", `/paywall/${live.id}?device=${asked}`);
+      const view = renderEditor(<SurfaceEditor source={source} surface={live} samples={{}} />);
+      expect(device()).toBe(shown);
+      view.unmount();
+    }
+    window.history.replaceState({}, "", "/");
+  });
+
   it("opens straight onto the original when the URL asks for it", () => {
     const rebuilt: StudioSurface = {
       ...live,
@@ -722,7 +748,7 @@ describe("SurfaceEditor's smaller states", () => {
     expect(screen.getByTestId("device-chrome")).toBeDefined();
     expect(screen.getByTestId("browser-bottom-bar")).toBeDefined();
     expect(preview().getAttribute("width")).toBe("402");
-    expect(preview().getAttribute("height")).toBe(String(874 - 64 - 84));
+    expect(preview().getAttribute("height")).toBe(String(874 - 64 - 98));
     expect(screen.getByTestId("presentation-page").style.top).toBe("64px");
     expect(screen.queryByRole("status", { name: /In (app|browser)/ })).toBeNull();
     const host = hostOf(preview());
@@ -837,16 +863,230 @@ describe("SurfaceEditor's smaller states", () => {
     ]);
     expect(await screen.findByText("Teleported to the browser")).toBeDefined();
     expect(screen.queryByText("In browser")).toBeNull();
+    await switched();
     expect(screen.getByTestId("device-frame").getAttribute("data-browser")).toBe("phone");
     expect(screen.getByTestId("browser-bottom-bar")).toBeDefined();
     expect(screen.getAllByTitle("plus-upgrade preview")).toEqual([frame]);
-    expect(frame.getAttribute("height")).toBe(String(874 - 64 - 84));
+    expect(frame.getAttribute("height")).toBe(String(874 - 64 - 98));
 
     await send([view("index", 0, "back")]);
     expect(await screen.findByText("Back in the app")).toBeDefined();
     expect(screen.queryByText("In app")).toBeNull();
+    await switched();
     expect(screen.getByTestId("device-frame").getAttribute("data-browser")).toBeNull();
     expect(frame.getAttribute("height")).toBe("874");
+  });
+
+  it("opens a purchase as a sheet in the pane and answers the paywall from it", async () => {
+    const stripe: StudioSurface = {
+      ...live,
+      products: { annual: "stripe|test:price_1Pro" },
+      checkout: "applePay",
+    };
+    renderEditor(
+      <SurfaceEditor
+        source={{ ...source, surfaces: [stripe], previewUrl: () => "/preview" }}
+        surface={stripe}
+        samples={{}}
+      />,
+    );
+    await act(async () => {});
+    const frame = preview();
+    const host = hostOf(frame);
+    const send = (events: Record<string, unknown>[]) =>
+      act(async () => {
+        window.dispatchEvent(
+          new MessageEvent("message", {
+            data: JSON.stringify({ version: 1, direction: "from_paywall", payload: { events } }),
+            source: frame.contentWindow,
+          }),
+        );
+      });
+    const buy = {
+      event_name: "purchase",
+      product: "annual",
+      product_identifier: "stripe|test:price_1Pro",
+    };
+    const replies = () =>
+      host
+        .sent()
+        .flat()
+        .map((event) => event.event_name);
+
+    await send([buy]);
+    expect(screen.queryByTestId("purchase-sheet")).toBeNull();
+    expect(screen.getByTestId("device-screen").className).not.toContain("sw-switch");
+    await act(async () => fireEvent.click(await screen.findByRole("button", { name: "Complete" })));
+    expect(replies()).toContain("transaction_complete");
+
+    await send([{ event_name: "open_url_external", url: "http://x/", teleport: true }, buy]);
+    expect(screen.getByTestId("purchase-sheet").dataset.sheet).toBe("applePay");
+
+    fireEvent.change(screen.getByLabelText("Device"), { target: { value: "pixel-10" } });
+    await act(async () => {});
+    expect(screen.getByTestId("purchase-sheet").dataset.state).toBe("closed");
+    expect(replies()).toContain("transaction_abandon");
+  });
+
+  it("warns on a Stripe purchase in each payment-domain state picked under Variables › App", async () => {
+    const stripe: StudioSurface = {
+      ...live,
+      platforms: ["web"],
+      products: { annual: "stripe|test:price_1Pro" },
+      checkout: "applePay",
+    };
+    renderEditor(
+      <SurfaceEditor
+        source={{ ...source, surfaces: [stripe], previewUrl: () => "/preview" }}
+        surface={stripe}
+        samples={{ paymentDomains: { stripe: "configured", domains: [] } }}
+      />,
+    );
+    await act(async () => {});
+    const frame = preview();
+    hostOf(frame).ping();
+    fireEvent.click(screen.getByRole("button", { name: "Variables" }));
+    fireEvent.click(screen.getByRole("button", { name: /^App/ }));
+    expect(screen.getByText(/payment domains/)).toBeTruthy();
+    fireEvent.change(screen.getByRole("combobox", { name: "app.paymentDomains" }), {
+      target: { value: "missing" },
+    });
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: JSON.stringify({
+            version: 1,
+            direction: "from_paywall",
+            payload: {
+              events: [
+                {
+                  event_name: "purchase",
+                  product: "annual",
+                  product_identifier: "stripe|test:price_1Pro",
+                },
+              ],
+            },
+          }),
+          source: frame.contentWindow,
+        }),
+      );
+    });
+    expect(
+      await screen.findByText(/Not set up as a Stripe payment domain: app\.superwall\.app/),
+    ).toBeTruthy();
+  });
+
+  it("shows Apple Pay on by default, as the sheet picker reads it, and off leaves the purchase to a toast", async () => {
+    const stripe: StudioSurface = {
+      ...live,
+      platforms: ["web"],
+      products: { annual: "stripe|test:price_1Pro" },
+      checkout: "applePay",
+    };
+    renderEditor(
+      <SurfaceEditor
+        source={{ ...source, surfaces: [stripe], previewUrl: () => "/preview" }}
+        surface={stripe}
+        samples={{}}
+      />,
+    );
+    await act(async () => {});
+    const frame = preview();
+    const host = hostOf(frame);
+    const buy = () =>
+      act(async () => {
+        window.dispatchEvent(
+          new MessageEvent("message", {
+            data: JSON.stringify({
+              version: 1,
+              direction: "from_paywall",
+              payload: {
+                events: [
+                  {
+                    event_name: "purchase",
+                    product: "annual",
+                    product_identifier: "stripe|test:price_1Pro",
+                  },
+                ],
+              },
+            }),
+            source: frame.contentWindow,
+          }),
+        );
+      });
+    const sheet = () => screen.getByTestId("purchase-sheet").dataset.sheet;
+    const applePaySent = () =>
+      host
+        .sent()
+        .flat()
+        .map((event) => JSON.stringify(event).match(/"isApplePayAvailable":(true|false)/)?.[1])
+        .filter((value) => value !== undefined)
+        .at(-1);
+
+    host.ping();
+    fireEvent.click(screen.getByRole("button", { name: "Variables" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Device/ }));
+    const applePay = screen.getByRole("switch", { name: "device.isApplePayAvailable" });
+    expect(applePay.getAttribute("aria-checked")).toBe("true");
+    expect(applePaySent()).toBe("true");
+    await buy();
+    expect(sheet()).toBe("applePay");
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Close" })));
+
+    fireEvent.click(applePay);
+    expect(applePay.getAttribute("aria-checked")).toBe("false");
+    await act(async () => {});
+    expect(applePaySent()).toBe("false");
+    await buy();
+    expect(screen.queryByTestId("purchase-sheet")?.dataset.state).not.toBe("open");
+    expect(await screen.findByRole("button", { name: "Complete" })).toBeDefined();
+  });
+
+  it("fails a Stripe purchase on Android from the toast, with no sheet and no switch under the device", async () => {
+    const stripe: StudioSurface = { ...live, products: { annual: "stripe|test:price_1Pro" } };
+    renderEditor(
+      <SurfaceEditor
+        source={{ ...source, surfaces: [stripe], previewUrl: () => "/preview" }}
+        surface={stripe}
+        samples={{}}
+      />,
+    );
+    await act(async () => {});
+    expect(screen.queryByRole("switch", { name: "Payment fails" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Device"), { target: { value: "pixel-10" } });
+    await act(async () => {});
+    const frame = preview();
+    const host = hostOf(frame);
+
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: JSON.stringify({
+            version: 1,
+            direction: "from_paywall",
+            payload: {
+              events: [
+                {
+                  event_name: "purchase",
+                  product: "annual",
+                  product_identifier: "stripe|test:price_1Pro",
+                },
+              ],
+            },
+          }),
+          source: frame.contentWindow,
+        }),
+      );
+    });
+    expect(screen.queryByTestId("purchase-sheet")).toBeNull();
+    const fail = await screen.findByRole("button", { name: "Fail" });
+    await act(async () => fireEvent.click(fail));
+    const replies = host
+      .sent()
+      .flat()
+      .map((event) => event.event_name);
+    expect(replies).toContain("transaction_fail");
+    expect(replies).not.toContain("transaction_complete");
   });
 
   it("reloads a teleported preview in the app when the device changes", async () => {
@@ -873,6 +1113,7 @@ describe("SurfaceEditor's smaller states", () => {
         }),
       );
     });
+    await switched();
     expect(screen.getByTestId("device-frame").getAttribute("data-browser")).toBe("phone");
 
     fireEvent.change(screen.getByLabelText("Device"), { target: { value: "pixel-10" } });
@@ -929,6 +1170,7 @@ describe("SurfaceEditor's smaller states", () => {
         }),
       );
     });
+    await switched();
     expect(screen.queryByTestId("presentation-backdrop")).toBeNull();
     expect(screen.getByTestId("browser-chrome-tablet")).toBeDefined();
     expect(screen.getByTestId("presentation-page").style.top).toBe("90px");
@@ -1067,6 +1309,7 @@ describe("SurfaceEditor's smaller states", () => {
         }),
       );
     });
+    await switched();
     expect(screen.getAllByTestId("device-frame")[0]?.getAttribute("data-browser")).toBe("phone");
 
     view.rerender(editor(second));

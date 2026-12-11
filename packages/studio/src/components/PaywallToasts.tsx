@@ -25,7 +25,8 @@ import {
 } from "./NotificationPreview";
 import { DEFAULT_DEVICE_ID, deviceById, notificationScreenFor } from "../lib/devices";
 import { noticeFor, type EventNotice, type PaywallMessageName } from "../lib/notices";
-import { createTeleportTracker, type TeleportTracker } from "../lib/teleport";
+import type { PurchaseSheetStore } from "../lib/purchaseSheet";
+import { createTeleportTracker, tappedProductOf, type TeleportTracker } from "../lib/teleport";
 import { timeUntil } from "../lib/time";
 
 const TINT: Record<EventNotice["tone"], string> = {
@@ -161,6 +162,24 @@ const Ask = <T,>({
   </Toast>
 );
 
+const RESTORE: readonly Choice<"restored" | "failed">[] = [
+  {
+    label: "Nothing",
+    value: "failed",
+    action: "restore_fail",
+    tone: "warning",
+    done: "nothing to restore.",
+  },
+  {
+    label: "Restore",
+    value: "restored",
+    primary: true,
+    action: "restore_complete",
+    tone: "success",
+    done: "restored.",
+  },
+];
+
 const PURCHASE: readonly Choice<"completed" | "abandoned" | "failed">[] = [
   {
     label: "Abandon",
@@ -183,24 +202,6 @@ const PURCHASE: readonly Choice<"completed" | "abandoned" | "failed">[] = [
     action: "transaction_complete",
     tone: "success",
     done: "purchase completed.",
-  },
-];
-
-const RESTORE: readonly Choice<"restored" | "failed">[] = [
-  {
-    label: "Nothing",
-    value: "failed",
-    action: "restore_fail",
-    tone: "warning",
-    done: "nothing to restore.",
-  },
-  {
-    label: "Restore",
-    value: "restored",
-    primary: true,
-    action: "restore_complete",
-    tone: "success",
-    done: "restored.",
   },
 ];
 
@@ -333,6 +334,20 @@ const showReturned = () =>
     </ToastCard>
   ));
 
+const PURCHASE_OUTCOME = {
+  abandoned: { action: "transaction_abandon", done: "purchase abandoned." },
+  failed: { action: "transaction_fail", done: "purchase failed." },
+} as const;
+
+const showPurchaseOutcome = (outcome: keyof typeof PURCHASE_OUTCOME, productId: string) => {
+  const { action, done } = PURCHASE_OUTCOME[outcome];
+  toast.custom(() => (
+    <Toast action={action} tone="warning">
+      <InlineCode>{productId}</InlineCode> {done}
+    </Toast>
+  ));
+};
+
 let asked = 0;
 
 const ask = <T,>(
@@ -361,45 +376,75 @@ const ask = <T,>(
     );
   });
 
+const showWarning = (warning: string) =>
+  toast.custom(() => (
+    <Toast action="purchase" tone="warning">
+      {warning}
+    </Toast>
+  ));
+
 export const createStudioDelegate = (
   reminderTarget: () => ReminderTarget = () => DEFAULT_TARGET,
   tracker: TeleportTracker = createTeleportTracker(),
+  sheets: PurchaseSheetStore,
   onUserAttributes: (attributes: HostVariables) => void = () => {},
-): HostDelegate => ({
-  event: (message) => {
-    if (message.event_name === "user_attribute_updated") {
-      onUserAttributes(
-        Object.fromEntries(message.attributes.map((entry) => [entry.key, entry.value])),
-      );
-    }
-    const change = tracker.feed(message);
-    if (change === "teleported") {
-      const place = tracker.getSnapshot();
-      showTeleported(place.where === "browser" ? place.route : undefined);
-      return;
-    }
-    if (change === "returned") showReturned();
-    if (message.event_name === "schedule_notification") {
-      showReminder(message, reminderTarget());
-      return;
-    }
-    const notice = noticeFor(message);
-    if (notice) toast.custom(() => <Notice notice={notice} />);
-  },
-  purchase: (product) => ask("purchase", "purchase", product.reference, PURCHASE),
-  restore: () => ask("restore", "restore", "purchases", RESTORE),
-  close: () => {},
-  openUrl: () => {},
-  custom: () => {},
-  customPlacement: () => {},
-  permission: (type) => ask("request_permission", "permission", type, PERMISSION),
-  callback: (name) =>
-    ask("request_callback", "callback", name, CALLBACK).then((status) => ({ status })),
-});
+): HostDelegate => {
+  let teleporting: string | undefined;
+  return {
+    event: (message) => {
+      if (message.event_name === "user_attribute_updated") {
+        onUserAttributes(
+          Object.fromEntries(message.attributes.map((entry) => [entry.key, entry.value])),
+        );
+      }
+      const change = tracker.feed(message);
+      if (change === "teleported") {
+        teleporting = tappedProductOf(message);
+        const place = tracker.getSnapshot();
+        showTeleported(place.where === "browser" ? place.route : undefined);
+        return;
+      }
+      if (change === "returned") {
+        showReturned();
+        if (teleporting !== undefined) showPurchaseOutcome("abandoned", teleporting);
+        teleporting = undefined;
+      }
+      if (message.event_name === "schedule_notification") {
+        showReminder(message, reminderTarget());
+        return;
+      }
+      const notice = noticeFor(message);
+      if (notice) toast.custom(() => <Notice notice={notice} />);
+    },
+    purchase: (product) => {
+      if (tracker.getSnapshot().where === "browser") teleporting = undefined;
+      const outcome = sheets.open(product);
+      if (outcome === undefined) {
+        const answer = ask("purchase", "purchase", product.reference, PURCHASE);
+        for (const warning of sheets.getWarnings()) showWarning(warning);
+        return answer;
+      }
+      for (const warning of sheets.getWarnings()) showWarning(warning);
+      return outcome.then((settled) => {
+        if (settled !== "completed") showPurchaseOutcome(settled, product.productId);
+        return settled;
+      });
+    },
+    restore: () => ask("restore", "restore", "purchases", RESTORE),
+    close: () => {},
+    openUrl: () => {},
+    custom: () => {},
+    customPlacement: () => {},
+    permission: (type) => ask("request_permission", "permission", type, PERMISSION),
+    callback: (name) =>
+      ask("request_callback", "callback", name, CALLBACK).then((status) => ({ status })),
+  };
+};
 
 export const useStudioDelegate = (
-  reminderTarget?: ReminderTarget,
-  tracker?: TeleportTracker,
+  reminderTarget: ReminderTarget | undefined,
+  tracker: TeleportTracker | undefined,
+  sheets: PurchaseSheetStore,
   onUserAttributes?: (attributes: HostVariables) => void,
 ): HostDelegate => {
   const latest = React.useRef({ reminderTarget, onUserAttributes });
@@ -409,9 +454,10 @@ export const useStudioDelegate = (
       createStudioDelegate(
         () => latest.current.reminderTarget ?? DEFAULT_TARGET,
         tracker,
+        sheets,
         (attributes) => latest.current.onUserAttributes?.(attributes),
       ),
-    [tracker],
+    [tracker, sheets],
   );
 };
 
@@ -433,7 +479,7 @@ export const PaywallToasts = ({
       offset={raised ? 101 : 64}
       gap={12}
       visibleToasts={3}
-      style={{ zIndex: 5 }}
+      style={{ zIndex: 20 }}
       toastOptions={{ unstyled: true, classNames: { toast: "w-full" } }}
     />
   );

@@ -29,6 +29,8 @@ export type {
 
 export type StudioSurfaceKind = "paywall" | "funnel";
 
+export type StudioCheckout = "external" | "sheet" | "applePay";
+
 export type StudioSurface = {
   kind: StudioSurfaceKind;
   id: string;
@@ -40,6 +42,7 @@ export type StudioSurface = {
   locales: string[];
   platforms?: string[];
   presentation?: StudioPresentation;
+  checkout?: StudioCheckout;
   paywallId?: string;
   paywallIdentifier?: string;
   origin?: StudioOrigin;

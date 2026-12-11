@@ -1,14 +1,15 @@
 import * as React from "react";
-import { Switch } from "../controls";
+import { Select, Switch } from "../controls";
 import { ChevronDownIcon, SearchIcon } from "../icons";
 import type { VariableOverrides } from "../../lib/variables";
 
-export type VariableGroup = "user" | "device" | "params" | "products";
+export type VariableGroup = "user" | "device" | "app" | "params" | "products";
 
 export type VariableRow = {
   path: string;
   value: unknown;
   hint?: string;
+  options?: readonly { value: string; label: string }[];
   origin?: "written" | "added";
 };
 
@@ -17,6 +18,7 @@ export type VariableGroups = Partial<Record<VariableGroup, VariableRow[]>>;
 const GROUPS: { key: VariableGroup; label: string; blurb: string }[] = [
   { key: "user", label: "User", blurb: "Attributes your app sets" },
   { key: "device", label: "Device", blurb: "Platform, locale, OS — the SDK fills these in" },
+  { key: "app", label: "App", blurb: "How your app is set up on Superwall" },
   { key: "params", label: "Params", blurb: "Passed in at the placement" },
   { key: "products", label: "Products", blurb: "Store data for this paywall’s products" },
 ];
@@ -72,7 +74,15 @@ const Row = ({
           </button>
         )}
       </div>
-      {typeof current === "boolean" ? (
+      {row.options ? (
+        <Select
+          size="sm"
+          label={row.path}
+          value={String(current)}
+          options={row.options}
+          onChange={(next) => onChange(next === row.value ? undefined : next)}
+        />
+      ) : typeof current === "boolean" ? (
         <span className="flex h-7 items-center">
           <Switch label={row.path} checked={current} onChange={(checked) => onChange(checked)} />
         </span>

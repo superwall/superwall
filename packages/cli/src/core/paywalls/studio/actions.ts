@@ -29,6 +29,7 @@ import {
   type StudioScreenshot,
 } from "@/core/paywalls/project/framework";
 import { readLock } from "@/core/paywalls/project/lock";
+import { readPaymentDomains } from "@/core/paywalls/studio/paymentDomains";
 import {
   appScheme,
   detectAppTransportSecurity,
@@ -210,7 +211,7 @@ export function createStudioActions(
         const client = await ensureApi();
         const query = `?application_id=${encodeURIComponent(applicationId)}`;
         let unreachable: string | undefined;
-        const [device, user, catalogue] = await Promise.all([
+        const [device, user, catalogue, applications, paymentDomains] = await Promise.all([
           client.get<Sample>(`/v2/users/device-properties-sample${query}`).catch(() => undefined),
           client.get<Sample>(`/v2/users/properties-sample${query}`).catch(() => undefined),
           projectForApplication(client, applicationId)
@@ -219,12 +220,20 @@ export function createStudioActions(
               unreachable = reason(error);
               return undefined;
             }),
+          listApplications(client).catch(() => undefined),
+          readPaymentDomains(client, applicationId),
         ]);
+        const sampled = applications?.find((app) => String(app.id) === applicationId);
+        const appName = sampled?.name;
+        const appIcon = sampled?.application_icon ?? undefined;
         return {
           device: device?.properties,
           user: user?.properties,
           products: catalogue?.variables,
           catalog: catalogue && productListings(catalogue),
+          ...(appName ? { appName } : {}),
+          ...(appIcon ? { appIcon } : {}),
+          paymentDomains,
           live: { device: device?.live === true, user: user?.live === true },
           unreachable,
         };
