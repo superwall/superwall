@@ -297,17 +297,17 @@ export const createStudioTeleporter = (paywall: TeleportSession): AppTeleport =>
         return Promise.resolve("failed");
       }
       router.check(target);
-      let outcome!: Promise<TeleportOutcome>;
+      let settle!: (outcome: TeleportOutcome) => void;
+      const outcome = new Promise<TeleportOutcome>((resolve) => {
+        settle = resolve;
+      });
       const half: WebHalf = (web = {
         depth: depth + 1,
-        settle: () => {},
+        settle,
         ...(request.attempt === undefined ? {} : { attempt: request.attempt }),
         ...(request.productReference === undefined
           ? {}
           : { productReference: request.productReference }),
-      });
-      outcome = new Promise<TeleportOutcome>((resolve) => {
-        half.settle = resolve;
       });
       webDepths.set(paywall, half.depth);
       paywall.postMessage({

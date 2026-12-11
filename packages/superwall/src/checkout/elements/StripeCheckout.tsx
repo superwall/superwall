@@ -550,7 +550,7 @@ const StudioForm = ({ reference, product, callbacks, children }: StudioFormProps
       const status =
         result.status === "completed" || result.status === "failed" ? result.status : "abandoned";
       if (result.status === "failed") {
-        const failed = "failure" in result ? result.failure : unknownFailure();
+        const failed = unknownFailure();
         setFailure(failed);
         return { status, product, failure: failed };
       }
