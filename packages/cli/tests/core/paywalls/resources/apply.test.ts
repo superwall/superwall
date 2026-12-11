@@ -5,12 +5,8 @@ import * as path from "node:path";
 import { afterEach, test } from "node:test";
 import { ApiError } from "@/core/api/client";
 import { readLock, writeSandbox } from "@/core/paywalls/project/lock";
-import {
-  pushCampaigns,
-  pushProducts,
-  type CampaignDefinitionShape,
-  type ProductDefinitionShape,
-} from "@/core/paywalls/resources/apply";
+import { pushCampaigns, pushProducts } from "@/core/paywalls/resources/apply";
+import type { CampaignDefinitionShape, ProductDefinitionShape } from "@/core/paywalls/project/framework";
 import { routedApi, type Sent } from "../../../helpers/routed-api";
 
 const dirs: string[] = [];

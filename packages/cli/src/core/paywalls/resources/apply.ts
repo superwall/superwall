@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { CampaignDefinitionShape, ProductDefinitionShape } from "@/core/paywalls/project/framework";
 import { ApiError, type SuperwallApi } from "@/core/api/client";
 import { createEntitlement, createProduct, listResource, titleCase, type Row } from "@/core/api/resources";
 import {
@@ -7,30 +8,6 @@ import {
   writeProductState,
   type CampaignBinding,
 } from "@/core/paywalls/project/lock";
-
-export interface ProductDefinitionShape {
-  identifier: string;
-  store: "app_store" | "play_store" | "stripe" | "custom";
-  name?: string;
-  price?: { amount: number; currency: string };
-  subscription?: { period: "day" | "week" | "month" | "year"; periodCount?: number; trialDays?: number };
-  entitlements: readonly string[];
-}
-
-export interface CampaignDefinitionShape {
-  name?: string;
-  notes?: string;
-  placements: readonly (string | { event: string; enabled?: boolean })[];
-  audiences: readonly {
-    id: string;
-    name?: string;
-    enabled?: boolean;
-    rule?: unknown;
-    optimization?: "none" | "ucb1_bandit";
-    frequencyLimit?: number;
-    variants: readonly ({ paywall: string; percentage: number } | { holdout: true; percentage: number })[];
-  }[];
-}
 
 export interface ProductFile {
   name: string;

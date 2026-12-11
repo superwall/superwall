@@ -1,4 +1,3 @@
-import type { CampaignDefinitionShape, ProductDefinitionShape } from "@/core/paywalls/resources/apply";
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, dirname, join, resolve } from "node:path";
@@ -109,6 +108,31 @@ export type {
   StudioScreenshot,
   StudioStatus,
 } from "@superwall/studio/contract";
+
+export interface ProductDefinitionShape {
+  identifier: string;
+  store: "app_store" | "play_store" | "stripe" | "custom";
+  name?: string;
+  price?: { amount: number; currency: string };
+  subscription?: { period: "day" | "week" | "month" | "year"; periodCount?: number; trialDays?: number };
+  entitlements: readonly string[];
+}
+
+export interface CampaignDefinitionShape {
+  name?: string;
+  notes?: string;
+  placements: readonly (string | { event: string; enabled?: boolean })[];
+  audiences: readonly {
+    id: string;
+    name?: string;
+    enabled?: boolean;
+    rule?: unknown;
+    optimization?: "none" | "ucb1_bandit";
+    frequencyLimit?: number;
+    variants: readonly ({ paywall: string; percentage: number } | { holdout: true; percentage: number })[];
+  }[];
+}
+
 
 export interface StudioActions {
   appScheme?(): Promise<AppScheme>;
