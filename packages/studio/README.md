@@ -93,9 +93,10 @@ a toast instead. The studio draws only the native sheets: on a teleport page
 Apple Pay (unless the surface's `checkout` is `sheet`), on a web surface
 Apple Pay when `checkout` is `applePay`, the App Store sheet for a store
 product on iOS and the Google Play sheet on Android. Everything else (Stripe's
-embedded sheet, Apple Pay switched off or on Android, a Stripe elements form,
-a `custom|` product) asks in the same toast, since those checkouts are the
-customer's own or Stripe's web pages. Paying sends `transaction_complete`
+embedded sheet, Apple Pay switched off or on Android, a `custom|` product)
+asks in the same toast, since those checkouts are the customer's own or
+Stripe's web pages. A Stripe elements form takes no payment in the studio: it
+reports `unsupported_host` and never reaches the toast. Paying sends `transaction_complete`
 (and `freeTrial_start` with a trial), closing the sheet `transaction_abandon`.
 An abandoned or failed purchase also shows a toast naming the product.
 Google Play's sheet can fail: tap its payment method for the declining test
