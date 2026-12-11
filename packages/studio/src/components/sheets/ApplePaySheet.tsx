@@ -422,10 +422,10 @@ export const ApplePaySheet = ({
                 <div
                   key={line.label}
                   className="flex justify-between"
-                  style={{ height: 33, alignItems: "center" }}
+                  style={{ minHeight: 33, alignItems: "center", gap: 12 }}
                 >
                   <span>{line.label}</span>
-                  <span>{line.value}</span>
+                  <span className="shrink-0">{line.value}</span>
                 </div>
               ))}
               {quote.today && (
