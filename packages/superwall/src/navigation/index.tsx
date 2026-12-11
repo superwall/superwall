@@ -10,13 +10,7 @@ import {
 import { readTeleportBoot, seedTeleportUrl } from "../checkout/teleport/boot";
 import { teleportFor } from "../checkout/teleport/flow";
 import { restoreTeleportSession } from "../checkout/teleport/page";
-import {
-  leavesInlineTeleport,
-  provideInlineRouter,
-  studioInterceptsReturn,
-  studioShowsWebHalf,
-  studioTakesBack,
-} from "../checkout/teleport/studio";
+import { provideInlineRouter } from "../checkout/teleport/studio";
 import { flowQuery } from "../checkout/teleport/teleporter";
 import { useHostStateArrived, useSuperwallSession } from "../provider/context";
 import {
@@ -159,7 +153,6 @@ type Nav = {
   direction: Direction;
   transition?: Transition;
   sync: QueryHistory | "skip";
-  hold?: boolean;
   interrupted?: boolean;
   /** The `reset` this state came from; page views wait for the latest one to commit. */
   reset?: number;
@@ -373,20 +366,16 @@ const Router = ({
         teleporter.returnToApp("closed");
         return;
       }
-      const removing = Math.min(Math.max(Math.trunc(count), 1), entries.length - 1);
-      if (removing >= 1 && studioInterceptsReturn(session, entries.length - removing - 1)) return;
       landing.current = undefined;
       freeze(layers.current);
       setNav((current) => {
         const removed = Math.min(Math.max(Math.trunc(count), 1), current.entries.length - 1);
         if (removed < 1) return current;
-        const depth = current.entries.length - removed - 1;
         return {
           entries: current.entries.slice(0, current.entries.length - removed),
           exiting: current.entries[current.entries.length - 1],
           direction: "back",
           sync: "replace",
-          ...(leavesInlineTeleport(session, depth) ? { transition: "none", hold: true } : {}),
         };
       });
     };
@@ -433,23 +422,20 @@ const Router = ({
   const current = React.useRef(router);
   current.current = router;
 
-  React.useEffect(() => {
-    const knownRoute = (route: string): RouteName => {
-      if (!isRoute(known.current, route))
-        throw new Error(
-          `Unknown route "${route}". Available routes: ${Object.keys(known.current).join(", ")}`,
-        );
-      return route;
-    };
-    return provideInlineRouter(session, {
-      check: (route) => {
-        knownRoute(route);
-      },
-      push: (route) =>
-        current.current.push(knownRoute(route), { transition: "none", teleport: false }),
-      back: (count) => current.current.dismiss(count),
-    });
-  }, [session]);
+  React.useEffect(
+    () =>
+      provideInlineRouter(session, {
+        push: (route) => {
+          if (!isRoute(known.current, route))
+            throw new Error(
+              `Unknown route "${route}". Available routes: ${Object.keys(known.current).join(", ")}`,
+            );
+          current.current.push(route);
+        },
+        back: (count) => current.current.dismiss(count),
+      }),
+    [session],
+  );
 
   React.useLayoutEffect(() => {
     if (!detectSuperwallHost()) return;
@@ -473,7 +459,6 @@ const Router = ({
     () =>
       session.on("back_button_input", () => {
         if (inTransition.current) return;
-        if (studioTakesBack(session)) return;
         if (!current.current.canGoBack()) {
           session.close();
           return;
@@ -600,7 +585,6 @@ const Router = ({
   const transitionOf = (entry: StackEntry): Transition =>
     entry.transition ?? routes[entry.name]?.transition ?? fallback;
 
-  const hold = nav.hold === true;
   const moving =
     nav.transition ?? (direction === "back" && exiting ? transitionOf(exiting) : transitionOf(top));
 
@@ -625,16 +609,6 @@ const Router = ({
       setSettled(true);
     };
 
-    const teleporter = teleportFor(session);
-    if (hold && teleporter.kind === "app" && studioShowsWebHalf(session)) {
-      const stop = teleporter.subscribe(() => {
-        if (studioShowsWebHalf(session)) return;
-        stop();
-        done();
-      });
-      return stop;
-    }
-
     if (moving === "none" || stillness()) {
       done();
       return;
@@ -651,7 +625,7 @@ const Router = ({
       cancelAnimationFrame(frame);
       clearTimeout(timer);
     };
-  }, [movement, settled, moving, hold, session]);
+  }, [movement, settled, moving]);
 
   const phaseOf = (state: LayerState): string | undefined => {
     if (settled) return undefined;

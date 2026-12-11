@@ -156,7 +156,6 @@ const SessionProbe = ({ seen }: { seen: Seen }) => {
 
 type Mount = {
   checkout?: SuperwallCheckoutConfig;
-  purchase?: "completed" | "abandoned" | "failed";
   device?: Record<string, unknown>;
   product?: string | SuperwallProduct;
   prepare?: ElementsCheckoutSession | null;
@@ -171,11 +170,9 @@ const mount = async ({
   prepare = quote(),
   props = {},
   children,
-  purchase,
 }: Mount = {}) => {
   const outgoing: TOutgoingMessage[] = [];
   const { transport } = createHost({
-    ...(purchase === undefined ? {} : { purchase }),
     products,
     device: {
       platform: "web",
@@ -250,12 +247,12 @@ afterEach(() => {
 });
 
 describe("<StripeCheckout> before it can take payment", () => {
-  it.each<[SuperwallHost, string, string]>([
-    ["ios-sdk", "iOS", "primary"],
-    ["studio", "web", "store"],
-  ])("is unavailable on %s for %s, without asking for a price", async (name, platform, product) => {
+  it.each<[SuperwallHost, string]>([
+    ["studio", "web"],
+    ["ios-sdk", "iOS"],
+  ])("is unavailable on %s, without asking for a price", async (name, platform) => {
     host.current = name;
-    const { checkout, prefetch } = await mount({ device: { platform }, product });
+    const { checkout, prefetch } = await mount({ device: { platform } });
     expect(checkout()).toMatchObject({
       status: "unavailable",
       reason: "unsupported_host",
@@ -340,75 +337,6 @@ describe("<StripeCheckout> before it can take payment", () => {
     expect(() => render(<Lonely />)).toThrow(
       "useCheckout() must be rendered inside a checkout form, such as <StripeCheckout>.",
     );
-  });
-});
-
-describe("<StripeCheckout> in the studio", () => {
-  it.each(["completed", "abandoned", "failed"] as const)(
-    "hands the purchase to the studio host, which answers %s",
-    async (answer) => {
-      host.current = "studio";
-      const onComplete = vi.fn();
-      const { checkout, outgoing } = await mount({
-        purchase: answer,
-        props: { onComplete, postPurchase: { action: "close" }, stripeMetadata: { a: "b" } },
-      });
-      expect(checkout()).toMatchObject({ status: "ready", canSubmit: true });
-      let result: unknown;
-      await act(async () => {
-        result = await checkout().submit();
-      });
-      expect(result).toMatchObject({ status: answer, product: { reference: "primary" } });
-      expect(outgoing.map((message) => message.event_name)).toContain("purchase");
-      expect(onComplete).toHaveBeenCalledTimes(answer === "completed" ? 1 : 0);
-      expect(checkout().status).toBe("ready");
-      if (answer === "failed") {
-        expect(checkout().failure).toMatchObject({ reason: "unknown" });
-        expect(result).toMatchObject({ failure: { reason: "unknown" } });
-      } else {
-        expect(checkout().failure).toBeUndefined();
-      }
-    },
-  );
-
-  it("passes every callback it was given, and refuses a second payment while one is paying", async () => {
-    host.current = "studio";
-    const callbacks = {
-      onStart: vi.fn(),
-      onSubmit: vi.fn(),
-      onComplete: vi.fn(),
-      onAbandon: vi.fn(),
-      onFailure: vi.fn(),
-    };
-    const { checkout } = await mount({ purchase: "abandoned", props: callbacks });
-    let first: Promise<unknown> | undefined;
-    let second: unknown;
-    await act(async () => {
-      first = checkout().submit();
-      second = await checkout().submit();
-      await first;
-    });
-    expect(second).toMatchObject({ status: "unavailable", reason: "paying" });
-    expect(callbacks.onStart).toHaveBeenCalledOnce();
-    expect(callbacks.onAbandon).toHaveBeenCalledOnce();
-  });
-
-  it("renders Stripe's wallet and email fields without a wallet to pay with", async () => {
-    host.current = "studio";
-    await mount({
-      children: [<ExpressCheckoutElement key="e" />, <LinkAuthenticationElement key="l" />],
-    });
-    const express = stripe.express as NonNullable<typeof stripe.express>;
-    const click = { resolve: vi.fn(), reject: vi.fn() };
-    const confirmed = { paymentFailed: vi.fn() };
-    express.onClick(click);
-    await express.onConfirm(confirmed);
-    express.onCancel();
-    expect(click.reject).toHaveBeenCalledOnce();
-    expect(confirmed.paymentFailed).toHaveBeenCalledWith({ reason: "fail" });
-    const link = stripe.link as NonNullable<typeof stripe.link>;
-    link.onChange({ complete: true, value: { email: "shopper@example.com" } });
-    expect(stripe.elements.at(-1)).toEqual({ stripe: null, options: undefined });
   });
 });
 

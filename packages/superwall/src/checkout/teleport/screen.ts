@@ -414,7 +414,7 @@ const hintArrow = (paths: [string, string]): Element => {
   return svg;
 };
 
-export const createReturnDim = (view: () => PromptView = currentView): ReturnDim => {
+export const createReturnDim = (): ReturnDim => {
   ensureStyle();
   const root = element("div", "sw-teleport-dim");
   root.setAttribute("aria-hidden", "true");
@@ -431,7 +431,7 @@ export const createReturnDim = (view: () => PromptView = currentView): ReturnDim
     root,
     showHint: (caption, dir) => {
       if (removed || root.querySelector(".sw-teleport-dim-hint")) return;
-      const anchor = openButtonAnchor(view());
+      const anchor = openButtonAnchor(currentView());
       if (anchor === undefined) return;
       const hint = element("div", "sw-teleport-dim-hint");
       hint.dir = dir;
