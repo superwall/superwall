@@ -41,8 +41,9 @@ import {
   type FrameworkProject,
   type FrameworkSurface,
 } from "@/core/paywalls/project/framework";
-import { describeBindings, readTarget, writeSnapshot, type LockFile } from "@/core/paywalls/project/lock";
+import { describeBindings, readLock, readTarget, writeSnapshot, type LockFile } from "@/core/paywalls/project/lock";
 import { sandboxFor } from "@/core/paywalls/project/branch";
+import { pushCampaigns, pushProducts } from "@/core/paywalls/resources/apply";
 import { writeProjectScaffold } from "@/core/paywalls/project/scaffold";
 import { collectProjectDeclarations, writeProjectTypes } from "@/core/paywalls/project/types";
 import { warnNotPortable } from "@/core/paywalls/source/portability";
@@ -570,6 +571,27 @@ export async function runPushPipeline(context: PushContext, options: PushOptions
   if (!pushingEverything) for (const problem of skippedDirs) ui.warn(problem);
 
   const appsInLock = readTarget(project.superwallDir, sandbox).apps;
+  const resources = pushingEverything ? await framework.loadResources?.(project) : undefined;
+  const sandboxState = sandbox === undefined ? undefined : readLock(project.superwallDir).sandboxes?.[sandbox];
+  const declared =
+    (resources?.products?.length ?? 0) > 0 || (resources?.campaigns?.length ?? 0) > 0;
+  if (declared && sandboxState === undefined) {
+    ui.warn(
+      "products/ and campaigns/ are pushed into a sandbox only — `superwall sandbox create` makes one, `superwall deploy` takes them to production.",
+    );
+  }
+  if (declared && sandboxState !== undefined && (resources?.diagnostics.length ?? 0) > 0) {
+    throw new Error(
+      `Fix these before pushing products and campaigns:\n${(resources?.diagnostics ?? []).map((line) => `  ${line}`).join("\n")}`,
+    );
+  }
+  if (sandbox !== undefined && sandboxState !== undefined && resources?.products?.length) {
+    await pushProducts(
+      context.api,
+      { superwallDir: project.superwallDir, sandbox, projectId: sandboxState.projectId, products: resources.products },
+      (line) => ui.step(line),
+    );
+  }
   const renames = await resolveRenames({
     superwallDir: project.superwallDir,
     surfaces: project.surfaces,
@@ -741,6 +763,19 @@ export async function runPushPipeline(context: PushContext, options: PushOptions
       note: publishNote,
       overwrite: options.overwriteSource,
     });
+  }
+
+  if (sandbox !== undefined && sandboxState !== undefined && resources?.campaigns?.length) {
+    await pushCampaigns(
+      context.api,
+      {
+        superwallDir: project.superwallDir,
+        sandbox,
+        apps: readTarget(project.superwallDir, sandbox).apps,
+        campaigns: resources.campaigns,
+      },
+      (line) => ui.step(line),
+    );
   }
 
   warnNotPortable(external);

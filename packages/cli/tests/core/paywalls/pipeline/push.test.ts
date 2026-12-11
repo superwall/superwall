@@ -2610,3 +2610,80 @@ test("on a branch with no sandbox, push goes to production as before", async () 
   assert.ok(fake.paths.includes("/v2/paywalls/2080/versions"));
   assert.ok(!fake.paths.some((url) => url.includes("3080")));
 });
+
+const campaignFile = {
+  id: "onboarding",
+  definition: {
+    placements: ["onboarding"],
+    audiences: [{ id: "everyone", variants: [{ paywall: "plus-upgrade", percentage: 100 }] }],
+  },
+};
+
+const withResources = (project: FrameworkProject, diagnostics: string[] = []): Partial<Framework> => ({
+  loadResources: async () => ({ diagnostics, campaigns: [campaignFile] }),
+});
+
+test("push pushes the campaigns files declare into the branch's sandbox after the paywalls", async () => {
+  const project = withSandbox(scaffold());
+  const fake = await fakeApi({
+    live: { body: { id: "3080" } },
+    other: { body: { id: 500, audiences: [{ id: 601 }] } },
+  });
+
+  await runPushPipeline(contextFor(fake.api), {
+    promote: false,
+    load: async () => frameworkFor(project, withResources(project)),
+    branch: onBranch("feat/pricing"),
+  });
+
+  const campaign = fake.paths.indexOf("/v2/campaigns");
+  assert.ok(campaign > fake.paths.indexOf("/v2/paywalls/3080/versions"), fake.paths.join("\n"));
+  assert.equal(JSON.parse(fake.bodies.other ?? "{}").application_id, "420");
+  const lock = readLock(project.superwallDir);
+  assert.equal(lock.sandboxes?.["feat/pricing"]?.campaigns?.onboarding?.ios?.id, "500");
+  assert.equal(lock.campaigns, undefined);
+});
+
+test("push with --id leaves products and campaigns alone", async () => {
+  const project = withSandbox(scaffold());
+  const fake = await fakeApi({ live: { body: { id: "3080" } } });
+
+  await runPushPipeline(contextFor(fake.api), {
+    promote: false,
+    ids: ["plus-upgrade"],
+    load: async () => frameworkFor(project, withResources(project)),
+    branch: onBranch("feat/pricing"),
+  });
+
+  assert.ok(!fake.paths.includes("/v2/campaigns"));
+});
+
+test("on production, campaigns are never written and the push says why", async () => {
+  const project = scaffold();
+  const calls: RendererCall[] = [];
+  const fake = await fakeApi();
+
+  useRenderer(recordingRenderer(calls));
+  await runPushPipeline(contextFor(fake.api), {
+    promote: false,
+    load: async () => frameworkFor(project, withResources(project)),
+  });
+
+  assert.ok(!fake.paths.includes("/v2/campaigns"));
+  assert.ok(calls.some((call) => call.method === "warn" && /pushed into a sandbox only/.test(String(call.value))));
+});
+
+test("a campaign file with problems stops a sandbox push before anything is sent", async () => {
+  const project = withSandbox(scaffold());
+  const fake = await fakeApi();
+
+  await assert.rejects(
+    runPushPipeline(contextFor(fake.api), {
+      promote: false,
+      load: async () => frameworkFor(project, withResources(project, ["campaigns/onboarding/campaign.ts: percentages must add up to 100"])),
+      branch: onBranch("feat/pricing"),
+    }),
+    /Fix these before pushing products and campaigns[\s\S]*percentages must add up to 100/,
+  );
+  assert.deepEqual(fake.calls, []);
+});

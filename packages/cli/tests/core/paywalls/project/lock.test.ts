@@ -10,7 +10,10 @@ import {
   removeBinding,
   removeSandbox,
   writeApp,
+  readTarget,
   writeBinding,
+  writeCampaignState,
+  writeProductState,
   writeBindings,
   writeOrigin,
   writeSandbox,
@@ -315,4 +318,52 @@ test("removing a sandbox forgets it, and the section goes with the last one", ()
   assert.equal(removeSandbox(dir, "a"), false);
   removeSandbox(dir, "b");
   assert.doesNotMatch(fs.readFileSync(path.join(dir, "superwall.lock"), "utf8"), /"sandboxes"/);
+});
+
+test("product and campaign state is kept per sandbox, read back whole, and cleared when removed", () => {
+  const dir = scaffold();
+  writeSandbox(dir, "a", { id: "1", projectId: "7", apps: { ios: "9" }, keys: {}, paywalls: {}, funnels: {} });
+  writeProductState(dir, "pro", { id: "77", digest: "d1" }, "a");
+  writeProductState(dir, "plain", { id: "78" }, "a");
+  writeCampaignState(dir, "onboarding", "ios", { id: "5", audiences: { all: "6" }, digest: "d2" }, "a");
+  writeCampaignState(dir, "onboarding", "android", { id: "8", audiences: {} }, "a");
+
+  const lock = readLock(dir);
+  assert.equal(lock.products, undefined);
+  assert.equal(lock.campaigns, undefined);
+  assert.deepEqual(lock.sandboxes?.a?.products, { pro: { id: "77", digest: "d1" }, plain: { id: "78" } });
+  assert.deepEqual(readTarget(dir, "a").campaigns?.onboarding, {
+    ios: { id: "5", audiences: { all: "6" }, digest: "d2" },
+    android: { id: "8", audiences: {} },
+  });
+  assert.equal(readTarget(dir, "a").products?.pro?.id, "77");
+
+  writeProductState(dir, "pro", undefined, "a");
+  writeCampaignState(dir, "onboarding", "ios", undefined, "a");
+  writeCampaignState(dir, "onboarding", "android", undefined, "a");
+  assert.deepEqual(readLock(dir).sandboxes?.a?.products, { plain: { id: "78" } });
+  assert.equal(readLock(dir).sandboxes?.a?.campaigns, undefined);
+});
+
+test("production keeps its own product and campaign state, and junk entries are ignored", () => {
+  const dir = scaffold();
+  writeSandbox(dir, "a", { id: "1", projectId: "7", apps: {}, keys: {}, paywalls: {}, funnels: {} });
+  writeProductState(dir, "pro", { id: "1" });
+  writeCampaignState(dir, "c", "ios", { id: "2", audiences: {} });
+  assert.equal(readLock(dir).products?.pro?.id, "1");
+  assert.equal(readLock(dir).campaigns?.c?.ios?.id, "2");
+  assert.equal(readTarget(dir, undefined).products?.pro?.id, "1");
+  assert.equal(readTarget(dir, "a").products, undefined);
+
+  const file = path.join(dir, "superwall.lock");
+  const raw = JSON.parse(fs.readFileSync(file, "utf8"));
+  raw.products = { bad: { id: 4 }, text: "x" };
+  raw.campaigns = { c: { ios: { id: 9 }, web: "x" }, d: "x" };
+  fs.writeFileSync(file, JSON.stringify(raw));
+  assert.equal(readLock(dir).products, undefined);
+  assert.equal(readLock(dir).campaigns, undefined);
+  raw.products = "x";
+  raw.campaigns = "x";
+  fs.writeFileSync(file, JSON.stringify(raw));
+  assert.equal(readLock(dir).products, undefined);
 });

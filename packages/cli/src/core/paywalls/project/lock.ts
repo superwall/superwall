@@ -60,7 +60,22 @@ export interface LockFile {
   origins?: Record<string, SurfaceOrigin>;
   sources?: Record<string, string>;
   sandboxes?: Record<string, SandboxState>;
+  products?: Record<string, ProductState>;
+  campaigns?: Record<string, CampaignState>;
 }
+
+export interface ProductState {
+  id: string;
+  digest?: string;
+}
+
+export interface CampaignBinding {
+  id: string;
+  audiences: Record<string, string>;
+  digest?: string;
+}
+
+export type CampaignState = Record<string, CampaignBinding>;
 
 export interface SandboxState {
   id: string;
@@ -70,6 +85,8 @@ export interface SandboxState {
   keys: Record<string, string>;
   paywalls: Record<string, SurfaceBindings>;
   funnels: Record<string, SurfaceBindings>;
+  products?: Record<string, ProductState>;
+  campaigns?: Record<string, CampaignState>;
 }
 
 export type SurfaceKind = "paywall" | "funnel";
@@ -133,6 +150,45 @@ const readStrings = (value: unknown): Record<string, string> =>
     ? Object.fromEntries(Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === "string"))
     : {};
 
+const readProducts = (value: unknown): Record<string, ProductState> | undefined => {
+  if (!isRecord(value)) return undefined;
+  const products: Record<string, ProductState> = {};
+  for (const [name, candidate] of Object.entries(value)) {
+    if (isRecord(candidate) && typeof candidate.id === "string") {
+      products[name] = {
+        id: candidate.id,
+        ...(typeof candidate.digest === "string" ? { digest: candidate.digest } : {}),
+      };
+    }
+  }
+  return Object.keys(products).length > 0 ? products : undefined;
+};
+
+const readCampaigns = (value: unknown): Record<string, CampaignState> | undefined => {
+  if (!isRecord(value)) return undefined;
+  const campaigns: Record<string, CampaignState> = {};
+  for (const [campaignId, entry] of Object.entries(value)) {
+    if (!isRecord(entry)) continue;
+    const bindings: CampaignState = {};
+    for (const [platform, candidate] of Object.entries(entry)) {
+      if (!isRecord(candidate) || typeof candidate.id !== "string") continue;
+      bindings[platform] = {
+        id: candidate.id,
+        audiences: readStrings(candidate.audiences),
+        ...(typeof candidate.digest === "string" ? { digest: candidate.digest } : {}),
+      };
+    }
+    if (Object.keys(bindings).length > 0) campaigns[campaignId] = bindings;
+  }
+  return Object.keys(campaigns).length > 0 ? campaigns : undefined;
+};
+
+const resourceState = (value: Record<string, unknown>) => {
+  const products = readProducts(value.products);
+  const campaigns = readCampaigns(value.campaigns);
+  return { ...(products ? { products } : {}), ...(campaigns ? { campaigns } : {}) };
+};
+
 const readSandbox = (value: unknown): SandboxState | undefined => {
   if (!isRecord(value) || typeof value.id !== "string" || typeof value.projectId !== "string") return undefined;
   return {
@@ -143,6 +199,7 @@ const readSandbox = (value: unknown): SandboxState | undefined => {
     keys: readStrings(value.keys),
     paywalls: readSection(value.paywalls),
     funnels: readSection(value.funnels),
+    ...resourceState(value),
   };
 };
 
@@ -201,7 +258,7 @@ export function parseLock(text: string, file: string): LockFile {
   if (Object.keys(sources).length > 0) lock.sources = sources;
   const sandboxes = readSandboxes(parsed.sandboxes);
   if (Object.keys(sandboxes).length > 0) lock.sandboxes = sandboxes;
-  return lock;
+  return { ...lock, ...resourceState(parsed) };
 }
 
 export function readLock(superwallDir: string): LockFile {
@@ -210,7 +267,7 @@ export function readLock(superwallDir: string): LockFile {
   return parseLock(fs.readFileSync(file, "utf8"), file);
 }
 
-export type LockTarget = Pick<LockFile, "apps" | "paywalls" | "funnels">;
+export type LockTarget = Pick<LockFile, "apps" | "paywalls" | "funnels" | "products" | "campaigns">;
 
 export class MissingSandboxError extends Error {}
 
@@ -228,8 +285,16 @@ export function targetOf(lock: LockFile, sandbox: string | undefined): LockTarge
 export function readTarget(superwallDir: string, sandbox: string | undefined): LockFile {
   const lock = readLock(superwallDir);
   if (sandbox === undefined) return lock;
-  const { apps, paywalls, funnels } = targetOf(lock, sandbox);
-  return { ...lock, apps, paywalls, funnels };
+  const { apps, paywalls, funnels, products, campaigns } = targetOf(lock, sandbox);
+  const { products: _products, campaigns: _campaigns, ...rest } = lock;
+  return {
+    ...rest,
+    apps,
+    paywalls,
+    funnels,
+    ...(products ? { products } : {}),
+    ...(campaigns ? { campaigns } : {}),
+  };
 }
 
 export function formatLock(lock: LockFile): string {
@@ -241,6 +306,8 @@ export function formatLock(lock: LockFile): string {
     funnels: lock.funnels,
     ...(lock.origins && Object.keys(lock.origins).length > 0 ? { origins: lock.origins } : {}),
     ...(lock.sources && Object.keys(lock.sources).length > 0 ? { sources: lock.sources } : {}),
+    ...(lock.products && Object.keys(lock.products).length > 0 ? { products: lock.products } : {}),
+    ...(lock.campaigns && Object.keys(lock.campaigns).length > 0 ? { campaigns: lock.campaigns } : {}),
     ...(lock.sandboxes && Object.keys(lock.sandboxes).length > 0 ? { sandboxes: lock.sandboxes } : {}),
   };
   return `${JSON.stringify(annotated, null, 2)}\n`;
@@ -366,6 +433,40 @@ export function removeSandbox(superwallDir: string, name: string): boolean {
   delete lock.sandboxes[name];
   writeLock(superwallDir, lock);
   return true;
+}
+
+export function writeProductState(
+  superwallDir: string,
+  name: string,
+  state: ProductState | undefined,
+  sandbox?: string,
+): void {
+  const lock = readLock(superwallDir);
+  const target = targetOf(lock, sandbox);
+  const products = { ...target.products };
+  if (state === undefined) delete products[name];
+  else products[name] = state;
+  target.products = products;
+  writeLock(superwallDir, lock);
+}
+
+export function writeCampaignState(
+  superwallDir: string,
+  campaignId: string,
+  platform: string,
+  binding: CampaignBinding | undefined,
+  sandbox?: string,
+): void {
+  const lock = readLock(superwallDir);
+  const target = targetOf(lock, sandbox);
+  const campaigns = { ...target.campaigns };
+  const bindings = { ...campaigns[campaignId] };
+  if (binding === undefined) delete bindings[platform];
+  else bindings[platform] = binding;
+  if (Object.keys(bindings).length > 0) campaigns[campaignId] = bindings;
+  else delete campaigns[campaignId];
+  target.campaigns = campaigns;
+  writeLock(superwallDir, lock);
 }
 
 export function removeBinding(

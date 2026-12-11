@@ -1,3 +1,4 @@
+import type { CampaignDefinitionShape, ProductDefinitionShape } from "@/core/paywalls/resources/apply";
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, dirname, join, resolve } from "node:path";
@@ -141,7 +142,11 @@ export interface Framework {
       onProjectChange?: (root: string) => Promise<void>;
     },
   ): Promise<PreviewServerHandle>;
-  loadResources?(project: FrameworkProject): Promise<{ diagnostics: string[] }>;
+  loadResources?(project: FrameworkProject): Promise<{
+    diagnostics: string[];
+    campaigns?: { id: string; definition: CampaignDefinitionShape }[];
+    products?: { name: string; definition: ProductDefinitionShape }[];
+  }>;
   studioProject?(root: string): Promise<{
     surfaces: {
       kind?: string;
