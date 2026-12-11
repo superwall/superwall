@@ -332,6 +332,12 @@ function mergeLocks(
     else delete origins[key];
   }
   if (Object.keys(origins).length > 0) merged.origins = origins;
+  const products = { ...other.products, ...own.products };
+  if (Object.keys(products).length > 0) merged.products = products;
+  const campaigns = { ...other.campaigns, ...own.campaigns };
+  if (Object.keys(campaigns).length > 0) merged.campaigns = campaigns;
+  const sandboxes = { ...other.sandboxes, ...own.sandboxes };
+  if (Object.keys(sandboxes).length > 0) merged.sandboxes = sandboxes;
 
   return formatLock(merged);
 }

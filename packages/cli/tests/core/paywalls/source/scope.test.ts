@@ -592,3 +592,17 @@ test("a project push carries an added surface's lock entry and drops the name it
   const untouched = JSON.parse(mergeLockText(theirs, mine, { kind: "project" })) as LockFile;
   assert.deepEqual(Object.keys(untouched.paywalls).sort(), ["old", "other"]);
 });
+
+test("products, campaigns and sandboxes survive a merge with the source repo's lock", () => {
+  const sandbox = { id: "9", projectId: "1", apps: {}, keys: {}, paywalls: {}, funnels: {} } as never;
+  const theirs = formatLock(
+    lock({ products: { a: { id: "1" } } as never, sandboxes: { old: sandbox } }),
+  );
+  const result = merged(
+    theirs,
+    lock({ campaigns: { c: { ios: { id: "5" } } } as never, sandboxes: { fresh: sandbox } }),
+  );
+  assert.deepEqual(result.products, { a: { id: "1" } });
+  assert.equal(result.campaigns.c.ios.id, "5");
+  assert.deepEqual(Object.keys(result.sandboxes), ["old", "fresh"]);
+});
