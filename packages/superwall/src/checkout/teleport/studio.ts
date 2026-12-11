@@ -100,6 +100,7 @@ type WebHalf = {
   depth: number;
   productReference?: string;
   attempt?: PurchaseAttempt;
+  pushed?: boolean;
   data?: TeleportData;
   failed?: TeleportOutcome;
   settle: (outcome: TeleportOutcome) => void;
@@ -263,6 +264,10 @@ export const createStudioTeleporter = (paywall: TeleportSession): AppTeleport =>
       const half = asking?.half ?? web;
       if (half === undefined || leaving === half) return false;
       stopAsking();
+      if (!half.pushed) {
+        backInApp();
+        return true;
+      }
       goBack(half);
       return true;
     },
@@ -311,6 +316,7 @@ export const createStudioTeleporter = (paywall: TeleportSession): AppTeleport =>
       });
       afterSwitch(() => {
         if (web !== half || leaving === half) return;
+        half.pushed = true;
         show(true);
         router.push(target);
       });

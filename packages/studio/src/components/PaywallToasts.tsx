@@ -25,7 +25,7 @@ import {
 } from "./NotificationPreview";
 import { DEFAULT_DEVICE_ID, deviceById, notificationScreenFor } from "../lib/devices";
 import { noticeFor, type EventNotice, type PaywallMessageName } from "../lib/notices";
-import { createPurchaseSheetStore, type PurchaseSheetStore } from "../lib/purchaseSheet";
+import type { PurchaseSheetStore } from "../lib/purchaseSheet";
 import { createTeleportTracker, tappedProductOf, type TeleportTracker } from "../lib/teleport";
 import { timeUntil } from "../lib/time";
 
@@ -386,7 +386,7 @@ const showWarning = (warning: string) =>
 export const createStudioDelegate = (
   reminderTarget: () => ReminderTarget = () => DEFAULT_TARGET,
   tracker: TeleportTracker = createTeleportTracker(),
-  sheets: PurchaseSheetStore = createPurchaseSheetStore(),
+  sheets: PurchaseSheetStore,
   onUserAttributes: (attributes: HostVariables) => void = () => {},
 ): HostDelegate => {
   let teleporting: string | undefined;
@@ -446,9 +446,9 @@ export const createStudioDelegate = (
 };
 
 export const useStudioDelegate = (
-  reminderTarget?: ReminderTarget,
-  tracker?: TeleportTracker,
-  sheets?: PurchaseSheetStore,
+  reminderTarget: ReminderTarget | undefined,
+  tracker: TeleportTracker | undefined,
+  sheets: PurchaseSheetStore,
   onUserAttributes?: (attributes: HostVariables) => void,
 ): HostDelegate => {
   const latest = React.useRef({ reminderTarget, onUserAttributes });

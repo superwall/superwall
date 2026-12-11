@@ -24,8 +24,14 @@ afterEach(async () => {
   });
 });
 
+const hookSheets = createPurchaseSheetStore();
+
 const mount = () => {
-  const delegate: HostDelegate = createStudioDelegate();
+  const delegate: HostDelegate = createStudioDelegate(
+    undefined,
+    undefined,
+    createPurchaseSheetStore(),
+  );
   render(<PaywallToasts surfaceKey="a/pro" />);
   return delegate;
 };
@@ -269,7 +275,7 @@ describe("a scheduled trial reminder", () => {
       screenWidth: 412,
       app: { name: "Pulse" },
     };
-    const delegate = createStudioDelegate(() => target);
+    const delegate = createStudioDelegate(() => target, undefined, createPurchaseSheetStore());
     render(<PaywallToasts surfaceKey="a/pro" />);
     await act(async () => {
       delegate.event({ ...reminder, subtitle: undefined });
@@ -319,7 +325,7 @@ describe("a scheduled trial reminder", () => {
   it("follows the target a hook-made delegate is given on each render", async () => {
     let delegate: HostDelegate | undefined;
     const Probe = ({ target }: { target?: ReminderTarget }) => {
-      delegate = useStudioDelegate(target);
+      delegate = useStudioDelegate(target, undefined, hookSheets);
       return null;
     };
     const { rerender } = render(<Probe />);
@@ -361,7 +367,12 @@ describe("the events that get their own icon", () => {
 
   it("hands an attribute change to whoever keeps the written attributes", async () => {
     const written = vi.fn();
-    const delegate = createStudioDelegate(undefined, undefined, undefined, written);
+    const delegate = createStudioDelegate(
+      undefined,
+      undefined,
+      createPurchaseSheetStore(),
+      written,
+    );
     render(<PaywallToasts surfaceKey="a/pro" />);
 
     await act(async () => {
@@ -385,7 +396,7 @@ describe("the events that get their own icon", () => {
     const second = vi.fn();
     let delegate: HostDelegate | undefined;
     const Probe = ({ onWrite }: { onWrite: (attributes: Record<string, unknown>) => void }) => {
-      delegate = useStudioDelegate(undefined, undefined, undefined, onWrite);
+      delegate = useStudioDelegate(undefined, undefined, hookSheets, onWrite);
       return null;
     };
     const { rerender } = render(<Probe onWrite={first} />);
@@ -458,7 +469,7 @@ describe("PaywallToasts teleports", () => {
 
   it("says the shopper is back in the app once they go back from the first web route", async () => {
     const tracker = createTeleportTracker();
-    const delegate = createStudioDelegate(undefined, tracker);
+    const delegate = createStudioDelegate(undefined, tracker, createPurchaseSheetStore());
     render(<PaywallToasts surfaceKey="a/pro" />);
     await act(async () => {
       delegate.event(teleport);
@@ -477,7 +488,7 @@ describe("PaywallToasts teleports", () => {
 
   it("says a teleported purchase was abandoned when the shopper goes back without buying", async () => {
     const tracker = createTeleportTracker();
-    const delegate = createStudioDelegate(undefined, tracker);
+    const delegate = createStudioDelegate(undefined, tracker, createPurchaseSheetStore());
     render(<PaywallToasts surfaceKey="a/pro" />);
     await act(async () => {
       delegate.event({ ...teleport, url: "http://localhost:5173/?sw_nav=plan&sw_ref=annual" });
@@ -537,7 +548,11 @@ describe("PaywallToasts teleports", () => {
   });
 
   it("says nothing was abandoned after a route teleport that tapped no product", async () => {
-    const delegate = createStudioDelegate(undefined, createTeleportTracker());
+    const delegate = createStudioDelegate(
+      undefined,
+      createTeleportTracker(),
+      createPurchaseSheetStore(),
+    );
     render(<PaywallToasts surfaceKey="a/pro" />);
     await act(async () => {
       delegate.event({ ...teleport, url: "not a url" });
@@ -563,7 +578,7 @@ describe("PaywallToasts teleports", () => {
     const tracker = createTeleportTracker();
     let delegate: HostDelegate | undefined;
     const Probe = () => {
-      delegate = useStudioDelegate(undefined, tracker);
+      delegate = useStudioDelegate(undefined, tracker, hookSheets);
       return null;
     };
     render(<Probe />);

@@ -1,3 +1,4 @@
+import * as React from "react";
 import type { PurchaseSheet } from "../../lib/purchaseSheet";
 import { IOS_FONT, IOS_PALETTE, IosButton, iosType, type IosPalette } from "./ios";
 
@@ -112,23 +113,42 @@ export const PurchasedAlert = ({
   theme?: "light" | "dark";
   closing?: boolean;
   onOk: () => void;
-}) => (
-  <div
-    className="sw-purchased absolute inset-0"
-    data-testid="purchased-alert"
-    data-state={closing ? "closed" : "open"}
-    data-sheet={purchase.kind}
-    aria-hidden={closing || undefined}
-    onPointerDown={(event) => event.stopPropagation()}
-  >
+}) => {
+  const root = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    const node = root.current;
+    if (!node) return undefined;
+    const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    let scope = node.parentElement;
+    while (scope && scope.querySelectorAll("iframe").length === 0) scope = scope.parentElement;
+    const frames = Array.from(scope?.querySelectorAll("iframe") ?? []);
+    for (const frame of frames) frame.setAttribute("inert", "");
+    node.focus({ preventScroll: true });
+    return () => {
+      for (const frame of frames) frame.removeAttribute("inert");
+      if (before?.isConnected) before.focus({ preventScroll: true });
+    };
+  }, []);
+  return (
     <div
-      className="sw-purchased-dim absolute inset-0"
-      style={{ background: DIM[purchase.platform][theme] }}
-    />
-    {purchase.platform === "Android" ? (
-      <AndroidPurchasedAlert theme={theme} onOk={onOk} />
-    ) : (
-      <IosPurchasedAlert palette={IOS_PALETTE[theme]} onOk={onOk} />
-    )}
-  </div>
-);
+      ref={root}
+      tabIndex={-1}
+      className="sw-purchased outline-none absolute inset-0"
+      data-testid="purchased-alert"
+      data-state={closing ? "closed" : "open"}
+      data-sheet={purchase.kind}
+      aria-hidden={closing || undefined}
+      onPointerDown={(event) => event.stopPropagation()}
+    >
+      <div
+        className="sw-purchased-dim absolute inset-0"
+        style={{ background: DIM[purchase.platform][theme] }}
+      />
+      {purchase.platform === "Android" ? (
+        <AndroidPurchasedAlert theme={theme} onOk={onOk} />
+      ) : (
+        <IosPurchasedAlert palette={IOS_PALETTE[theme]} onOk={onOk} />
+      )}
+    </div>
+  );
+};

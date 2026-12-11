@@ -336,6 +336,17 @@ describe("teleporting in the studio", () => {
     window.dispatchEvent(new Event("focus"));
   });
 
+  it("cancels the switch to Safari when Back is pressed before it happens", async () => {
+    await mount();
+
+    await act(async () => captured.router?.push("checkout"));
+    await act(async () => pressBack());
+    await switched();
+
+    expect(captured.router?.name).not.toBe("checkout");
+    expect(statusNow()).toEqual({ status: "idle" });
+  });
+
   it("goes back to the app when Open is tapped, taking the dim away", async () => {
     withReturnLink("scheme");
     await mount({ surfaceConfig: direct });
