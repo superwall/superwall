@@ -327,7 +327,9 @@ const campaignProblems = (
     definition.platforms !== undefined &&
     (!Array.isArray(definition.platforms) ||
       definition.platforms.length === 0 ||
-      definition.platforms.some((p: unknown) => typeof p !== "string" || !PLATFORM_NAMES.includes(p)))
+      definition.platforms.some(
+        (p: unknown) => typeof p !== "string" || !PLATFORM_NAMES.includes(p),
+      ))
   )
     problems.push(`platforms must list at least one of ${PLATFORM_NAMES.join(", ")}`);
   problems.push(...placementProblems(definition.placements, events));
@@ -432,7 +434,11 @@ export const validateResources = (
       const overlapping = rows.filter((row) => row.platforms.some((p) => platforms.includes(p)));
       if (overlapping.length > 0) {
         placementOwners.set(event, [
-          ...new Set([...(placementOwners.get(event) ?? overlapping.map((r) => r.owner)), ...overlapping.map((r) => r.owner), owner]),
+          ...new Set([
+            ...(placementOwners.get(event) ?? overlapping.map((r) => r.owner)),
+            ...overlapping.map((r) => r.owner),
+            owner,
+          ]),
         ]);
       }
       rows.push({ owner, platforms });
