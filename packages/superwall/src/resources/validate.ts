@@ -78,6 +78,9 @@ const isText = (value: unknown): value is string =>
 const isWhole = (value: unknown, min: number, max = Number.MAX_SAFE_INTEGER): value is number =>
   typeof value === "number" && Number.isInteger(value) && value >= min && value <= max;
 
+const isMember = (set: ReadonlySet<string>, value: unknown): boolean =>
+  typeof value === "string" && set.has(value);
+
 const show = (value: unknown): string => JSON.stringify(value) ?? String(value);
 
 const report = (label: string, problems: readonly string[]): string =>
@@ -94,16 +97,16 @@ const operandProblems = (operand: unknown, at: string, literals: boolean): strin
   }
   if (operand.type === "computed_function") {
     const problems: string[] = [];
-    if (!CALLERS.has(String(operand.caller))) {
+    if (!isMember(CALLERS, operand.caller)) {
       problems.push(`${at}.caller must be one of ${[...CALLERS].join(", ")}`);
     }
-    if (!COMPUTED.has(String(operand.name))) {
+    if (!isMember(COMPUTED, operand.name)) {
       problems.push(`${at}.name must be one of ${[...COMPUTED].join(", ")}`);
     }
     if (typeof operand.args !== "string") problems.push(`${at}.args must be a string`);
     return problems;
   }
-  if (literals && LITERALS.has(String(operand.type))) {
+  if (literals && isMember(LITERALS, operand.type)) {
     return typeof operand.value === "string" ? [] : [`${at}.value must be a string`];
   }
   const kinds = literals
@@ -118,7 +121,7 @@ const conditionProblems = (condition: unknown, at: string): string[] => {
   if (condition.type !== "condition") return [`${at}.type must be "condition" or "group"`];
   return [
     ...operandProblems(condition.lhs, `${at}.lhs`, false),
-    ...(COMPARISONS.has(String(condition.operator))
+    ...(isMember(COMPARISONS, condition.operator)
       ? []
       : [`${at}.operator must be one of ${[...COMPARISONS].join(", ")}`]),
     ...operandProblems(condition.rhs, `${at}.rhs`, true),
@@ -126,7 +129,7 @@ const conditionProblems = (condition: unknown, at: string): string[] => {
 };
 
 const groupProblems = (group: Record<string, unknown>, at: string): string[] => {
-  const problems = LOGICAL.has(String(group.operator))
+  const problems = isMember(LOGICAL, group.operator)
     ? []
     : [`${at}.operator must be "and" or "or"`];
   if (!Array.isArray(group.conditions)) return [...problems, `${at}.conditions must be a list`];
@@ -143,7 +146,7 @@ const entitlementProblems = (gate: unknown, at: string): string[] => {
     return [`${at} must be { type: "entitlement", rule: { type: … } }`];
   }
   const { rule } = gate;
-  if (!ENTITLEMENT_RULES.has(String(rule.type))) {
+  if (!isMember(ENTITLEMENT_RULES, rule.type)) {
     return [`${at}.rule.type must be one of ${[...ENTITLEMENT_RULES].join(", ")}`];
   }
   if (rule.type !== "entitlement_conditions") return [];
@@ -155,7 +158,7 @@ const entitlementProblems = (gate: unknown, at: string): string[] => {
     }
     return [
       ...(isText(condition.identifier) ? [] : [`${where}.identifier must name an entitlement`]),
-      ...(ENTITLEMENT_STATUSES.has(String(condition.status))
+      ...(isMember(ENTITLEMENT_STATUSES, condition.status)
         ? []
         : [`${where}.status must be one of ${[...ENTITLEMENT_STATUSES].join(", ")}`]),
     ];
@@ -253,7 +256,7 @@ const audienceProblems = (
   if (audience.enabled !== undefined && typeof audience.enabled !== "boolean") {
     problems.push(`${label} enabled must be true or false`);
   }
-  if (audience.optimization !== undefined && !OPTIMIZATIONS.has(String(audience.optimization))) {
+  if (audience.optimization !== undefined && !isMember(OPTIMIZATIONS, audience.optimization)) {
     problems.push(`${label} optimization must be "none" or "ucb1_bandit"`);
   }
   if (audience.frequencyLimit !== undefined && !isWhole(audience.frequencyLimit, 1, 100)) {
@@ -331,7 +334,7 @@ const productProblems = (definition: unknown): string[] => {
   const problems: string[] = [];
   if (!isText(definition.identifier))
     problems.push("identifier must be the product's store identifier");
-  if (!STORES.has(String(definition.store))) {
+  if (!isMember(STORES, definition.store)) {
     problems.push(`store must be one of ${[...STORES].join(", ")}, not ${show(definition.store)}`);
   } else if (
     definition.store === "stripe" &&
@@ -358,7 +361,7 @@ const productProblems = (definition: unknown): string[] => {
   }
   if (definition.subscription !== undefined) {
     const { subscription } = definition;
-    if (!isRecord(subscription) || !PERIODS.has(String(subscription.period))) {
+    if (!isRecord(subscription) || !isMember(PERIODS, subscription.period)) {
       problems.push(`subscription.period must be one of ${[...PERIODS].join(", ")}`);
     } else {
       if (subscription.periodCount !== undefined && !isWhole(subscription.periodCount, 1)) {

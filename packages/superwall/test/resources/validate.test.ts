@@ -329,6 +329,17 @@ describe("validateResources", () => {
     ]);
   });
 
+  it("never takes a list for a store", () => {
+    const [diagnostic] = check(undefined, {
+      identifier: "not-a-stripe-price",
+      store: ["stripe"],
+      entitlements: ["pro"],
+    }).diagnostics;
+    expect(diagnostic).toContain(
+      'store must be one of app_store, play_store, stripe, custom, not ["stripe"]',
+    );
+  });
+
   it("checks every product field", () => {
     const problems = (product: unknown) => check(undefined, product).diagnostics;
     expect(

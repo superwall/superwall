@@ -41,7 +41,13 @@ import {
   type FrameworkProject,
   type FrameworkSurface,
 } from "@/core/paywalls/project/framework";
-import { describeBindings, readLock, readTarget, writeSnapshot, type LockFile } from "@/core/paywalls/project/lock";
+import {
+  describeBindings,
+  readLock,
+  readTarget,
+  writeSnapshot,
+  type LockFile,
+} from "@/core/paywalls/project/lock";
 import { sandboxFor } from "@/core/paywalls/project/branch";
 import { pushCampaigns, pushProducts } from "@/core/paywalls/resources/apply";
 import { writeProjectScaffold } from "@/core/paywalls/project/scaffold";
@@ -49,7 +55,12 @@ import { collectProjectDeclarations, writeProjectTypes } from "@/core/paywalls/p
 import { warnNotPortable } from "@/core/paywalls/source/portability";
 import { paywallFor } from "@/core/paywalls/pull";
 import { collectSourceFiles, type CollectedFiles } from "@/core/paywalls/source/source";
-import { assertGit, checkSource, pushProjectSource, pushSource } from "@/core/paywalls/source/source-push";
+import {
+  assertGit,
+  checkSource,
+  pushProjectSource,
+  pushSource,
+} from "@/core/paywalls/source/source-push";
 import { formatTokenFinding, lintDesignTokens } from "@/core/paywalls/project/design-lint";
 import { VERSION } from "@/environment";
 import type { CommandContext } from "@/program/command";
@@ -226,14 +237,17 @@ function boundScope(
 } {
   const allowed = only.map((entry) => platformFor(lock.apps, entry) ?? entry);
   const wanted = (platform: string) => only.length === 0 || allowed.includes(platform);
-  const apps = Object.fromEntries(Object.entries(lock.apps).filter(([platform]) => wanted(platform)));
+  const apps = Object.fromEntries(
+    Object.entries(lock.apps).filter(([platform]) => wanted(platform)),
+  );
   const scoped: FrameworkSurface[] = [];
   const narrowed: DeclaredPlatforms = { ...declared };
   const unbound: UnboundTarget[] = [];
   for (const surface of surfaces) {
     const platforms = declared[surfaceKey(surface)];
     if (platforms === undefined) {
-      if (Object.keys(lock.apps).length > 1) planTargets({ surfaces: [surface], declared, apps: lock.apps });
+      if (Object.keys(lock.apps).length > 1)
+        planTargets({ surfaces: [surface], declared, apps: lock.apps });
       if (Object.keys(apps).length > 0) scoped.push(surface);
       continue;
     }
@@ -277,7 +291,10 @@ async function checkBeforeCreate(
         .map(([platform]) => platform);
       through.set(
         target.applicationId,
-        await paywallFor(context.api, input.lock, { applicationId: target.applicationId, platforms }),
+        await paywallFor(context.api, input.lock, {
+          applicationId: target.applicationId,
+          platforms,
+        }),
       );
     }
     const paywallId = through.get(target.applicationId);
@@ -322,7 +339,9 @@ async function prepare(
     (await resolveApps({
       api: context.api,
       superwallDir: project.superwallDir,
-      wanted: wantedPlatforms(scope.surfaces, scope.declared),
+      wanted: wantedPlatforms(scope.surfaces, scope.declared).filter(
+        (platform) => only.length === 0 || only.includes(platform),
+      ),
       pickApplication: context.interactive ? pickApplicationOption : undefined,
       sandbox,
     }));
@@ -485,7 +504,9 @@ async function pushVersion(
   for (const warning of build.warnings ?? []) lines.push(pc.yellow(warning));
 
   note("Syncing assets");
-  const synced = await timed(() => syncAssets({ api: context.api, paywallId: bind.paywallId, assets }));
+  const synced = await timed(() =>
+    syncAssets({ api: context.api, paywallId: bind.paywallId, assets }),
+  );
   if (assets.length > 0) {
     const noun = assets.length === 1 ? "asset" : "assets";
     lines.push(
@@ -495,7 +516,12 @@ async function pushVersion(
     );
   }
 
-  const products = versionProducts(build.products, target.platform, input.stores, build.billingPlans);
+  const products = versionProducts(
+    build.products,
+    target.platform,
+    input.stores,
+    build.billingPlans,
+  );
   const elsewhere = products.filter((product) => product.store !== platformStore(target.platform));
   if (elsewhere.length > 0) {
     lines.push(
@@ -527,7 +553,10 @@ async function pushVersion(
   return push.value.version;
 }
 
-function campaignApps(apps: Record<string, string>, flags: readonly string[]): Record<string, string> {
+function campaignApps(
+  apps: Record<string, string>,
+  flags: readonly string[],
+): Record<string, string> {
   const only = parsePlatformFlags(flags).map((entry) => platformFor(apps, entry) ?? entry);
   if (only.length === 0) return apps;
   return Object.fromEntries(Object.entries(apps).filter(([platform]) => only.includes(platform)));
@@ -578,7 +607,8 @@ export async function runPushPipeline(context: PushContext, options: PushOptions
 
   const appsInLock = readTarget(project.superwallDir, sandbox).apps;
   const resources = pushingEverything ? await framework.loadResources?.(project) : undefined;
-  const sandboxState = sandbox === undefined ? undefined : readLock(project.superwallDir).sandboxes?.[sandbox];
+  const sandboxState =
+    sandbox === undefined ? undefined : readLock(project.superwallDir).sandboxes?.[sandbox];
   const declared =
     (resources?.products?.length ?? 0) > 0 ||
     (resources?.campaigns?.length ?? 0) > 0 ||
@@ -596,7 +626,12 @@ export async function runPushPipeline(context: PushContext, options: PushOptions
   if (sandbox !== undefined && sandboxState !== undefined && resources?.products?.length) {
     await pushProducts(
       context.api,
-      { superwallDir: project.superwallDir, sandbox, projectId: sandboxState.projectId, products: resources.products },
+      {
+        superwallDir: project.superwallDir,
+        sandbox,
+        projectId: sandboxState.projectId,
+        products: resources.products,
+      },
       (line) => ui.step(line),
     );
   }
@@ -604,7 +639,12 @@ export async function runPushPipeline(context: PushContext, options: PushOptions
     superwallDir: project.superwallDir,
     surfaces: project.surfaces,
     selected: surfaces,
-    platforms: pushedPlatforms(appsInLock, surfaces, declarations.platforms, options.platforms ?? []),
+    platforms: pushedPlatforms(
+      appsInLock,
+      surfaces,
+      declarations.platforms,
+      options.platforms ?? [],
+    ),
     existing: options.existing === true,
     declared: parseRenameFlags(options.renames ?? []),
     choose: context.interactive ? pickRenameOption : undefined,
@@ -676,7 +716,15 @@ export async function runPushPipeline(context: PushContext, options: PushOptions
       if (unsourced === undefined) {
         version = await pushVersion(
           context,
-          { target, bind, build, stores, wasLive, promoting: options.promote, frameworkVersion: installed },
+          {
+            target,
+            bind,
+            build,
+            stores,
+            wasLive,
+            promoting: options.promote,
+            frameworkVersion: installed,
+          },
           lines,
           note,
         );
@@ -764,7 +812,9 @@ export async function runPushPipeline(context: PushContext, options: PushOptions
     await pushSourceAlone(context, {
       project,
       prepared,
-      synced: new Set(renames.renamed.length > 0 ? [] : changed.map((entry) => entry.bind.applicationId)),
+      synced: new Set(
+        renames.renamed.length > 0 ? [] : changed.map((entry) => entry.bind.applicationId),
+      ),
       multi,
       files: source,
       framework: installed,
@@ -808,12 +858,15 @@ async function pushSourceAlone(
   },
 ): Promise<void> {
   if (input.prepared.length === 0) {
-    throw new Error("--source needs a paywall that is already on Superwall to push the source through.");
+    throw new Error(
+      "--source needs a paywall that is already on Superwall to push the source through.",
+    );
   }
   const through = new Map<string, Prepared>();
   for (const entry of input.prepared) {
     const { applicationId } = entry.bind;
-    if (!input.synced.has(applicationId) && !through.has(applicationId)) through.set(applicationId, entry);
+    if (!input.synced.has(applicationId) && !through.has(applicationId))
+      through.set(applicationId, entry);
   }
   if (through.size === 0) return;
   if (!input.files.ok) throw new Error(input.files.reason);
@@ -837,7 +890,9 @@ async function pushSourceAlone(
         }),
       );
       const sha = pc.dim(pushed.value.commitSha.slice(0, 7));
-      return [`Source ${pushed.value.status === "unchanged" ? "unchanged" : "pushed"} ${sha} ${pushed.took}`];
+      return [
+        `Source ${pushed.value.status === "unchanged" ? "unchanged" : "pushed"} ${sha} ${pushed.took}`,
+      ];
     });
   }
 }
@@ -856,7 +911,11 @@ interface PushInput {
   };
 }
 
-export async function runPush(ctx: CommandContext, { args, flags }: PushInput, promote: boolean): Promise<void> {
+export async function runPush(
+  ctx: CommandContext,
+  { args, flags }: PushInput,
+  promote: boolean,
+): Promise<void> {
   const api = await requireApi(ctx.interactive);
   await runPushPipeline(
     { api, interactive: ctx.interactive, outputMode: ctx.outputMode },

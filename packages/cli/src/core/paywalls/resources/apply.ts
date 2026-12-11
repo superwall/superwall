@@ -1,7 +1,16 @@
 import { createHash } from "node:crypto";
-import type { CampaignDefinitionShape, ProductDefinitionShape } from "@/core/paywalls/project/framework";
+import type {
+  CampaignDefinitionShape,
+  ProductDefinitionShape,
+} from "@/core/paywalls/project/framework";
 import { ApiError, type SuperwallApi } from "@/core/api/client";
-import { createEntitlement, createProduct, listResource, titleCase, type Row } from "@/core/api/resources";
+import {
+  createEntitlement,
+  createProduct,
+  listResource,
+  titleCase,
+  type Row,
+} from "@/core/api/resources";
 import {
   readTarget,
   writeCampaignState,
@@ -42,13 +51,15 @@ export async function ensureEntitlements(
   const wanted = [...new Set(identifiers)];
   if (wanted.length === 0) return known;
   for (const row of await listResource(api, "entitlements", { projectId })) {
-    if (typeof row.identifier === "string" && row.id !== undefined) known.set(row.identifier, String(row.id));
+    if (typeof row.identifier === "string" && row.id !== undefined)
+      known.set(row.identifier, String(row.id));
   }
   for (const identifier of wanted) {
     if (known.has(identifier)) continue;
     const created = await createEntitlement(api, { projectId }, identifier);
     const id = idOf(created);
-    if (id === undefined) throw new Error(`Superwall created entitlement "${identifier}" but sent no id.`);
+    if (id === undefined)
+      throw new Error(`Superwall created entitlement "${identifier}" but sent no id.`);
     known.set(identifier, id);
   }
   return known;
@@ -75,7 +86,12 @@ const productBody = (definition: ProductDefinitionShape, entitlementIds: string[
 
 export async function pushProducts(
   api: SuperwallApi,
-  input: { superwallDir: string; sandbox: string; projectId: string; products: readonly ProductFile[] },
+  input: {
+    superwallDir: string;
+    sandbox: string;
+    projectId: string;
+    products: readonly ProductFile[];
+  },
   say: Say,
 ): Promise<void> {
   if (input.products.length === 0) return;
@@ -121,15 +137,21 @@ export async function pushProducts(
         if (!isNotFound(error)) throw error;
       }
     }
-    const created = await createProduct(api, { projectId: input.projectId }, definition.identifier, {
-      ...(definition.store === "stripe" ? {} : { store: definition.store }),
-      name: body.name,
-      ...(definition.price ? { price: definition.price } : {}),
-      ...("subscription" in body ? { subscription: body.subscription } : {}),
-      entitlements: ids,
-    });
+    const created = await createProduct(
+      api,
+      { projectId: input.projectId },
+      definition.identifier,
+      {
+        ...(definition.store === "stripe" ? {} : { store: definition.store }),
+        name: body.name,
+        ...(definition.price ? { price: definition.price } : {}),
+        ...("subscription" in body ? { subscription: body.subscription } : {}),
+        entitlements: ids,
+      },
+    );
     const id = idOf(created);
-    if (id === undefined) throw new Error(`Superwall created product "${definition.identifier}" but sent no id.`);
+    if (id === undefined)
+      throw new Error(`Superwall created product "${definition.identifier}" but sent no id.`);
     writeProductState(input.superwallDir, name, { id, digest }, input.sandbox);
     say(`products/${name} created`);
   }
@@ -145,11 +167,15 @@ interface AudienceBody {
 
 type PaywallOf = (surfaceId: string) => string | undefined;
 
-export function missingPaywalls(definition: CampaignDefinitionShape, paywallOf: PaywallOf): string[] {
+export function missingPaywalls(
+  definition: CampaignDefinitionShape,
+  paywallOf: PaywallOf,
+): string[] {
   const missing = new Set<string>();
   for (const audience of definition.audiences) {
     for (const variant of audience.variants) {
-      if ("paywall" in variant && paywallOf(variant.paywall) === undefined) missing.add(variant.paywall);
+      if ("paywall" in variant && paywallOf(variant.paywall) === undefined)
+        missing.add(variant.paywall);
     }
   }
   return [...missing];
@@ -163,11 +189,19 @@ const audienceBody = (
 ): AudienceBody => ({
   enabled: audience.enabled ?? true,
   description: audience.name ?? titleCase(id),
-  ...(audience.rule !== undefined ? { rule_conditions: audience.rule } : explicitRule ? { rule_conditions: EMPTY_RULE } : {}),
+  ...(audience.rule !== undefined
+    ? { rule_conditions: audience.rule }
+    : explicitRule
+      ? { rule_conditions: EMPTY_RULE }
+      : {}),
   variant_optimization: audience.optimization ?? "none",
   variants: audience.variants.map((variant) =>
     "paywall" in variant
-      ? { type: "treatment", paywall: paywallOf(variant.paywall) as string, percentage: variant.percentage }
+      ? {
+          type: "treatment",
+          paywall: paywallOf(variant.paywall) as string,
+          percentage: variant.percentage,
+        }
       : { type: "holdout", paywall: null, percentage: variant.percentage },
   ),
 });
@@ -184,7 +218,12 @@ const placementsOf = (definition: CampaignDefinitionShape) =>
 
 async function createCampaignRemote(
   api: SuperwallApi,
-  input: { id: string; definition: CampaignDefinitionShape; applicationId: string; paywallOf: PaywallOf },
+  input: {
+    id: string;
+    definition: CampaignDefinitionShape;
+    applicationId: string;
+    paywallOf: PaywallOf;
+  },
 ): Promise<{ remoteId: string; audiences: Record<string, string> }> {
   const { definition } = input;
   const created = await api.post<Row>("/v2/campaigns", {
@@ -192,20 +231,29 @@ async function createCampaignRemote(
     description: (definition.name ?? titleCase(input.id)).slice(0, 191),
     ...(definition.notes === undefined ? {} : { notes: definition.notes }),
     placements: placementsOf(definition),
-    audiences: definition.audiences.map((audience) => audienceBody(audience, audience.id, input.paywallOf, false)),
+    audiences: definition.audiences.map((audience) =>
+      audienceBody(audience, audience.id, input.paywallOf, false),
+    ),
   });
   const remoteId = idOf(created);
   const remoteAudiences = rows(created.audiences);
   if (remoteId === undefined || remoteAudiences.length !== definition.audiences.length) {
-    throw new Error(`Superwall created campaign "${input.id}" but did not answer with its audiences.`);
+    throw new Error(
+      `Superwall created campaign "${input.id}" but did not answer with its audiences.`,
+    );
   }
   const audiences: Record<string, string> = {};
   for (const [index, audience] of definition.audiences.entries()) {
     const id = idOf(remoteAudiences[index]);
-    if (id === undefined) throw new Error(`Superwall sent no id for audience "${audience.id}" of campaign "${input.id}".`);
+    if (id === undefined)
+      throw new Error(
+        `Superwall sent no id for audience "${audience.id}" of campaign "${input.id}".`,
+      );
     audiences[audience.id] = id;
     if (audience.frequencyLimit !== undefined) {
-      await api.patch(`/v2/campaigns/${remoteId}/audiences/${id}`, { frequency_limit: frequencyBody(audience.frequencyLimit) });
+      await api.patch(`/v2/campaigns/${remoteId}/audiences/${id}`, {
+        frequency_limit: frequencyBody(audience.frequencyLimit),
+      });
     }
   }
   return { remoteId, audiences };
@@ -253,20 +301,30 @@ async function updateCampaignRemote(
   const liveAudiences = new Set(rows(live.audiences).map((row) => idOf(row)));
   const audiences: Record<string, string> = {};
   for (const audience of definition.audiences) {
-    const remoteId = Object.hasOwn(binding.audiences, audience.id) ? binding.audiences[audience.id] : undefined;
+    const remoteId = Object.hasOwn(binding.audiences, audience.id)
+      ? binding.audiences[audience.id]
+      : undefined;
     const body = audienceBody(audience, audience.id, input.paywallOf, true);
     if (remoteId !== undefined && liveAudiences.has(remoteId)) {
-      await api.patch(`${base}/audiences/${remoteId}`, { ...body, frequency_limit: frequencyBody(audience.frequencyLimit) });
+      await api.patch(`${base}/audiences/${remoteId}`, {
+        ...body,
+        frequency_limit: frequencyBody(audience.frequencyLimit),
+      });
       audiences[audience.id] = remoteId;
       continue;
     }
     const created = await api.post<Row>(`${base}/audiences`, body);
     const createdId = idOf(created);
-    if (createdId === undefined) throw new Error(`Superwall sent no id for audience "${audience.id}" of campaign "${input.id}".`);
+    if (createdId === undefined)
+      throw new Error(
+        `Superwall sent no id for audience "${audience.id}" of campaign "${input.id}".`,
+      );
     audiences[audience.id] = createdId;
     input.remember?.({ ...binding.audiences, ...audiences });
     if (audience.frequencyLimit !== undefined) {
-      await api.patch(`${base}/audiences/${createdId}`, { frequency_limit: frequencyBody(audience.frequencyLimit) });
+      await api.patch(`${base}/audiences/${createdId}`, {
+        frequency_limit: frequencyBody(audience.frequencyLimit),
+      });
     }
   }
   for (const [localId, remoteId] of Object.entries(binding.audiences)) {
@@ -292,7 +350,9 @@ export async function pushCampaigns(
 ): Promise<void> {
   const liveCache = new Map<string, Row[]>();
   const claimed = new Set<string>();
-  for (const bindings of Object.values(readTarget(input.superwallDir, input.sandbox).campaigns ?? {})) {
+  for (const bindings of Object.values(
+    readTarget(input.superwallDir, input.sandbox).campaigns ?? {},
+  )) {
     for (const binding of Object.values(bindings)) claimed.add(binding.id);
   }
   const adoptCampaign = async (
@@ -302,9 +362,9 @@ export async function pushCampaigns(
   ): Promise<CampaignBinding | undefined> => {
     let live = liveCache.get(applicationId);
     if (live === undefined) {
-      live = (await listResource(api, "campaigns", { projectId: input.projectId, applicationId })).filter(
-        (row) => row.archived !== true,
-      );
+      live = (
+        await listResource(api, "campaigns", { projectId: input.projectId, applicationId })
+      ).filter((row) => row.archived !== true);
       liveCache.set(applicationId, live);
     }
     const description = (definition.name ?? titleCase(id)).slice(0, 191);
@@ -313,7 +373,8 @@ export async function pushCampaigns(
       const remoteId = idOf(row);
       return remoteId !== undefined && !claimed.has(remoteId);
     });
-    const read = (row: Row) => api.get<Row>(`/v2/campaigns/${encodeURIComponent(idOf(row) as string)}`);
+    const read = (row: Row) =>
+      api.get<Row>(`/v2/campaigns/${encodeURIComponent(idOf(row) as string)}`);
     let chosen: { remoteId: string; full: Row } | undefined;
     const byName = candidates.find((row) => row.description === description);
     if (byName !== undefined) {
@@ -334,13 +395,18 @@ export async function pushCampaigns(
     const taken = () => Object.values(audiences);
     for (const audience of definition.audiences) {
       const wanted = audience.name ?? titleCase(audience.id);
-      const match = liveAudiences.find((row) => row.description === wanted && !taken().includes(idOf(row) as string));
+      const match = liveAudiences.find(
+        (row) => row.description === wanted && !taken().includes(idOf(row) as string),
+      );
       const matchId = match === undefined ? undefined : idOf(match);
       if (matchId !== undefined) audiences[audience.id] = matchId;
     }
     const blank = liveAudiences.filter((row) => {
       const text = row.description;
-      return (text === undefined || text === null || text === "") && !taken().includes(idOf(row) as string);
+      return (
+        (text === undefined || text === null || text === "") &&
+        !taken().includes(idOf(row) as string)
+      );
     });
     for (const audience of definition.audiences) {
       if (Object.hasOwn(audiences, audience.id)) continue;
@@ -350,17 +416,28 @@ export async function pushCampaigns(
     }
     for (const [index, row] of liveAudiences.entries()) {
       const liveId = idOf(row);
-      if (liveId !== undefined && !taken().includes(liveId)) audiences[`__adopted_${index}__`] = liveId;
+      if (liveId !== undefined && !taken().includes(liveId))
+        audiences[`__adopted_${index}__`] = liveId;
     }
     claimed.add(remoteId);
     return { id: remoteId, audiences };
   };
   for (const { id, definition } of input.campaigns) {
     let pushedAny = false;
+    const boundPlatforms = Object.keys(
+      readTarget(input.superwallDir, input.sandbox).campaigns?.[id] ?? {},
+    );
     for (const [platform, applicationId] of Object.entries(input.apps)) {
+      if (boundPlatforms.length > 0 && !boundPlatforms.includes(platform)) {
+        say(
+          `campaigns/${id} stays on ${boundPlatforms.join(", ")}: it is not bound on ${platform}`,
+        );
+        continue;
+      }
       const target = readTarget(input.superwallDir, input.sandbox);
       const paywallOf: PaywallOf = (surfaceId) =>
-        target.paywalls[surfaceId]?.[platform]?.paywallId ?? target.funnels[surfaceId]?.[platform]?.paywallId;
+        target.paywalls[surfaceId]?.[platform]?.paywallId ??
+        target.funnels[surfaceId]?.[platform]?.paywallId;
       const missing = missingPaywalls(definition, paywallOf);
       if (missing.length > 0) {
         say(`campaigns/${id} skipped on ${platform}: ${missing.join(", ")} not pushed there`);
@@ -386,6 +463,13 @@ export async function pushCampaigns(
         continue;
       }
       if (binding !== undefined) {
+        writeCampaignState(
+          input.superwallDir,
+          id,
+          platform,
+          { id: binding.id, audiences: binding.audiences },
+          input.sandbox,
+        );
         try {
           const audiences = await updateCampaignRemote(api, {
             definition,
@@ -397,12 +481,18 @@ export async function pushCampaigns(
                 input.superwallDir,
                 id,
                 platform,
-                { id: binding.id, audiences: known, ...(binding.digest === undefined ? {} : { digest: binding.digest }) },
+                { id: binding.id, audiences: known },
                 input.sandbox,
               );
             },
           });
-          writeCampaignState(input.superwallDir, id, platform, { id: binding.id, audiences, digest }, input.sandbox);
+          writeCampaignState(
+            input.superwallDir,
+            id,
+            platform,
+            { id: binding.id, audiences, digest },
+            input.sandbox,
+          );
           say(`campaigns/${id} updated on ${platform}`);
           pushedAny = true;
           continue;
