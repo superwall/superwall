@@ -133,6 +133,7 @@ describe("PaywallToasts", () => {
     }));
     const delegate = createStudioDelegate(undefined, undefined, sheets);
     render(<PaywallToasts surfaceKey="a/pro" />);
+    let warnedOnTop = false;
     const buy = async (choice: string) => {
       let outcome: string | undefined;
       await act(async () => {
@@ -144,6 +145,12 @@ describe("PaywallToasts", () => {
       });
       expect(sheets.getSnapshot()).toBeUndefined();
       await screen.findAllByRole("button", { name: choice });
+      if (!warnedOnTop) {
+        warnedOnTop = true;
+        expect(document.querySelector("[data-sonner-toast]")?.textContent).toMatch(
+          /no Stripe keys/,
+        );
+      }
       const asking = screen
         .getAllByText("annual")
         .map((pill) => pill.closest("[data-sonner-toast]"))

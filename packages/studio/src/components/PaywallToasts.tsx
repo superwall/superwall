@@ -417,8 +417,12 @@ export const createStudioDelegate = (
     purchase: (product) => {
       if (tracker.getSnapshot().where === "browser") teleporting = undefined;
       const outcome = sheets.open(product);
+      if (outcome === undefined) {
+        const answer = ask("purchase", "purchase", product.reference, PURCHASE);
+        for (const warning of sheets.getWarnings()) showWarning(warning);
+        return answer;
+      }
       for (const warning of sheets.getWarnings()) showWarning(warning);
-      if (outcome === undefined) return ask("purchase", "purchase", product.reference, PURCHASE);
       return outcome.then((settled) => {
         if (settled !== "completed") showPurchaseOutcome(settled, product.productId);
         return settled;
