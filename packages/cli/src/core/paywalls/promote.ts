@@ -2,7 +2,7 @@ import pc from "picocolors";
 import type { CommandContext } from "@/program/command";
 import { ApiError } from "@/core/api/client";
 import { livePaywallVersion, promotePaywallVersion } from "@/core/api/resources";
-import { resolveApps } from "@/core/paywalls/binding/apps";
+import { PLATFORMS, resolveApps } from "@/core/paywalls/binding/apps";
 import { resolveBinding } from "@/core/paywalls/binding/binding";
 import {
   parsePlatformFlags,
@@ -15,7 +15,11 @@ import { pickAdoptOption } from "@/core/paywalls/pickers/adopt";
 import { pickApplicationOption } from "@/core/paywalls/pickers/application";
 import { group, sandboxLine, timed } from "@/core/paywalls/pipeline/push";
 import { transition } from "@/core/paywalls/pipeline/output";
-import { resolveProjectDir, selectSurfaces, skippedDiagnostics } from "@/core/paywalls/pipeline/selection";
+import {
+  resolveProjectDir,
+  selectSurfaces,
+  skippedDiagnostics,
+} from "@/core/paywalls/pipeline/selection";
 import { resolveFramework } from "@/core/paywalls/project/framework";
 import { sandboxFor } from "@/core/paywalls/project/branch";
 import { readTarget, type LockFile } from "@/core/paywalls/project/lock";
@@ -25,7 +29,7 @@ import { VERSION } from "@/environment";
 import { ui } from "@/ui";
 
 interface PromoteInput {
-  args: { dir: string | undefined; };
+  args: { dir: string | undefined };
   flags: { id: string[]; platform: string[]; version: number | undefined; sandbox?: string };
 }
 
@@ -33,7 +37,11 @@ export interface PromoteSeams {
   branch?: (dir: string) => Promise<string | undefined>;
 }
 
-export function assertSourced(lock: LockFile, target: SurfaceTarget, version: number | undefined): void {
+export function assertSourced(
+  lock: LockFile,
+  target: SurfaceTarget,
+  version: number | undefined,
+): void {
   const section = target.surface.kind === "paywall" ? lock.paywalls : lock.funnels;
   const pending = section[target.surface.id]?.[target.platform]?.sourcePending;
   if (pending === undefined || (version !== undefined && version !== pending)) return;
@@ -71,9 +79,10 @@ export async function runPromote(
   const apps = await resolveApps({
     api,
     superwallDir: project.superwallDir,
-    wanted: wantedPlatforms(surfaces, declared).filter(
-      (platform) => parsePlatformFlags(flags.platform).length === 0 || parsePlatformFlags(flags.platform).includes(platform),
-    ),
+    wanted: wantedPlatforms(surfaces, declared).filter((platform) => {
+      const only = parsePlatformFlags(flags.platform);
+      return only.length === 0 || !only.every(isPlatformName) || only.includes(platform);
+    }),
     pickApplication: ctx.interactive ? pickApplicationOption : undefined,
     sandbox,
   });
@@ -137,3 +146,5 @@ export async function runPromote(
       : `Nothing to do · ${skipped} already live.`,
   );
 }
+
+const isPlatformName = (value: string): boolean => (PLATFORMS as readonly string[]).includes(value);

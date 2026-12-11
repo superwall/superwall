@@ -193,7 +193,7 @@ export const currentBranch = (
       ),
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
-    }).trim();
+    }).replace(/\r?\n$/, "");
     if (branch.startsWith("refs/heads/")) return branch.slice("refs/heads/".length);
   } catch (error) {
     if (!isNoBranch(error)) throw error;

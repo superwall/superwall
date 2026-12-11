@@ -12,7 +12,7 @@ import {
   type ProductStores,
 } from "@/core/api/resources";
 import { assetBaseUrl, requireAssets, syncAssets } from "@/core/paywalls/assets";
-import { platformFor, resolveApps } from "@/core/paywalls/binding/apps";
+import { PLATFORMS, platformFor, resolveApps } from "@/core/paywalls/binding/apps";
 import { resolveBinding, type ResolvedBinding } from "@/core/paywalls/binding/binding";
 import { parseRenameFlags, resolveRenames } from "@/core/paywalls/binding/renames";
 import {
@@ -340,7 +340,7 @@ async function prepare(
       api: context.api,
       superwallDir: project.superwallDir,
       wanted: wantedPlatforms(scope.surfaces, scope.declared).filter(
-        (platform) => only.length === 0 || only.includes(platform),
+        (platform) => only.length === 0 || !only.every(isPlatformName) || only.includes(platform),
       ),
       pickApplication: context.interactive ? pickApplicationOption : undefined,
       sandbox,
@@ -936,3 +936,5 @@ export async function runPush(
     },
   );
 }
+
+const isPlatformName = (value: string): boolean => (PLATFORMS as readonly string[]).includes(value);
