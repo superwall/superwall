@@ -112,7 +112,11 @@ export function moveToProduction(lock: LockFile, sandbox: SandboxState, ids: Map
       const next: SurfaceBindings = { ...lock[section][surface] };
       for (const [platform, binding] of Object.entries(platforms)) {
         const id = ids.get(`paywall:${binding.paywallId}`);
-        if (id === undefined || next[platform]?.paywallId === id) continue;
+        if (id === undefined) {
+          unmapped.push(`${section === "paywalls" ? "paywall" : "funnel"} ${surface} (${platform})`);
+          continue;
+        }
+        if (next[platform]?.paywallId === id) continue;
         next[platform] = { paywallId: id };
         moved += 1;
       }

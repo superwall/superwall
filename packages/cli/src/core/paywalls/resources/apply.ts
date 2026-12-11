@@ -211,6 +211,8 @@ async function createCampaignRemote(
   return { remoteId, audiences };
 }
 
+class CampaignGone extends Error {}
+
 async function updateCampaignRemote(
   api: SuperwallApi,
   input: {
@@ -218,11 +220,15 @@ async function updateCampaignRemote(
     id: string;
     binding: CampaignBinding;
     paywallOf: PaywallOf;
+    remember?: (audiences: Record<string, string>) => void;
   },
 ): Promise<Record<string, string>> {
   const { definition, binding } = input;
   const base = `/v2/campaigns/${binding.id}`;
-  const live = await api.get<Row>(base);
+  const live = await api.get<Row>(base).catch((error: unknown) => {
+    if (isNotFound(error)) throw new CampaignGone(`Campaign ${binding.id} is gone.`);
+    throw error;
+  });
   await api.patch(base, {
     description: (definition.name ?? titleCase(input.id)).slice(0, 191),
     notes: definition.notes ?? null,
@@ -258,6 +264,7 @@ async function updateCampaignRemote(
     const createdId = idOf(created);
     if (createdId === undefined) throw new Error(`Superwall sent no id for audience "${audience.id}" of campaign "${input.id}".`);
     audiences[audience.id] = createdId;
+    input.remember?.({ ...binding.audiences, ...audiences });
     if (audience.frequencyLimit !== undefined) {
       await api.patch(`${base}/audiences/${createdId}`, { frequency_limit: frequencyBody(audience.frequencyLimit) });
     }
@@ -380,13 +387,27 @@ export async function pushCampaigns(
       }
       if (binding !== undefined) {
         try {
-          const audiences = await updateCampaignRemote(api, { definition, id, binding, paywallOf });
+          const audiences = await updateCampaignRemote(api, {
+            definition,
+            id,
+            binding,
+            paywallOf,
+            remember: (known) => {
+              writeCampaignState(
+                input.superwallDir,
+                id,
+                platform,
+                { id: binding.id, audiences: known, ...(binding.digest === undefined ? {} : { digest: binding.digest }) },
+                input.sandbox,
+              );
+            },
+          });
           writeCampaignState(input.superwallDir, id, platform, { id: binding.id, audiences, digest }, input.sandbox);
           say(`campaigns/${id} updated on ${platform}`);
           pushedAny = true;
           continue;
         } catch (error) {
-          if (!isNotFound(error)) throw error;
+          if (!(error instanceof CampaignGone)) throw error;
         }
       }
       const created = await createCampaignRemote(api, { id, definition, applicationId, paywallOf });

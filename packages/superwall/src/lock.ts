@@ -111,13 +111,18 @@ const readSandboxes = (value: unknown): Record<string, SandboxLock> => {
   if (!isRecord(value)) return sandboxes;
   for (const [name, candidate] of Object.entries(value)) {
     if (!isRecord(candidate) || typeof candidate.id !== "string") continue;
-    sandboxes[name] = {
-      id: candidate.id,
-      apps: readStrings(candidate.apps),
-      keys: readStrings(candidate.keys),
-      paywalls: readSection(candidate.paywalls),
-      funnels: readSection(candidate.funnels),
-    };
+    Object.defineProperty(sandboxes, name, {
+      enumerable: true,
+      writable: true,
+      configurable: true,
+      value: {
+        id: candidate.id,
+        apps: readStrings(candidate.apps),
+        keys: readStrings(candidate.keys),
+        paywalls: readSection(candidate.paywalls),
+        funnels: readSection(candidate.funnels),
+      },
+    });
   }
   return sandboxes;
 };

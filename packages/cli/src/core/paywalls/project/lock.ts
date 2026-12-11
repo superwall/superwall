@@ -208,7 +208,7 @@ const readSandboxes = (value: unknown): Record<string, SandboxState> => {
   if (!isRecord(value)) return sandboxes;
   for (const [name, candidate] of Object.entries(value)) {
     const sandbox = readSandbox(candidate);
-    if (sandbox) sandboxes[name] = sandbox;
+    if (sandbox) Object.defineProperty(sandboxes, name, { value: sandbox, enumerable: true, writable: true, configurable: true });
   }
   return sandboxes;
 };

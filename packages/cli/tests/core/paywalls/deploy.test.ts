@@ -188,7 +188,7 @@ test("production ids come from the diff, and the deploy's mapping wins", () => {
 test("a tracked item with no production id is reported, not guessed", () => {
   const lock = readLock(project());
   const move = moveToProduction(lock, SANDBOX, new Map([["product:p_s", "p_9"]]));
-  assert.deepEqual(move.unmapped, ["campaign welcome (ios)"]);
+  assert.deepEqual(move.unmapped, ["campaign welcome (ios)", "paywall onboarding (ios)"]);
   assert.equal(move.moved, 1);
   assert.equal(lock.campaigns, undefined);
   const partial = moveToProduction(lock, SANDBOX, new Map([["campaign:c_s", "c_9"]]));

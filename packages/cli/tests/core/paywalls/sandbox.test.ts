@@ -154,7 +154,7 @@ test("sandbox apps map to platforms by the app they copy, else by their own plat
   assert.deepEqual(sandboxState(sandbox, { ios: "101" }), {
     id: "5",
     projectId: "",
-    apps: { web: "1", ios: "2" },
+    apps: { web: "1", ios: "3" },
     keys: {},
     paywalls: {},
     funnels: {},
@@ -261,4 +261,16 @@ test("delete names a sandbox nobody has", async () => {
   const bare = await runLine(`sandbox delete nope --dir ${unbound} --yes`, { api: routedApi({}).api });
   assert.match(bare.said("error").join(), /no sandbox "nope"/);
   assert.ok(fs.existsSync(path.join(root, "superwall.lock")));
+});
+
+test("a copy of the explicitly bound production app wins its platform over an earlier fallback copy", () => {
+  const sandbox = parseSandbox({
+    id: 6,
+    name: "y",
+    applications: [
+      { id: 10, platform: "ios", sandbox_of: "999" },
+      { id: 11, platform: "ios", sandbox_of: "101" },
+    ],
+  });
+  assert.equal(sandboxState(sandbox, { ios: "101" }).apps.ios, "11");
 });

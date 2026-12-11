@@ -527,6 +527,12 @@ async function pushVersion(
   return push.value.version;
 }
 
+function campaignApps(apps: Record<string, string>, flags: readonly string[]): Record<string, string> {
+  const only = parsePlatformFlags(flags).map((entry) => platformFor(apps, entry) ?? entry);
+  if (only.length === 0) return apps;
+  return Object.fromEntries(Object.entries(apps).filter(([platform]) => only.includes(platform)));
+}
+
 function pushedPlatforms(
   apps: Record<string, string>,
   surfaces: readonly FrameworkSurface[],
@@ -774,7 +780,7 @@ export async function runPushPipeline(context: PushContext, options: PushOptions
         superwallDir: project.superwallDir,
         sandbox,
         projectId: sandboxState.projectId,
-        apps: readTarget(project.superwallDir, sandbox).apps,
+        apps: campaignApps(readTarget(project.superwallDir, sandbox).apps, options.platforms ?? []),
         campaigns: resources.campaigns,
       },
       (line) => ui.step(line),

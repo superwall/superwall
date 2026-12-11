@@ -445,3 +445,25 @@ test("a campaign whose name matches exactly is adopted over one that only shares
   await pushCampaigns(api, { superwallDir: dir, sandbox: BRANCH, projectId: "70", apps: { ios: "420" }, campaigns: [{ id: "onboarding", definition: CAMPAIGN }] }, () => {});
   assert.equal(readLock(dir).sandboxes?.[BRANCH]?.campaigns?.onboarding?.ios?.id, "700");
 });
+
+test("a 404 from a child resource does not create a second campaign, and a created audience id survives a failed push", async () => {
+  const dir = sandboxDir(BOUND);
+  const full = { superwallDir: dir, sandbox: BRANCH, projectId: "70", apps: { ios: "420" }, campaigns: [{ id: "onboarding", definition: CAMPAIGN }] };
+  await pushCampaigns(routedApi({ "GET /v2/campaigns?application_id=420": { data: [] }, "POST /v2/campaigns": CREATED, "PATCH /v2/campaigns/500/audiences/601": {} }).api, full, () => {});
+  const [first] = CAMPAIGN.audiences;
+  assert.ok(first);
+  const edited: CampaignDefinitionShape = { ...CAMPAIGN, audiences: [{ id: "late", variants: [{ holdout: true, percentage: 100 }] }, first] };
+  const live = { placements: [{ id: 1, event_name: "onboarding", enabled: true }, { id: 2, event_name: "settings", enabled: false }], audiences: [{ id: 601 }, { id: 602 }] };
+  const failing = routedApi({
+    "GET /v2/campaigns?application_id=420": { data: [] },
+    "GET /v2/campaigns/500": live,
+    "PATCH /v2/campaigns/500": {},
+    "POST /v2/campaigns/500/audiences": { id: 604 },
+    "PATCH /v2/campaigns/500/audiences/601": new ApiError("gone", 404),
+  });
+  await assert.rejects(pushCampaigns(failing.api, { ...full, campaigns: [{ id: "onboarding", definition: edited }] }, () => {}), /404/);
+  assert.ok(!failing.sent.some((call) => call.method === "POST" && call.path === "/v2/campaigns"));
+  const binding = readLock(dir).sandboxes?.[BRANCH]?.campaigns?.onboarding?.ios;
+  assert.equal(binding?.id, "500");
+  assert.equal(binding?.audiences.late, "604");
+});

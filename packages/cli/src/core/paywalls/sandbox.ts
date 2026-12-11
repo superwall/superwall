@@ -12,7 +12,12 @@ import { PLATFORMS, platformFor, resolveApps } from "@/core/paywalls/binding/app
 import { pickApplicationOption } from "@/core/paywalls/pickers/application";
 import { currentBranch } from "@/core/paywalls/project/branch";
 import { locateSuperwallDir } from "@/core/paywalls/project/locate";
-import { readLock, removeSandbox, writeSandbox, type SandboxState } from "@/core/paywalls/project/lock";
+import {
+  readLock,
+  removeSandbox,
+  writeSandbox,
+  type SandboxState,
+} from "@/core/paywalls/project/lock";
 
 export class SandboxError extends Error {}
 
@@ -21,7 +26,11 @@ export interface SandboxSeams {
   branch?: (dir: string) => Promise<string | undefined>;
 }
 
-async function nameOf(given: string | undefined, superwallDir: string, seams: SandboxSeams): Promise<string> {
+async function nameOf(
+  given: string | undefined,
+  superwallDir: string,
+  seams: SandboxSeams,
+): Promise<string> {
   const name = given?.trim();
   if (name) return name;
   const branch = await (seams.branch ?? currentBranch)(superwallDir);
@@ -31,7 +40,10 @@ async function nameOf(given: string | undefined, superwallDir: string, seams: Sa
   );
 }
 
-export async function productionProjectId(api: SuperwallApi, apps: Record<string, string>): Promise<string> {
+export async function productionProjectId(
+  api: SuperwallApi,
+  apps: Record<string, string>,
+): Promise<string> {
   const ids = new Set(Object.values(apps));
   const owners = (await listProjects(api)).filter((project) =>
     (project.applications ?? []).some((application) => ids.has(String(application.id))),
@@ -53,13 +65,28 @@ export async function productionProjectId(api: SuperwallApi, apps: Record<string
 export function sandboxState(sandbox: Sandbox, apps: Record<string, string>): SandboxState {
   const bound: Record<string, string> = {};
   const keys: Record<string, string> = {};
-  for (const application of sandbox.applications) {
-    const platform =
-      (application.sandboxOf === undefined ? undefined : platformFor(apps, application.sandboxOf)) ??
-      PLATFORMS.find((known) => known === application.platform);
-    if (platform === undefined || platform in bound) continue;
+  const claim = (
+    platform: string | undefined,
+    application: (typeof sandbox.applications)[number],
+  ): void => {
+    if (platform === undefined || platform in bound) return;
     bound[platform] = application.id;
     if (application.publicApiKey !== undefined) keys[platform] = application.publicApiKey;
+  };
+  for (const application of sandbox.applications) {
+    if (application.sandboxOf === undefined) continue;
+    claim(platformFor(apps, application.sandboxOf), application);
+  }
+  for (const application of sandbox.applications) {
+    if (
+      application.sandboxOf !== undefined &&
+      platformFor(apps, application.sandboxOf) !== undefined
+    )
+      continue;
+    claim(
+      PLATFORMS.find((known) => known === application.platform),
+      application,
+    );
   }
   return {
     id: sandbox.id,
@@ -93,7 +120,16 @@ export async function runSandboxCreate(
   const known = readLock(superwallDir).sandboxes?.[name];
   if (known) {
     if (ctx.json) ctx.output.data({ name, created: false, ...known });
-    else ctx.ui.list({ items: [{ label: `Sandbox "${name}" already exists`, meta: `id ${known.id}`, children: appLines(known).map((label) => ({ label })) }] });
+    else
+      ctx.ui.list({
+        items: [
+          {
+            label: `Sandbox "${name}" already exists`,
+            meta: `id ${known.id}`,
+            children: appLines(known).map((label) => ({ label })),
+          },
+        ],
+      });
     return;
   }
 
@@ -105,7 +141,9 @@ export async function runSandboxCreate(
   const projectId = await productionProjectId(ctx.api, apps);
   const sandbox = await createSandbox(ctx.api, projectId, name).catch(async (error: unknown) => {
     if (!(error instanceof ApiError) || error.status !== 409) throw error;
-    const existing = (await listSandboxes(ctx.api, projectId)).find((candidate) => candidate.name === name);
+    const existing = (await listSandboxes(ctx.api, projectId)).find(
+      (candidate) => candidate.name === name,
+    );
     if (existing === undefined) throw error;
     return existing;
   });
@@ -116,7 +154,9 @@ export async function runSandboxCreate(
     ctx.output.data({ name, created: true, ...state });
     return;
   }
-  ctx.ui.success(`Created sandbox "${name}": a copy of the project's apps, products, paywalls and campaigns.`);
+  ctx.ui.success(
+    `Created sandbox "${name}": a copy of the project's apps, products, paywalls and campaigns.`,
+  );
   ctx.ui.list({ items: appLines(state).map((label) => ({ label })) });
   ctx.ui.info(
     `It is in superwall.lock — commit it. On the git branch "${name}", push, publish and promote go to this sandbox, never to production.`,
@@ -145,7 +185,9 @@ export async function runSandboxList(
   const superwallDir = await (seams.superwallDir ?? locateSuperwallDir)(input.dir);
   const lock = readLock(superwallDir);
   if (Object.keys(lock.apps).length === 0) {
-    throw new SandboxError("This project isn't bound to an app yet — `superwall push` binds it, then sandboxes branch it.");
+    throw new SandboxError(
+      "This project isn't bound to an app yet — `superwall push` binds it, then sandboxes branch it.",
+    );
   }
   const branch = await (seams.branch ?? currentBranch)(superwallDir);
   const remote = await listSandboxes(ctx.api, await productionProjectId(ctx.api, lock.apps));
@@ -161,7 +203,14 @@ export async function runSandboxList(
   }));
   for (const [name, sandbox] of Object.entries(tracked)) {
     if (listed.some((entry) => entry.name === name)) continue;
-    listed.push({ name, id: sandbox.id, current: name === branch, inLock: true, onSuperwall: false, apps: sandbox.apps });
+    listed.push({
+      name,
+      id: sandbox.id,
+      current: name === branch,
+      inLock: true,
+      onSuperwall: false,
+      apps: sandbox.apps,
+    });
   }
 
   if (ctx.json) {
@@ -169,7 +218,8 @@ export async function runSandboxList(
     return;
   }
   ctx.ui.list({
-    empty: "No sandboxes yet — `superwall sandbox create` branches the project for the current git branch.",
+    empty:
+      "No sandboxes yet — `superwall sandbox create` branches the project for the current git branch.",
     items: listed.map((entry) => ({
       label: entry.name,
       ...(entry.current ? { badge: "current" } : {}),
@@ -203,12 +253,16 @@ export async function runSandboxDelete(
     id = remote.find((sandbox) => sandbox.name === name)?.id;
   }
   if (id === undefined) {
-    throw new SandboxError(`There is no sandbox "${name}" — \`superwall sandbox list\` shows them.`);
+    throw new SandboxError(
+      `There is no sandbox "${name}" — \`superwall sandbox list\` shows them.`,
+    );
   }
 
   if (!input.yes) {
     if (!ctx.interactive) {
-      throw new SandboxError(`Deleting sandbox "${name}" drops every change made in it. Pass --yes to go ahead.`);
+      throw new SandboxError(
+        `Deleting sandbox "${name}" drops every change made in it. Pass --yes to go ahead.`,
+      );
     }
     const confirmed = await ctx.ui.confirm({
       message: `Delete sandbox "${name}"? Every change made in it is dropped; production is untouched.`,
