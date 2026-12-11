@@ -117,7 +117,8 @@ export async function runSandboxCreate(
 ): Promise<void> {
   const superwallDir = await (seams.superwallDir ?? locateSuperwallDir)(input.dir);
   const name = await nameOf(input.name, superwallDir, seams);
-  const known = readLock(superwallDir).sandboxes?.[name];
+  const lockedSandboxes = readLock(superwallDir).sandboxes;
+  const known = lockedSandboxes !== undefined && Object.hasOwn(lockedSandboxes, name) ? lockedSandboxes[name] : undefined;
   if (known) {
     if (ctx.json) ctx.output.data({ name, created: false, ...known });
     else
@@ -197,7 +198,7 @@ export async function runSandboxList(
     id: sandbox.id,
     ...(sandbox.createdAt === undefined ? {} : { createdAt: sandbox.createdAt }),
     current: sandbox.name === branch,
-    inLock: sandbox.name in tracked,
+    inLock: Object.hasOwn(tracked, sandbox.name),
     onSuperwall: true,
     apps: sandboxState(sandbox, lock.apps).apps,
   }));
@@ -247,7 +248,7 @@ export async function runSandboxDelete(
   const superwallDir = await (seams.superwallDir ?? locateSuperwallDir)(input.dir);
   const name = await nameOf(input.name, superwallDir, seams);
   const lock = readLock(superwallDir);
-  let id = lock.sandboxes?.[name]?.id;
+  let id = lock.sandboxes !== undefined && Object.hasOwn(lock.sandboxes, name) ? lock.sandboxes[name]?.id : undefined;
   if (id === undefined && Object.keys(lock.apps).length > 0) {
     const remote = await listSandboxes(ctx.api, await productionProjectId(ctx.api, lock.apps));
     id = remote.find((sandbox) => sandbox.name === name)?.id;
