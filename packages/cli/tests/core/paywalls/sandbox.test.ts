@@ -87,7 +87,11 @@ test("create takes a name of its own, and reports JSON", async () => {
 test("create off a git branch asks for a name and calls nothing", async () => {
   const root = project();
   const { api, sent } = routedApi({});
-  const result = await runLine(`sandbox create --dir ${root}`, { api });
+  const head = process.env.GITHUB_HEAD_REF;
+  delete process.env.GITHUB_HEAD_REF;
+  const result = await runLine(`sandbox create --dir ${root}`, { api }).finally(() => {
+    if (head !== undefined) process.env.GITHUB_HEAD_REF = head;
+  });
   assert.match(result.said("error").join(), /Not on a git branch/);
   assert.deepEqual(sent, []);
 });
