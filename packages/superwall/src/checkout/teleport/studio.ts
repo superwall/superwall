@@ -21,7 +21,7 @@ import {
   type TeleportSession,
 } from "./teleporter";
 
-export type InlineRouter = {
+type InlineRouter = {
   check: (route: string) => void;
   push: (route: string) => void;
   back: (count: number) => void;
@@ -31,9 +31,9 @@ export const STUDIO_APP_LINK = "app-preview://teleport";
 
 export const STUDIO_RETURN_LINK_KEY = "sw_return_link";
 
-export type StudioReturnLink = "universal" | "scheme" | "none";
+type StudioReturnLink = "universal" | "scheme" | "none";
 
-export const studioReturnLink = (): StudioReturnLink => {
+const studioReturnLink = (): StudioReturnLink => {
   const value = new URL(window.location.href).searchParams.get(STUDIO_RETURN_LINK_KEY);
   return value === "scheme" || value === "none" ? value : "universal";
 };
@@ -106,7 +106,7 @@ type WebHalf = {
   settle: (outcome: TeleportOutcome) => void;
 };
 
-export const studioTeleportUrl = (route: string, productReference?: string): string => {
+const studioTeleportUrl = (route: string, productReference?: string): string => {
   const url = new URL(window.location.href);
   url.searchParams.set(NAV_QUERY_KEY, route);
   if (productReference !== undefined)
