@@ -337,6 +337,7 @@ async function importCampaigns(api: SuperwallApi, input: ImportInput, report: Im
       if (same !== undefined) {
         writeCampaignState(input.superwallDir, same.id, platform, binding, input.sandbox);
         same.platforms.add(platform);
+        fs.writeFileSync(path.join(dir, same.id, "campaign.ts"), campaignSource({ ...same.definition, platforms: [...same.platforms] as NonNullable<CampaignDefinitionShape["platforms"]> }));
         const done = report.imported.find((entry) => entry.kind === "campaign" && entry.id === same.id);
         done?.platforms?.push(platform);
         continue;
@@ -347,16 +348,12 @@ async function importCampaigns(api: SuperwallApi, input: ImportInput, report: Im
         report.skipped.push({ kind: "campaign", id: label, reason: `campaigns/${id}/campaign.ts already exists and is not in superwall.lock — adopt or remove it first` });
         continue;
       }
-      writeNew(file, source);
+      writeNew(file, campaignSource({ ...converted.definition, platforms: [platform] as NonNullable<CampaignDefinitionShape["platforms"]> }));
       writeCampaignState(input.superwallDir, id, platform, binding, input.sandbox);
       taken.add(id);
       fresh.set(id, { id, source, platforms: new Set([platform]), definition: converted.definition });
       report.imported.push({ kind: "campaign", id, file: `campaigns/${id}/campaign.ts`, platforms: [platform] });
     }
-  }
-  for (const entry of fresh.values()) {
-    const platforms = [...entry.platforms] as NonNullable<CampaignDefinitionShape["platforms"]>;
-    fs.writeFileSync(path.join(dir, entry.id, "campaign.ts"), campaignSource({ ...entry.definition, platforms }));
   }
 }
 
