@@ -340,7 +340,7 @@ function mergeLocks(
   for (const [name, mine] of Object.entries(own.sandboxes ?? {})) {
     const theirs = sandboxes[name];
     sandboxes[name] =
-      theirs === undefined
+      theirs === undefined || theirs.id !== mine.id
         ? mine
         : {
             ...theirs,
