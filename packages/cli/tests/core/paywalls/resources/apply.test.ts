@@ -325,13 +325,24 @@ test("a campaign no platform can show is reported, not pushed, and a created cam
 test("a fresh sandbox adopts the product its copy already holds instead of creating a duplicate", async () => {
   const dir = sandboxDir();
   const { api, sent } = routedApi({
-    "GET /v2/products?project_id=900": { data: [{ id: 31, identifier: "pro_999_month" }] },
+    "GET /v2/products?project_id=900": { data: [{ id: 31, identifier: "pro_999_month", store: "APP_STORE" }] },
     "GET /v2/entitlements?project_id=900": { data: [{ id: 1, identifier: "pro" }, { id: 2, identifier: "extra" }] },
     "PATCH /v2/products/31": { id: 31 },
   });
   await pushProducts(api, { superwallDir: dir, sandbox: BRANCH, projectId: "900", products: [{ name: "pro", definition: PRO }] }, () => {});
   assert.deepEqual(writes(sent).map((call) => `${call.method} ${call.path}`), ["PATCH /v2/products/31"]);
   assert.equal(productsOf(dir)?.pro?.id, "31");
+});
+
+test("a live product with the same identifier in another store is not adopted", async () => {
+  const dir = sandboxDir();
+  const { api, sent } = routedApi({
+    "GET /v2/products?project_id=900": { data: [{ id: 31, identifier: "pro_999_month", store: "play_store" }] },
+    "GET /v2/entitlements?project_id=900": { data: [{ id: 1, identifier: "pro" }, { id: 2, identifier: "extra" }] },
+    "POST /v2/products": { id: 77 },
+  });
+  await pushProducts(api, { superwallDir: dir, sandbox: BRANCH, projectId: "900", products: [{ name: "pro", definition: PRO }] }, () => {});
+  assert.deepEqual(writes(sent).map((call) => `${call.method} ${call.path}`), ["POST /v2/products"]);
 });
 
 test("a fresh sandbox adopts the campaign its copy already holds, rather than creating a second one", async () => {

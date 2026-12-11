@@ -389,14 +389,26 @@ describe("validateResources", () => {
       [],
       [
         { name: "pro", definition: pro },
-        { name: "pro-again", definition: { ...pro, store: "nope" } },
+        { name: "pro-again", definition: { ...pro } },
         { name: "other", definition: { ...pro, identifier: "com.app.other" } },
       ],
     );
     expect(result.products.map((product) => product.name)).toEqual(["other"]);
     expect(result.diagnostics).toEqual([
-      'products/pro-again.ts: store must be one of app_store, play_store, stripe, custom, not "nope"',
       'product "com.app.pro.annual" is in products/pro.ts and products/pro-again.ts — declare each product once',
     ]);
+  });
+
+  it("allows the same identifier in two different stores", () => {
+    const result = validateResources(
+      surfaces,
+      [],
+      [
+        { name: "ios", definition: { ...pro, store: "app_store" } },
+        { name: "android", definition: { ...pro, store: "play_store" } },
+      ],
+    );
+    expect(result.products.map((product) => product.name)).toEqual(["ios", "android"]);
+    expect(result.diagnostics).toEqual([]);
   });
 });

@@ -422,14 +422,17 @@ export const validateResources = (
     });
   }
 
-  const identifierOwners = new Map<string, string[]>();
+  const identifierOwners = new Map<string, Map<string, string[]>>();
   const checkedProducts: CheckedProduct[] = [];
   for (const product of products) {
     const label = `products/${product.name}.ts`;
     const problems = productProblems(product.definition);
     if (isRecord(product.definition) && isText(product.definition.identifier)) {
       const { identifier } = product.definition;
-      identifierOwners.set(identifier, [...(identifierOwners.get(identifier) ?? []), label]);
+      const store = String(product.definition.store);
+      const owners = identifierOwners.get(store) ?? new Map<string, string[]>();
+      owners.set(identifier, [...(owners.get(identifier) ?? []), label]);
+      identifierOwners.set(store, owners);
     }
     if (problems.length > 0) {
       diagnostics.push(report(label, problems));
@@ -446,9 +449,13 @@ export const validateResources = (
     placementOwners,
     "a placement triggers one campaign",
   );
-  const identifierClashes = sharedReport("product", identifierOwners, "declare each product once");
+  const identifierClashes = [...identifierOwners.values()].flatMap((owners) =>
+    sharedReport("product", owners, "declare each product once"),
+  );
   const campaignClash = clashing(placementOwners);
-  const productClash = clashing(identifierOwners);
+  const productClash = new Set(
+    [...identifierOwners.values()].flatMap((owners) => [...clashing(owners)]),
+  );
   diagnostics.push(...placementClashes, ...identifierClashes);
 
   return {

@@ -179,12 +179,12 @@ export const currentBranch = (
   env: Record<string, string | undefined> = process.env,
 ): string | undefined => {
   try {
-    const branch = execFileSync("git", ["symbolic-ref", "--quiet", "--short", "HEAD"], {
+    const branch = execFileSync("git", ["symbolic-ref", "--quiet", "HEAD"], {
       cwd: dir,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
     }).trim();
-    if (branch !== "") return branch;
+    if (branch.startsWith("refs/heads/")) return branch.slice("refs/heads/".length);
   } catch (error) {
     if (!isNoBranch(error)) throw error;
   }
@@ -196,7 +196,10 @@ export const branchLock = (
   lock: LockFile,
   branch: string | undefined,
 ): { lock: LockFile; sandbox?: string } => {
-  const sandbox = branch === undefined ? undefined : lock.sandboxes?.[branch];
+  const sandbox =
+    branch === undefined || !Object.hasOwn(lock.sandboxes ?? {}, branch)
+      ? undefined
+      : lock.sandboxes?.[branch];
   if (sandbox === undefined || branch === undefined) return { lock };
   return {
     lock: { ...lock, apps: sandbox.apps, paywalls: sandbox.paywalls, funnels: sandbox.funnels },

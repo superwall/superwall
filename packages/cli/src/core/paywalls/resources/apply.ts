@@ -85,17 +85,17 @@ export async function pushProducts(
     input.products.flatMap((product) => product.definition.entitlements),
   );
   let liveByIdentifier: Map<string, string> | undefined;
-  const adoptable = async (identifier: string): Promise<string | undefined> => {
+  const adoptable = async (identifier: string, store: string): Promise<string | undefined> => {
     if (liveByIdentifier === undefined) {
       liveByIdentifier = new Map();
       for (const row of await listResource(api, "products", { projectId: input.projectId })) {
         const id = idOf(row);
         if (id !== undefined && typeof row.identifier === "string" && row.archived !== true) {
-          liveByIdentifier.set(row.identifier, id);
+          liveByIdentifier.set(`${String(row.store ?? "").toLowerCase()}|${row.identifier}`, id);
         }
       }
     }
-    return liveByIdentifier.get(identifier);
+    return liveByIdentifier.get(`${store.toLowerCase()}|${identifier}`);
   };
   for (const { name, definition } of input.products) {
     const ids = definition.entitlements.map((identifier) => entitlements.get(identifier) as string);
@@ -106,7 +106,7 @@ export async function pushProducts(
       say(`products/${name} unchanged`);
       continue;
     }
-    const knownId = state?.id ?? (await adoptable(definition.identifier));
+    const knownId = state?.id ?? (await adoptable(definition.identifier, definition.store));
     if (knownId !== undefined) {
       try {
         await api.patch(`/v2/products/${encodeURIComponent(knownId)}`, {

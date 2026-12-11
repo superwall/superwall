@@ -14,9 +14,9 @@ export interface SelectedSandbox {
 
 export async function currentBranch(dir: string, env: NodeJS.ProcessEnv = process.env): Promise<string | undefined> {
   try {
-    const { stdout } = await run("git", ["symbolic-ref", "--quiet", "--short", "HEAD"], { cwd: dir });
+    const { stdout } = await run("git", ["symbolic-ref", "--quiet", "HEAD"], { cwd: dir });
     const branch = stdout.trim();
-    if (branch !== "") return branch;
+    if (branch.startsWith("refs/heads/")) return branch.slice("refs/heads/".length);
   } catch (error) {
     if (!gitHasNoAnswer(error)) throw error;
   }
@@ -30,14 +30,14 @@ export function selectSandbox(
 ): SelectedSandbox | undefined {
   const sandboxes = lock.sandboxes ?? {};
   if (options.requested !== undefined) {
-    const sandbox = sandboxes[options.requested];
+    const sandbox = Object.hasOwn(sandboxes, options.requested) ? sandboxes[options.requested] : undefined;
     if (sandbox) return { name: options.requested, sandbox };
     throw new SandboxSelectionError(
       `superwall.lock has no sandbox "${options.requested}" — \`superwall sandbox list\` shows them, \`superwall sandbox create ${options.requested}\` makes it.`,
     );
   }
   if (options.branch === undefined) return undefined;
-  const sandbox = sandboxes[options.branch];
+  const sandbox = Object.hasOwn(sandboxes, options.branch) ? sandboxes[options.branch] : undefined;
   return sandbox ? { name: options.branch, sandbox } : undefined;
 }
 

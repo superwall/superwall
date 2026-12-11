@@ -86,6 +86,17 @@ describe("lock sandboxes", () => {
     expect(view.funnels).toEqual({});
   });
 
+  it("skips a sandbox entry that is not an object", () => {
+    expect(parseLock({ ...sandboxedLock, sandboxes: { bad: "x" } })?.sandboxes).toBeUndefined();
+  });
+
+  it("never reads inherited properties as sandboxes", () => {
+    const lock = parseLock(sandboxedLock);
+    if (!lock) throw new Error("unparsed");
+    expect(branchLock(lock, "constructor")).toEqual({ lock });
+    expect(branchLock(lock, "toString")).toEqual({ lock });
+  });
+
   it("on a branch without a sandbox, or on none, keeps production's bindings", () => {
     const lock = parseLock(sandboxedLock);
     if (!lock) throw new Error("unparsed");
@@ -108,6 +119,28 @@ describe("lock sandboxes", () => {
 });
 
 describe("currentBranch", () => {
+  it("names the branch even when a tag shares its name", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sw-branch-"));
+    execFileSync("git", ["init", "--quiet", "--initial-branch", "feat/test"], { cwd: dir });
+    execFileSync(
+      "git",
+      [
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@t",
+        "commit",
+        "--allow-empty",
+        "-m",
+        "x",
+        "--quiet",
+      ],
+      { cwd: dir },
+    );
+    execFileSync("git", ["tag", "feat/test"], { cwd: dir });
+    expect(currentBranch(dir, {})).toBe("feat/test");
+  });
+
   it("names the checked-out branch", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sw-branch-"));
     execFileSync("git", ["init", "--quiet", "--initial-branch", "feat/pricing"], { cwd: dir });
