@@ -647,3 +647,96 @@ export async function listSandboxes(api: SuperwallApi, projectId: string): Promi
 export async function deleteSandbox(api: SuperwallApi, sandboxId: string): Promise<void> {
   await api.del(`/v2/sandboxes/${encodeURIComponent(sandboxId)}`);
 }
+
+export interface SandboxChange {
+  kind: string;
+  action: string;
+  id: string;
+  productionId?: string;
+  summary: string;
+}
+
+export interface SandboxConflict {
+  kind: string;
+  productionId?: string;
+  reason: string;
+}
+
+export interface SandboxDiff {
+  revision: string;
+  changes: SandboxChange[];
+  conflicts: SandboxConflict[];
+}
+
+export interface SandboxMapping {
+  kind: string;
+  id: string;
+  productionId: string;
+}
+
+export interface SandboxDeployment {
+  commit?: string;
+  mapping: SandboxMapping[];
+}
+
+function parseChange(row: unknown): SandboxChange {
+  const id = isRecord(row) ? idOf(row.id) : undefined;
+  if (!isRecord(row) || id === undefined || typeof row.kind !== "string" || typeof row.action !== "string") {
+    throw new Error("Superwall answered with a sandbox change that has no kind, action or id.");
+  }
+  const productionId = idOf(row.production_id);
+  return {
+    kind: row.kind,
+    action: row.action,
+    id,
+    ...(productionId === undefined ? {} : { productionId }),
+    summary: typeof row.summary === "string" ? row.summary : "",
+  };
+}
+
+function parseConflict(row: unknown): SandboxConflict {
+  if (!isRecord(row) || typeof row.kind !== "string") {
+    throw new Error("Superwall answered with a sandbox conflict that has no kind.");
+  }
+  const productionId = idOf(row.production_id);
+  return {
+    kind: row.kind,
+    ...(productionId === undefined ? {} : { productionId }),
+    reason: typeof row.reason === "string" ? row.reason : "production changed too",
+  };
+}
+
+export async function getSandboxDiff(api: SuperwallApi, sandboxId: string): Promise<SandboxDiff> {
+  const body = await api.get<Row>(`/v2/sandboxes/${encodeURIComponent(sandboxId)}/diff`);
+  const revision = isRecord(body) ? idOf(body.revision) : undefined;
+  if (!isRecord(body) || revision === undefined) {
+    throw new Error("Superwall answered with a sandbox diff that has no revision.");
+  }
+  return {
+    revision,
+    changes: (Array.isArray(body.changes) ? body.changes : []).map(parseChange),
+    conflicts: (Array.isArray(body.conflicts) ? body.conflicts : []).map(parseConflict),
+  };
+}
+
+export async function deploySandbox(
+  api: SuperwallApi,
+  sandboxId: string,
+  input: { revision: string; commit?: string; message?: string },
+): Promise<SandboxDeployment> {
+  const body = await api.post<Row>(`/v2/sandboxes/${encodeURIComponent(sandboxId)}/deploy`, {
+    revision: input.revision,
+    ...(input.commit === undefined ? {} : { commit: input.commit }),
+    ...(input.message === undefined ? {} : { message: input.message }),
+  });
+  const rows = isRecord(body) && Array.isArray(body.mapping) ? body.mapping : [];
+  const mapping = rows.map((row): SandboxMapping => {
+    const id = isRecord(row) ? idOf(row.id) : undefined;
+    const productionId = isRecord(row) ? idOf(row.production_id) : undefined;
+    if (!isRecord(row) || typeof row.kind !== "string" || id === undefined || productionId === undefined) {
+      throw new Error("Superwall answered a deploy with a mapping entry that has no kind, id or production_id.");
+    }
+    return { kind: row.kind, id, productionId };
+  });
+  return { ...(isRecord(body) && typeof body.commit === "string" ? { commit: body.commit } : {}), mapping };
+}

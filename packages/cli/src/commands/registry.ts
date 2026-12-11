@@ -54,6 +54,7 @@ import { command as dev } from "./paywalls/dev";
 import { command as promote } from "./paywalls/promote";
 import { command as publish } from "./paywalls/publish";
 import { command as pull } from "./paywalls/pull";
+import { command as deploy } from "./paywalls/deploy";
 import { command as importResources } from "./paywalls/import";
 import { command as sandboxCreate } from "./paywalls/sandbox/create";
 import { command as sandboxDelete } from "./paywalls/sandbox/delete";
@@ -135,7 +136,7 @@ export const GROUPS: readonly Group[] = [
           "A sandbox is a branch of the Superwall project: a copy of its apps, products, entitlements, paywalls and campaigns that you change and test in isolation. It is named after the git branch.",
       },
     ],
-    commands: [create, dev, build, push, promote, publish, pull, importResources, sandboxCreate, sandboxList, sandboxDelete],
+    commands: [create, dev, build, push, promote, publish, pull, importResources, deploy, sandboxCreate, sandboxList, sandboxDelete],
   },
   {
     id: "artifacts",
