@@ -21,6 +21,7 @@ const stripe = vi.hoisted(() => {
     client,
     loadStripe: vi.fn(async () => client),
     elements: [] as { stripe: unknown; options: unknown }[],
+    linkMounts: 0,
     link: undefined as
       | undefined
       | {
@@ -66,6 +67,9 @@ vi.mock("@stripe/react-stripe-js", async () => {
     AddressElement: () => null,
     LinkAuthenticationElement: (props: NonNullable<typeof stripe.link>) => {
       stripe.link = props;
+      React.useEffect(() => {
+        stripe.linkMounts += 1;
+      }, []);
       return null;
     },
     PaymentMethodMessagingElement: () => null,
@@ -1003,6 +1007,67 @@ describe("<StripeCheckout> and the shopper's email", () => {
     expect(sentBody()).toMatchObject({ email: "known@example.com" });
   });
 
+  it("rebuilds the empty email field once when the user's email arrives after it appeared", async () => {
+    const { session } = await mount({ children: <LinkAuthenticationElement /> });
+    const before = stripe.linkMounts;
+    act(() => session.setUserAttributes({ email: "late@example.com" }));
+    await settle();
+    expect(stripe.linkMounts).toBe(before + 1);
+    expect(stripe.link?.options).toEqual({ defaultValues: { email: "late@example.com" } });
+    act(() => session.setUserAttributes({ email: "later@example.com" }));
+    await settle();
+    expect(stripe.linkMounts).toBe(before + 1);
+  });
+
+  it("leaves the email field alone when the shopper typed before the user's email arrived", async () => {
+    const { session } = await mount({ children: <LinkAuthenticationElement /> });
+    const before = stripe.linkMounts;
+    const link = stripe.link as NonNullable<typeof stripe.link>;
+    act(() => link.onChange({ complete: false, value: { email: "sho" } }));
+    act(() => session.setUserAttributes({ email: "late@example.com" }));
+    await settle();
+    expect(stripe.linkMounts).toBe(before);
+  });
+
+  it("rebuilds the email field when its only change so far was an empty email", async () => {
+    const { session } = await mount({ children: <LinkAuthenticationElement /> });
+    const before = stripe.linkMounts;
+    const link = stripe.link as NonNullable<typeof stripe.link>;
+    act(() => link.onChange({ complete: false, value: { email: "" } }));
+    act(() => session.setUserAttributes({ email: "late@example.com" }));
+    await settle();
+    expect(stripe.linkMounts).toBe(before + 1);
+  });
+
+  it("does not rebuild the email field for an email known when it appeared", async () => {
+    const show: { current?: () => void } = {};
+    const Later = () => {
+      const [shown, setShown] = React.useState(false);
+      show.current = () => setShown(true);
+      return shown ? <LinkAuthenticationElement /> : null;
+    };
+    const { session } = await mount({ children: <Later /> });
+    act(() => session.setUserAttributes({ email: "known@example.com" }));
+    await settle();
+    const before = stripe.linkMounts;
+    act(() => show.current?.());
+    await settle();
+    expect(stripe.link?.options).toEqual({ defaultValues: { email: "known@example.com" } });
+    expect(stripe.linkMounts).toBe(before + 1);
+  });
+
+  it("does not rebuild the email field when the paywall passes its own email", async () => {
+    const { session } = await mount({
+      children: (
+        <LinkAuthenticationElement options={{ defaultValues: { email: "own@example.com" } }} />
+      ),
+    });
+    const before = stripe.linkMounts;
+    act(() => session.setUserAttributes({ email: "late@example.com" }));
+    await settle();
+    expect(stripe.linkMounts).toBe(before);
+  });
+
   it("keeps an email the paywall passes to LinkAuthenticationElement itself", async () => {
     const { session } = await mount({
       children: (
@@ -1072,6 +1137,24 @@ describe("<StripeCheckout> and the shopper's email", () => {
     await settle();
     expect(click.resolve).toHaveBeenCalledWith({ emailRequired: true });
     expect(sentBody()).toMatchObject({ paymentMethodId: "pm_2", email: "wallet@example.com" });
+  });
+
+  it("pays with the user's email attribute over the wallet's", async () => {
+    answerConfirm({ subscriptionId: "sub_1" });
+    withoutEmail();
+    const { session } = await mount({ children: <ExpressCheckoutElement /> });
+    act(() => session.setUserAttributes({ email: "known@example.com" }));
+    await settle();
+    const wallet = stripe.express as NonNullable<typeof stripe.express>;
+    await act(async () => {
+      wallet.onClick({ resolve: vi.fn(), reject: vi.fn() });
+      await wallet.onConfirm({
+        paymentFailed: vi.fn(),
+        billingDetails: { email: "wallet@example.com" },
+      });
+    });
+    await settle();
+    expect(sentBody()).toMatchObject({ paymentMethodId: "pm_2", email: "known@example.com" });
   });
 
   it("lets a wallet that returns no email pay anyway", async () => {

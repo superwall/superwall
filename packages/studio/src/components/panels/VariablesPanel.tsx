@@ -10,6 +10,7 @@ export type VariableRow = {
   value: unknown;
   hint?: string;
   options?: readonly { value: string; label: string }[];
+  origin?: "written" | "added";
 };
 
 export type VariableGroups = Partial<Record<VariableGroup, VariableRow[]>>;
@@ -38,6 +39,8 @@ const parse = (value: string): unknown => {
 
 const leaf = (path: string): string => path.slice(path.indexOf(".") + 1);
 
+const ORIGIN_LABEL = { written: "Written by the paywall", added: "Added here" } as const;
+
 const Row = ({
   row,
   override,
@@ -49,11 +52,17 @@ const Row = ({
 }) => {
   const overridden = override !== undefined;
   const current = overridden ? override : row.value;
+  const added = row.origin === "added";
 
   return (
     <div className="flex flex-col gap-2">
       <div className="flex min-h-5 items-center justify-between gap-2">
-        <span className="truncate text-xs font-medium text-fg-tertiary">{row.path}</span>
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span className="truncate text-xs font-medium text-fg-tertiary">{row.path}</span>
+          {row.origin && (
+            <span className="shrink-0 text-xs text-primary">{ORIGIN_LABEL[row.origin]}</span>
+          )}
+        </span>
         {overridden && (
           <button
             type="button"
@@ -85,12 +94,52 @@ const Row = ({
           placeholder={display(row.value)}
           onChange={(event) => {
             const next = event.target.value;
-            onChange(next === "" ? undefined : parse(next));
+            onChange(next === "" ? (added ? "" : undefined) : parse(next));
           }}
         />
       )}
       {row.hint && <span className="text-xs/4 text-fg-tertiary">{row.hint}</span>}
     </div>
+  );
+};
+
+const AddAttribute = ({ onAdd }: { onAdd: (key: string, value: unknown) => void }) => {
+  const [key, setKey] = React.useState("");
+  const [value, setValue] = React.useState("");
+  const name = key.trim();
+
+  return (
+    <form
+      className="flex flex-col gap-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (name === "") return;
+        onAdd(name, parse(value));
+        setKey("");
+        setValue("");
+      }}
+    >
+      <span className="text-xs font-medium text-fg-tertiary">Add attribute</span>
+      <div className="flex gap-2">
+        <input
+          className="sw-input sw-input--sm min-w-0 flex-1"
+          aria-label="New attribute key"
+          placeholder="key"
+          value={key}
+          onChange={(event) => setKey(event.target.value)}
+        />
+        <input
+          className="sw-input sw-input--sm min-w-0 flex-1"
+          aria-label="New attribute value"
+          placeholder="value"
+          value={value}
+          onChange={(event) => setValue(event.target.value)}
+        />
+        <button type="submit" className="sw-btn sw-btn--sm shrink-0" disabled={name === ""}>
+          Add
+        </button>
+      </div>
+    </form>
   );
 };
 
@@ -101,11 +150,13 @@ const Group = ({
   overrideOf,
   onChange,
   searching,
+  footer,
 }: {
   label: string;
   blurb: string;
   rows: VariableRow[];
   searching: boolean;
+  footer?: React.ReactNode;
   overrideOf: (path: string) => unknown;
   onChange: (path: string, value: unknown) => void;
 }) => {
@@ -152,7 +203,7 @@ const Group = ({
           }}
         >
           <div className="min-h-0 overflow-hidden">
-            {rows.length === 0 ? (
+            {rows.length === 0 && !footer ? (
               <span className="block px-4 pb-4 text-xs text-fg-tertiary">
                 Nothing here for this paywall.
               </span>
@@ -166,6 +217,7 @@ const Group = ({
                     onChange={(value) => onChange(row.path, value)}
                   />
                 ))}
+                {footer}
               </div>
             )}
           </div>
@@ -179,10 +231,12 @@ export const VariablesPanel = ({
   overrides,
   groups,
   onChange,
+  onClearWritten,
 }: {
   overrides: VariableOverrides;
   groups: VariableGroups;
   onChange: (overrides: VariableOverrides) => void;
+  onClearWritten?: () => void;
 }) => {
   const update = (group: VariableGroup, path: string, value: unknown) => {
     if (group !== "products") {
@@ -206,6 +260,21 @@ export const VariablesPanel = ({
   const needle = query.trim().toLowerCase();
   const matching = (rows: VariableRow[]) =>
     needle === "" ? rows : rows.filter((row) => row.path.toLowerCase().includes(needle));
+  const written = (groups.user ?? []).some((row) => row.origin === "written");
+  const userFooter = needle === "" && (
+    <>
+      <AddAttribute onAdd={(key, value) => update("user", `user.${key}`, value)} />
+      {written && onClearWritten && (
+        <button
+          type="button"
+          className="sw-btn sw-btn--plain self-start text-xs"
+          onClick={onClearWritten}
+        >
+          Clear written
+        </button>
+      )}
+    </>
+  );
   const shown = GROUPS.filter(
     (group) => needle === "" || matching(groups[group.key] ?? []).length > 0,
   );
@@ -241,6 +310,7 @@ export const VariablesPanel = ({
               : (overrides[group.key] as Record<string, unknown> | undefined)?.[leaf(path)]
           }
           onChange={(path, value) => update(group.key, path, value)}
+          footer={group.key === "user" ? userFooter || undefined : undefined}
         />
       ))}
     </div>

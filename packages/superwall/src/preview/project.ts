@@ -21,6 +21,7 @@ export type StudioSurfacePayload = {
   productIds: Record<string, string[]>;
   settings: PaywallSettings;
   platforms?: string[];
+  configFailed?: boolean;
   paywallId?: string;
   origin?: SurfaceOrigin;
   editedAt?: string;
@@ -88,6 +89,9 @@ export const buildStudioProject = async (
         ),
         settings: paywallSettingsOf(definition, platform),
         ...(platforms === undefined ? {} : { platforms }),
+        ...(surface.configFile !== undefined && definition === undefined
+          ? { configFailed: true }
+          : {}),
         paywallId: firstBinding(binding)?.paywallId,
         ...(origin === undefined ? {} : { origin }),
       };

@@ -119,7 +119,7 @@ test("a child that fails after starting doesn't take the finished command down w
   assert.doesNotThrow(() => child?.emit("error", Object.assign(new Error("spawn ENOENT"), { code: "ENOENT" })));
 });
 
-test("a CLI npm didn't install globally records the attempt and starts nothing", () => {
+test("a CLI neither bun nor npm installed globally records the attempt and starts nothing", () => {
   const home = useHome();
   const calls: { cmd: string; args: readonly string[]; options: Record<string, unknown> }[] = [];
 

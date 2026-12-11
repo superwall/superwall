@@ -34,6 +34,7 @@ const phoneWindow = (width: number, height: number) => {
 };
 
 afterEach(() => {
+  if (vi.isFakeTimers()) vi.runOnlyPendingTimers();
   vi.useRealTimers();
   document.querySelectorAll(".sw-teleport, .sw-teleport-dim").forEach((node) => node.remove());
   document.getElementById("sw-teleport-style")?.remove();
@@ -87,6 +88,7 @@ describe("the teleport screen, as paywall.js draws it", () => {
   });
 
   it("shows one hint on the dim, mirrored by its direction, and none once the dim is leaving", () => {
+    vi.useFakeTimers();
     const dim = createReturnDim();
     phoneWindow(402, 874);
     dim.showHint("Tap to go back to the app", "rtl");
@@ -109,6 +111,10 @@ describe("the teleport screen, as paywall.js draws it", () => {
     leaving.remove();
     leaving.showHint("Late", "ltr");
     expect(leaving.root.querySelector(".sw-teleport-dim-hint")).toBeNull();
+    dim.remove();
+    vi.advanceTimersByTime(250);
+    expect(leaving.root.isConnected).toBe(false);
+    expect(dim.root.isConnected).toBe(false);
   });
 
   it("dims the page and the bars behind Safari's prompt, and detaches once its fade has ended", () => {
@@ -299,6 +305,9 @@ describe("the teleport screen, as paywall.js draws it", () => {
     };
     expect(openButtonAnchor({ ...view, language: "ar" })).toMatchObject({ x: 61.5, side: "rtl" });
     expect(openButtonAnchor({ ...view, language: "he-IL" })?.side).toBe("rtl");
+    expect(openButtonAnchor({ ...view, language: "iw-IL" })?.side).toBe("rtl");
+    expect(openButtonAnchor({ ...view, language: "ps-AF" })?.side).toBe("rtl");
+    expect(openButtonAnchor({ ...view, language: "ckb" })?.side).toBe("rtl");
     expect(openButtonAnchor({ ...view, language: "de-DE" })).toMatchObject({
       x: 340.5,
       side: "ltr",

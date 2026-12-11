@@ -563,6 +563,15 @@
     },
     {
       "input": {
+        "id": "13402",
+        "placement_id": "campaign_trigger",
+        "enabled": false
+      },
+      "dryRun": true,
+      "ok": true
+    },
+    {
+      "input": {
         "id": "999999999999",
         "placement_id": "0",
         "enabled": false
@@ -578,6 +587,22 @@
       },
       "dryRun": true,
       "ok": true
+    },
+    {
+      "input": {
+        "id": "13402",
+        "placement_id": "campaign_trigger"
+      },
+      "dryRun": true,
+      "ok": true
+    },
+    {
+      "input": {
+        "id": "13402",
+        "placement_id": "no_such_placement"
+      },
+      "dryRun": true,
+      "ok": false
     },
     {
       "input": {

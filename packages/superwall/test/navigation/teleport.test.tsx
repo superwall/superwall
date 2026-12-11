@@ -336,6 +336,128 @@ describe("the web half of a teleport", () => {
     view.unmount();
   });
 
+  it("gives useUser() the email and attributes the teleport stored, for a page opened from its link", async () => {
+    Reflect.set(window, "__SW_TELEPORT__", {
+      id: "v1:tp",
+      route: "checkout",
+      returnUrl: "myapp://superwall/return",
+      loadSession: true,
+      variables: { user: {} },
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              session: { query: {} },
+              email: "shopper@example.com",
+              userAttributes: { plan: "family" },
+            }),
+          ),
+      ),
+    );
+    const outgoing: TOutgoingMessage[] = [];
+    const Wrapper = createWrapper({
+      config,
+      host: {
+        products,
+        device: { platform: "iOS" },
+        onOutgoing: (message) => outgoing.push(message),
+      },
+    });
+    const view = render(
+      <Wrapper>
+        <PaywallRouter routes={routes} transition="none" />
+      </Wrapper>,
+    );
+    await flush();
+    expect(captured.session?.getSnapshot().user.email).toBeUndefined();
+
+    await act(async () => {
+      captured.session?.accept([
+        {
+          event_name: "template_variables",
+          variables: { device: { publicApiKey: "pk_web" }, user: {} },
+        },
+      ]);
+      await flush();
+    });
+
+    expect(captured.session?.getSnapshot().user).toMatchObject({
+      email: "shopper@example.com",
+      plan: "family",
+    });
+    expect(outgoing).toContainEqual(
+      expect.objectContaining({ event_name: "user_attribute_updated" }),
+    );
+
+    await act(async () => {
+      captured.session?.accept([
+        { event_name: "template_variables", variables: { device: { publicApiKey: "pk_web" } } },
+      ]);
+      await flush();
+    });
+    expect(captured.session?.getSnapshot().user.email).toBe("shopper@example.com");
+    view.unmount();
+  });
+
+  it("stops filling the user when the page unmounts before the stored session arrives", async () => {
+    Reflect.set(window, "__SW_TELEPORT__", {
+      id: "v1:tp",
+      route: "checkout",
+      returnUrl: "myapp://superwall/return",
+      loadSession: true,
+      variables: { user: {} },
+    });
+    let answer: ((response: Response) => void) | undefined;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) =>
+        url.endsWith("checkout/teleport/session/read")
+          ? new Promise<Response>((resolve) => (answer = resolve))
+          : new Promise<Response>(() => undefined),
+      ),
+    );
+    const Wrapper = createWrapper({
+      config,
+      host: { products, device: { platform: "iOS" }, onOutgoing: () => undefined },
+    });
+    const view = render(
+      <Wrapper>
+        <PaywallRouter routes={routes} transition="none" />
+      </Wrapper>,
+    );
+    await flush();
+    await act(async () => {
+      captured.session?.accept([
+        {
+          event_name: "template_variables",
+          variables: { device: { publicApiKey: "pk_web" }, user: {} },
+        },
+      ]);
+      await flush();
+    });
+    const session = captured.session;
+    view.unmount();
+    await act(async () => {
+      answer?.(
+        new Response(JSON.stringify({ session: { query: {} }, email: "shopper@example.com" })),
+      );
+      await flush();
+    });
+    await act(async () => {
+      session?.accept([
+        {
+          event_name: "template_variables",
+          variables: { device: { publicApiKey: "pk_web" }, user: {} },
+        },
+      ]);
+      await flush();
+    });
+    expect(session?.getSnapshot().user.email).toBeUndefined();
+  });
+
   it("closes the paywall as usual off the web half", async () => {
     const outgoing = await mount();
     captured.close?.();

@@ -36,7 +36,7 @@ export const command = defineCommand({
     },
     source: {
       type: "boolean",
-      describe: "Push the project source to every app, also those whose paywalls did not change (shared files such as the design system)",
+      describe: "Push the project source to every app, also those whose paywalls did not change (shared files such as the design system, and removing paywall folders deleted here and dropped from superwall.lock)",
     },
   },
   examples: [

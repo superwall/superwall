@@ -1,14 +1,16 @@
 import type { CommandContext } from "@/program/command";
 import { boundOrganization, pickOrganization, pickScope } from "@/core/account/scope";
 import { parseParams } from "@/core/api/params";
-import type { DocOperation } from "@/core/api/reference";
+import type { DocField, DocOperation } from "@/core/api/reference";
 import { RESOURCES, type ResourceName } from "@/core/api/resources";
-import { parseJson } from "@/core/json";
+import { isRecord, parseJson } from "@/core/json";
 import { testModeWarning } from "@/core/main/bundle-id";
 import { apiCall } from "@/ui/spinner";
 import { showApp } from "./app-view";
 import {
   findSpec,
+  flagKey,
+  isObjectType,
   positionalParams,
   scopeFields,
   scopeParams,
@@ -18,7 +20,7 @@ import {
   type Resource,
   type ScopeKind,
 } from "./catalog";
-import { create } from "./create";
+import { create, minorUnits } from "./create";
 import { fieldName, type ResourceFlags } from "./input";
 import { list, useApp } from "./list";
 import { parseRevenueProvider, updateRevenueProvider } from "./revenue-provider";
@@ -31,6 +33,7 @@ type Handler = (
   op: Operation,
   args: string[],
   flags: ResourceFlags,
+  owner: Resource,
 ) => Promise<void>;
 
 function withApp(ctx: Context, app: string | undefined): Context {
@@ -74,10 +77,11 @@ const HANDLERS: Record<string, Handler> = {
     if (bound.json) bound.output.data({ application_id: app.id, revenue_provider: change });
   },
   "products.update": async (ctx, resource, op, args, flags) => {
-    const { period, periodCount, trialDays, ...fields } = flags.fields;
-    const given = { period, periodCount, trialDays };
-    const named = Object.entries(given).filter(([, value]) => value !== undefined);
-    if (named.length === 0 || !args[0]) return callOperation(ctx, resource, resource, op, args, flags);
+    const { period, periodCount, trialDays, currency, ...given } = flags.fields;
+    const fields = { ...given, ...priceField(given.price, currency) };
+    const subscriptionFlags = { period, periodCount, trialDays };
+    const named = Object.entries(subscriptionFlags).filter(([, value]) => value !== undefined);
+    if (named.length === 0 || !args[0]) return callOperation(ctx, resource, resource, op, args, { ...flags, fields });
     const used = named.map(([flag]) => toFlag(fieldName(flag))).join(", ");
     if (fields.subscription !== undefined) {
       throw new Error(`Pass --subscription or ${used}, not both.`);
@@ -104,12 +108,39 @@ const HANDLERS: Record<string, Handler> = {
     };
     return callOperation(ctx, resource, resource, op, args, { ...flags, fields: { ...fields, subscription } });
   },
+  "campaigns.placement": async (ctx, resource, op, args, flags, owner) => {
+    const [campaign, placement, ...rest] = args;
+    if (campaign === undefined || placement === undefined || /^\d+$/.test(placement)) {
+      return callOperation(ctx, owner, resource, op, args, flags);
+    }
+    const id = await placementId(ctx, campaign, placement);
+    return callOperation(ctx, owner, resource, op, [campaign, id, ...rest], flags);
+  },
   resource: async (ctx, resource, op, args, flags) => {
     const [value, value2] = op.name === "create" ? createValues(resource, op, args, flags) : args;
     if (!isResourceName(resource.name)) throw new Error(`Unknown resource "${resource.name}".`);
     await runResource(ctx, resource.name, op.name, value, value2, flags);
   },
 };
+
+async function placementId(ctx: Context, campaign: string, eventName: string): Promise<string> {
+  const path = `/v2/campaigns/${encodeURIComponent(campaign)}`;
+  const found = await apiCall(ctx, `GET ${path}`, () => ctx.api.get(path));
+  const listed = Reflect.get(Object(found), "placements");
+  const placements = (Array.isArray(listed) ? listed : []).flatMap((entry: unknown) => {
+    const id = Reflect.get(Object(entry), "id");
+    const name = Reflect.get(Object(entry), "event_name");
+    return (typeof id === "number" || typeof id === "string") && typeof name === "string"
+      ? [{ id: String(id), name }]
+      : [];
+  });
+  const match = placements.find((entry) => entry.name === eventName);
+  if (match) return match.id;
+  const known = placements.map((entry) => `${entry.name} (${entry.id})`).join(", ");
+  throw new Error(
+    `Campaign ${campaign} has no placement "${eventName}". ${known ? `Its placements: ${known}.` : "It has no placements."}`,
+  );
+}
 
 export function assertOperations(owner: Resource): void {
   for (const resource of [owner, ...(owner.nested ?? [])]) {
@@ -126,6 +157,17 @@ export function assertOperations(owner: Resource): void {
 
 function isResourceName(name: string): name is ResourceName {
   return name === "apps" || name in RESOURCES;
+}
+
+function priceField(price: unknown, currency: unknown): Record<string, unknown> {
+  const text = typeof price === "string" || typeof price === "number" ? String(price).trim() : undefined;
+  const plain = text !== undefined && text !== "null" && !/^[[{]/.test(text);
+  if (!plain) {
+    if (currency !== undefined) throw new Error("--currency goes with a plain --price amount, such as --price 9.99 --currency EUR.");
+    return {};
+  }
+  const code = String(currency ?? "USD").toUpperCase();
+  return { price: { amount: minorUnits(text, code), currency: code } };
 }
 
 const CREATE_FLAGS: Record<string, string[]> = {
@@ -182,7 +224,7 @@ export async function runOperation(
       ? `${resource.name} ${op.name}`
       : `${owner.name} ${resource.name} ${op.name}`;
   if (!handler) throw new Error(`${name} has no handler "${op.handler}".`);
-  return handler(ctx, resource, op, args, flags);
+  return handler(ctx, resource, op, args, flags, owner);
 }
 
 function count(value: unknown, flag: string, least: number): number {
@@ -193,7 +235,7 @@ function count(value: unknown, flag: string, least: number): number {
   return number;
 }
 
-const toFlag = (field: string): string => `--${field.replace(/_/g, "-")}`;
+const toFlag = (field: string): string => `--${flagKey(field)}`;
 
 async function callOperation(
   context: Context,
@@ -244,7 +286,7 @@ async function callOperation(
     const queryParam = spec?.params.find((param) => param.in === "query" && param.name === field);
     const bodyField = bodyFields.get(field);
     if (queryParam) query[field] = coerce(raw, queryParam.type, toFlag(field));
-    else if (bodyField) body[field] = coerce(raw, bodyField.type, toFlag(field));
+    else if (bodyField) body[field] = coerce(raw, bodyField.type, toFlag(field), bodyField.fields);
     else if (!spec) (sendsBody ? body : query)[field] = raw;
     else
       throw new Error(
@@ -345,16 +387,27 @@ async function fillScope(
   }
 }
 
-function coerce(raw: unknown, type: string, flag: string): unknown {
+function coerce(raw: unknown, type: string, flag: string, fields?: DocField[]): unknown {
   const parts = type.split("|").map((part) => part.trim());
   const nullable = parts.includes("null");
   const values = parts.filter((part) => part !== "null");
   const item = values.length && values.every((part) => part.endsWith("[]")) ? values[0]!.slice(0, -2) : undefined;
   const takesJson = (types: string[]) => types.some((part) => part === "object" || part === "any");
-  if (Array.isArray(raw)) return raw.map((value) => coerce(value, item ?? type, flag));
+  const objectOnly = isObjectType(type);
+  if (Array.isArray(raw)) {
+    if (objectOnly) throw new Error(objectRefusal(flag, fields, "given more than once"));
+    return raw.map((value) => coerce(value, item ?? type, flag, fields));
+  }
+  if (isRecord(raw)) return objectOnly || item === "object" ? typedObject(raw, flag, fields) : raw;
   if (raw !== null && typeof raw === "object") return raw;
   const text = String(raw);
   if (nullable && text === "null") return null;
+  if (item === "object") {
+    const parsed = parseJson(text);
+    if (isRecord(parsed)) return [typedObject(parsed, flag, fields)];
+    if (Array.isArray(parsed) && parsed.every(isRecord)) return parsed.map((value) => typedObject(value, flag, fields));
+    throw new Error(`${flag} takes a JSON object or a JSON array of objects, not ${text}. Nothing was sent.`);
+  }
   if (item !== undefined) {
     const parsed = takesJson([item]) ? coerce(raw, "any", flag) : raw;
     if (parsed !== raw) return Array.isArray(parsed) ? parsed : [parsed];
@@ -365,6 +418,11 @@ function coerce(raw: unknown, type: string, flag: string): unknown {
   if (/\b(number|integer)\b/.test(type) && text.trim() !== "" && !Number.isNaN(Number(text))) {
     return Number(text);
   }
+  if (objectOnly) {
+    const parsed = /^\s*\{/.test(text) ? parseJson(text) : undefined;
+    if (!isRecord(parsed)) throw new Error(objectRefusal(flag, fields, `not ${text}`));
+    return typedObject(parsed, flag, fields);
+  }
   if (takesJson(parts) && /^[[{]/.test(text)) {
     try {
       return JSON.parse(text);
@@ -374,6 +432,24 @@ function coerce(raw: unknown, type: string, flag: string): unknown {
   }
   if (type === "null") return null;
   return typeof raw === "number" && !/\b(number|integer)\b/.test(type) ? text : raw;
+}
+
+function typedObject(raw: Record<string, unknown>, flag: string, fields?: DocField[]): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(raw).map(([key, value]): [string, unknown] => {
+      const snake = key.replace(/-/g, "_").replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
+      const field = fields?.find((candidate) => candidate.name === key) ?? fields?.find((candidate) => candidate.name === snake);
+      if (field) return [field.name, coerce(value, field.type, `${flag}.${flagKey(field.name)}`, field.fields)];
+      return [key, isRecord(value) ? typedObject(value, `${flag}.${key}`) : value];
+    }),
+  );
+}
+
+function objectRefusal(flag: string, fields: DocField[] | undefined, got: string): string {
+  const dotted = fields?.length
+    ? fields.map((field) => `${flag}.${flagKey(field.name)} <${field.type}>`).join(" ")
+    : `${flag}.<key> <value>`;
+  return `${flag} takes an object, ${got}: set its keys as ${dotted}, or pass it as JSON. Nothing was sent.`;
 }
 
 function parseListJson(text: string, item: string, flag: string): unknown[] {

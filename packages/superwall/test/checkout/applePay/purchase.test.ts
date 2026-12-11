@@ -356,9 +356,20 @@ describe("createApplePay", () => {
     expect(decodeCheckoutSessionId(String(session.checkoutSessionId))).toBe("sub_1");
   });
 
-  it("prefers the wallet's payer email over the paywall's", async () => {
+  it("prefers the user's email over the wallet's payer email", async () => {
     const { controller, fetchWithRetry, authorize } = makeController();
-    await controller.prepare(quote(), { email: "paywall@example.com" });
+    await controller.prepare(quote(), { email: "user@example.com" });
+    const outcome = controller.purchase("primary", context);
+    await authorize({ payerEmail: "wallet@example.com" });
+    await outcome;
+    expect(JSON.parse(fetchWithRetry.mock.calls[0]![1].body as string).email).toBe(
+      "user@example.com",
+    );
+  });
+
+  it("falls back to the wallet's payer email when the user has none", async () => {
+    const { controller, fetchWithRetry, authorize } = makeController();
+    await controller.prepare(quote());
     const outcome = controller.purchase("primary", context);
     await authorize({ payerEmail: "wallet@example.com" });
     await outcome;

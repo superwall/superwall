@@ -11,7 +11,7 @@ export { DownloadScreenshot } from "./components/DownloadScreenshot";
 export { PreviewOnDevice } from "./components/PreviewOnDevice";
 export { Tooltip } from "./components/Tooltip";
 export { UpdateBanner, updatePrompt } from "./components/UpdateBanner";
-export { TopBar } from "./components/chrome/TopBar";
+export { TopBar, type TopBarTitle } from "./components/chrome/TopBar";
 export { VariablesPanel } from "./components/panels/VariablesPanel";
 export { Segmented, Select, Switch } from "./components/controls";
 export {

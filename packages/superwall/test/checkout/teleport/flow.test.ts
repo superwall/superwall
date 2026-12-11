@@ -10,7 +10,8 @@ import {
   PROMPT_WAIT_MS,
   openApp,
   pageNavigation,
-  restoreTeleportQuery,
+  restoreTeleportSession,
+  type TeleportUser,
 } from "../../../src/checkout/teleport/page";
 import { flowQuery, type AttachedSession } from "../../../src/checkout/teleport/teleporter";
 import { warmTeleportPage } from "../../../src/checkout/teleport/api";
@@ -28,6 +29,7 @@ type Fixture = {
   device?: Record<string, unknown>;
   postPurchase?: "dismiss" | "stay";
   fallbackPrice?: string;
+  user?: Record<string, unknown>;
 };
 
 const products = (fallbackPrice: string | undefined) => {
@@ -52,6 +54,7 @@ const fakeSession = ({
   postPurchase,
   fallbackPrice = "$39.99",
   trial = { eligible: false },
+  user = { appUserId: "user_1" },
 }: Fixture = {}) => {
   const posted: Record<string, unknown>[] = [];
   const handlers = new Map<string, Set<() => void>>();
@@ -66,7 +69,7 @@ const fakeSession = ({
           sdkVersionPadded: "004.018.000",
           ...device,
         },
-        user: { appUserId: "user_1" },
+        user,
         params: {},
         ...products(fallbackPrice),
         introductoryOffer: trial,
@@ -1255,6 +1258,98 @@ const patchOf = (message: Record<string, unknown> | undefined): unknown => {
   return JSON.parse(new TextDecoder().decode(Uint8Array.from(binary, (c) => c.charCodeAt(0))));
 };
 
+describe("the user attributes a teleport stores", () => {
+  const createBody = async (user: Record<string, unknown>) => {
+    const calls = api({
+      "checkout/teleport": created,
+      "checkout/teleport/status": { status: "pending" },
+    });
+    const teleporter = appTeleport(fakeSession({ user }).session);
+    void teleporter.begin({ productReference: "card", query: {} });
+    await settle();
+    teleporter.cancel();
+    const create = calls.find((call) => call.path === "checkout/teleport");
+    return (create?.body as { context: Record<string, unknown> } | undefined)?.context ?? {};
+  };
+
+  it("sends the user's flat values beside the identity", async () => {
+    const context = await createBody({
+      appUserId: "user_1",
+      email: "shopper@example.com",
+      plan: "family",
+      kids: 2,
+      premium: false,
+    });
+    expect(context.userAttributes).toEqual({
+      appUserId: "user_1",
+      email: "shopper@example.com",
+      plan: "family",
+      kids: 2,
+      premium: false,
+    });
+    expect(context.identity).toMatchObject({ appUserId: "user_1", email: "shopper@example.com" });
+  });
+
+  it("stores the user's Stripe customer with the teleport, never in its flow", async () => {
+    const calls = api({
+      "checkout/teleport": created,
+      "checkout/teleport/status": { status: "pending" },
+    });
+    const teleporter = appTeleport(
+      fakeSession({ user: { appUserId: "user_1", stripe_customer_id: "cus_123" } }).session,
+    );
+    void teleporter.begin({ productReference: "card", query: { goal: "sleep" } });
+    await settle();
+    teleporter.cancel();
+    const body = calls.find((call) => call.path === "checkout/teleport")?.body as {
+      context: { userAttributes?: Record<string, unknown> };
+      session: unknown;
+    };
+    expect(body.context.userAttributes).toMatchObject({ stripe_customer_id: "cus_123" });
+    expect(body.session).toEqual({ query: { goal: "sleep" } });
+    expect(JSON.stringify(body.session)).not.toContain("cus_123");
+  });
+
+  it("stores no Stripe customer when the user has none", async () => {
+    const context = await createBody({ appUserId: "user_1", plan: "family" });
+    expect(context.userAttributes).toEqual({ appUserId: "user_1", plan: "family" });
+    expect(context).not.toHaveProperty("stripeCustomerId");
+  });
+
+  it("leaves out nested values, lists, null and numbers JSON can't carry", async () => {
+    const context = await createBody({
+      plan: "family",
+      address: { city: "Lisbon" },
+      kids: ["a", "b"],
+      nickname: null,
+      score: Number.NaN,
+      limit: Number.POSITIVE_INFINITY,
+      missing: undefined,
+    });
+    expect(context.userAttributes).toEqual({ plan: "family" });
+  });
+
+  it("sends no attributes when the user has no flat values", async () => {
+    const context = await createBody({ address: { city: "Lisbon" }, nickname: null });
+    expect(context).not.toHaveProperty("userAttributes");
+    expect(context).toHaveProperty("identity");
+  });
+
+  it("drops the whole snapshot when it is over 64 KiB, and still creates the teleport", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const context = await createBody({ plan: "family", notes: "x".repeat(64 * 1024) });
+    expect(context).not.toHaveProperty("userAttributes");
+    expect(context).toHaveProperty("identity");
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("over the 65536-byte limit"));
+  });
+
+  it("keeps a snapshot right at the limit", async () => {
+    const padding = 64 * 1024 - JSON.stringify({ notes: "" }).length;
+    const context = await createBody({ notes: "x".repeat(padding) });
+    expect(JSON.stringify(context.userAttributes)).toHaveLength(64 * 1024);
+  });
+});
+
 describe("a prepared teleport", () => {
   const second = { teleportId: "v1:tp2", url: "https://acme.superwall.app/sw-teleport/v1:tp2" };
 
@@ -2210,6 +2305,29 @@ describe("the link and the flow state", () => {
   });
 });
 
+const fakeUser = (initial: Record<string, unknown> = {}) => {
+  let user: Record<string, unknown> = { ...initial };
+  const written: Record<string, unknown>[] = [];
+  const handlers = new Set<() => void>();
+  const target: TeleportUser = {
+    getSnapshot: () => ({ user }) as ReturnType<TeleportUser["getSnapshot"]>,
+    setUserAttributes: (attributes) => {
+      written.push({ ...attributes });
+      user = { ...user, ...attributes };
+    },
+    on: ((event: string, handler: () => void) => {
+      if (event !== "template_variables") return () => undefined;
+      handlers.add(handler);
+      return () => handlers.delete(handler);
+    }) as TeleportUser["on"],
+  };
+  const hostSends = (next: Record<string, unknown>) => {
+    user = { ...next };
+    for (const handler of handlers) handler();
+  };
+  return { target, written, hostSends, listeners: () => handlers.size };
+};
+
 describe("the flow the app saved for a teleport", () => {
   const linkBoot = { id: "v1:tp", route: "checkout", query: {}, loadSession: true, shared: false };
 
@@ -2225,7 +2343,7 @@ describe("the flow the app saved for a teleport", () => {
       set: (patch: Record<string, string>) => writes.push(patch),
     };
 
-    await restoreTeleportQuery(linkBoot, "pk_test", store);
+    await restoreTeleportSession(linkBoot, "pk_test", store, fakeUser().target);
 
     expect(calls[0]).toMatchObject({
       path: "checkout/teleport/session/read",
@@ -2238,20 +2356,136 @@ describe("the flow the app saved for a teleport", () => {
   it("writes nothing when the saved flow adds nothing", async () => {
     api({ "checkout/teleport/session/read": {} });
     const set = vi.fn();
-    await restoreTeleportQuery(linkBoot, "pk_test", { get: () => null, set });
+    const user = fakeUser();
+    const stop = await restoreTeleportSession(
+      linkBoot,
+      "pk_test",
+      { get: () => null, set },
+      user.target,
+    );
     expect(set).not.toHaveBeenCalled();
+    expect(user.written).toEqual([]);
+    expect(user.listeners()).toBe(0);
+    stop();
   });
 
   it("keeps the page as it is when the saved flow cannot be read", async () => {
     api({ "checkout/teleport/session/read": new Response("{}", { status: 404 }) });
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const set = vi.fn();
-    await restoreTeleportQuery(linkBoot, "pk_test", { get: () => null, set });
+    const user = fakeUser();
+    await restoreTeleportSession(linkBoot, "pk_test", { get: () => null, set }, user.target);
     expect(set).not.toHaveBeenCalled();
+    expect(user.written).toEqual([]);
     expect(warn).toHaveBeenCalledWith(
       "Reading the flow the app saved for this teleport failed:",
       expect.any(Error),
     );
+  });
+
+  it("gives the user the email and attributes the teleport stored", async () => {
+    api({
+      "checkout/teleport/session/read": {
+        session: { query: {} },
+        email: "shopper@example.com",
+        userAttributes: { plan: "family", kids: 2, premium: false },
+      },
+    });
+    const user = fakeUser();
+    await restoreTeleportSession(
+      linkBoot,
+      "pk_test",
+      { get: () => null, set: vi.fn() },
+      user.target,
+    );
+    expect(user.written).toEqual([
+      { plan: "family", kids: 2, premium: false, email: "shopper@example.com" },
+    ]);
+  });
+
+  it("never overwrites what the user already has, and fills only the empty keys", async () => {
+    api({
+      "checkout/teleport/session/read": {
+        email: "stored@example.com",
+        userAttributes: { plan: "family", name: "Stored", nickname: "Kid" },
+      },
+    });
+    const user = fakeUser({ email: "typed@example.com", plan: "", name: "Page", nickname: null });
+    await restoreTeleportSession(
+      linkBoot,
+      "pk_test",
+      { get: () => null, set: vi.fn() },
+      user.target,
+    );
+    expect(user.written).toEqual([{ plan: "family", nickname: "Kid" }]);
+  });
+
+  it("takes the stored email over an email attribute", async () => {
+    api({
+      "checkout/teleport/session/read": {
+        email: "identity@example.com",
+        userAttributes: { email: "attribute@example.com" },
+      },
+    });
+    const user = fakeUser();
+    await restoreTeleportSession(
+      linkBoot,
+      "pk_test",
+      { get: () => null, set: vi.fn() },
+      user.target,
+    );
+    expect(user.written).toEqual([{ email: "identity@example.com" }]);
+  });
+
+  it("drops an empty email and attributes that aren't flat values", async () => {
+    api({
+      "checkout/teleport/session/read": {
+        email: "",
+        userAttributes: { plan: "family", nested: { a: 1 }, list: [1], none: null, level: "x" },
+      },
+    });
+    const user = fakeUser();
+    await restoreTeleportSession(
+      linkBoot,
+      "pk_test",
+      { get: () => null, set: vi.fn() },
+      user.target,
+    );
+    expect(user.written).toEqual([{ plan: "family", level: "x" }]);
+  });
+
+  it("ignores attributes that aren't a record", async () => {
+    api({ "checkout/teleport/session/read": { userAttributes: ["plan"] } });
+    const user = fakeUser();
+    const stop = await restoreTeleportSession(
+      linkBoot,
+      "pk_test",
+      { get: () => null, set: vi.fn() },
+      user.target,
+    );
+    expect(user.written).toEqual([]);
+    expect(user.listeners()).toBe(0);
+    stop();
+  });
+
+  it("fills the email again when the host's variables leave it empty, until stopped", async () => {
+    api({ "checkout/teleport/session/read": { email: "shopper@example.com" } });
+    const user = fakeUser();
+    const stop = await restoreTeleportSession(
+      linkBoot,
+      "pk_test",
+      { get: () => null, set: vi.fn() },
+      user.target,
+    );
+    user.hostSends({});
+    user.hostSends({ email: "host@example.com" });
+    expect(user.written).toEqual([
+      { email: "shopper@example.com" },
+      { email: "shopper@example.com" },
+    ]);
+    stop();
+    user.hostSends({});
+    expect(user.written).toHaveLength(2);
   });
 });
 

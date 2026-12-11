@@ -86,7 +86,9 @@ export async function resolveBinding(input: {
     const onDisk = new Set(
       input.surfaces.filter((candidate) => candidate.kind === surface.kind).map((c) => c.id),
     );
-    const orphans = Object.keys(section).filter((id) => !onDisk.has(id));
+    const orphans = Object.keys(section).filter(
+      (id) => !onDisk.has(id) && section[id]?.[platform] !== undefined,
+    );
     if (orphans.length > 0) {
       throw new BindingError(
         `\`${surface.id}\` is unbound while superwall.lock still binds ${orphans.join(", ")}, ` +

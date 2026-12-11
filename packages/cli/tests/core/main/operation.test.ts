@@ -16,7 +16,7 @@ import { command as webhooks } from "@/commands/main/webhooks";
 import { defineResource } from "@/core/main/define";
 import { minorUnits } from "@/core/main/create";
 import { answeringRenderer as answering, said } from "../../helpers/answers";
-import { runCommand } from "../../helpers/command";
+import { runCommand, runLine } from "../../helpers/command";
 import { recordingRenderer, type RendererCall } from "../../helpers/renderer";
 
 const CATALOGS: Record<string, Catalog> = { apps, campaigns, entitlements, events, paywalls, products, users, webhooks };
@@ -61,6 +61,21 @@ const SPEC: DocOperation[] = [
     body: [{ name: "audience_ids", type: "string[]", required: true }],
   }),
   op("DELETE", "/v2/products/{id}"),
+  op("PATCH", "/v2/products/{id}", {
+    body: [
+      {
+        name: "trial_price",
+        type: "object | null",
+        required: false,
+        fields: [
+          { name: "amount", type: "integer", required: true },
+          { name: "currency", type: "string", required: true },
+          { name: "period", type: "object", required: false, fields: [{ name: "period_count", type: "integer", required: false }] },
+        ],
+      },
+      { name: "metadata", type: "object", required: false },
+    ],
+  }),
   op("DELETE", "/v2/surveys/{id}/paywalls", {
     body: [
       { name: "paywall_id", type: "string", required: true },
@@ -78,8 +93,18 @@ const SPEC: DocOperation[] = [
       { name: "count", type: "integer", required: false },
       { name: "enabled", type: "boolean", required: false },
       { name: "project_id", type: "integer", required: false },
-      { name: "rules", type: "object[]", required: false },
+      { name: "rules", type: "object[]", required: false, fields: [{ name: "weight", type: "integer", required: false }] },
       { name: "plan", type: "object | null", required: false },
+      {
+        name: "trial_price",
+        type: "object | null",
+        required: false,
+        fields: [
+          { name: "amount", type: "integer", required: true },
+          { name: "currency", type: "string", required: true },
+          { name: "period", type: "object", required: false, fields: [{ name: "period_count", type: "integer", required: false }] },
+        ],
+      },
       { name: "windows", type: "object[] | null", required: false },
       { name: "aliases", type: "string[] | null", required: false },
     ],
@@ -322,6 +347,20 @@ test("an operation's help names the keys of its object flags", async () => {
   assert.match(help, /\n\s+ {2}meta <object> *\n/);
   assert.match(help, /\n\s+ {4}note <string> *\n/);
   assert.doesNotMatch(help, /--variant-id/);
+  assert.doesNotMatch(help, /--weights\.|keys one by one/);
+});
+
+test("an operation's help draws an object flag's keys as dotted flags and says how to set it", async () => {
+  const help = (await products.help(["update"])).replace(/\x1b\[[0-9;]*m/g, "");
+  assert.match(help, /\n {2}--trial-price <object>/);
+  assert.match(help, /\n {2}--trial-price\.amount <integer>\s+required/);
+  assert.match(help, /\n {2}--trial-price\.currency <string>\s+required/);
+  assert.match(help, /\n {2}--trial-price\.period <object>/);
+  assert.match(help, /\n {2}--trial-price\.period\.period-count <integer>/);
+  assert.doesNotMatch(help, /period_count/);
+  assert.match(help, /Set an object flag's keys one by one with dots: --trial-price\.amount 1\./);
+  assert.match(help, /Or pass the whole object as JSON: --trial-price '\{"amount":1\}'\./);
+  assert.match(help, /null clears an object flag that takes null\./);
 });
 
 test("apps update --bundle-id asks first when reported builds would run in test mode", async () => {
@@ -750,6 +789,96 @@ test("a nullable object or list takes JSON, and the literal null clears it", asy
   const cleared: Call[] = [];
   await gadget(["create"], { plan: "null", windows: "null", aliases: "null" }, cleared);
   assert.deepEqual(cleared[0]?.body, { plan: null, windows: null, aliases: null, project_id: 282 });
+});
+
+test("an object flag given as key=value text is refused before anything is sent, naming the dotted and JSON forms", async () => {
+  const refusals: [unknown, string][] = [
+    [["amount=3499", "currency=USD"], "given more than once"],
+    ["amount=3499,currency=USD", "not amount=3499,currency=USD"],
+    ['{"amount":', 'not {"amount":'],
+    ["[1]", "not [1]"],
+    [['{"amount":1}', '{"currency":"USD"}'], "given more than once"],
+  ];
+  const keys = "--trial-price.amount <integer> --trial-price.currency <string> --trial-price.period <object>";
+  for (const [trialPrice, got] of refusals) {
+    const calls: Call[] = [];
+    const out = await gadget(["create"], { trialPrice }, calls);
+    assert.equal(calls.length, 0, String(trialPrice));
+    assert.equal(out.error.message, `--trial-price takes an object, ${got}: set its keys as ${keys}, or pass it as JSON. Nothing was sent.`);
+  }
+  const bare = await gadget(["create"], { config: "x=1" }, []);
+  assert.equal(bare.error.message, "--config takes an object, not x=1: set its keys as --config.<key> <value>, or pass it as JSON. Nothing was sent.");
+  const list = await gadget(["create"], { rules: "weight=1" }, []);
+  assert.equal(list.error.message, "--rules takes a JSON object or a JSON array of objects, not weight=1. Nothing was sent.");
+  const item = await gadget(["create"], { rules: ['{"weight":1}', "weight=2"] }, []);
+  assert.match(item.error.message, /^--rules takes an object, not weight=2/);
+});
+
+test("products update parses --trial-price from the command line: key=value refused, dotted keys sent typed", async () => {
+  for (const given of ["--trial-price amount=3499 --trial-price currency=USD", "--trial-price amount=3499,currency=USD"]) {
+    const calls: Call[] = [];
+    const out = await runLine(`products update 12 ${given} --json --yes`, { api: fakeApi(calls) });
+    assert.equal(calls.length, 0, given);
+    assert.match(
+      (out.json as any).error.message,
+      /^--trial-price takes an object, .*--trial-price\.amount <integer> --trial-price\.currency <string> --trial-price\.period <object>, or pass it as JSON\. Nothing was sent\.$/,
+    );
+    assert.equal(process.exitCode, 1);
+  }
+  const calls: Call[] = [];
+  await runLine("products update 12 --trial-price.amount 3499 --trial-price.currency USD --json --yes", { api: fakeApi(calls) });
+  assert.deepEqual(calls, [{ method: "PATCH", path: "/v2/products/12", body: { trial_price: { amount: 3499, currency: "USD" } } }]);
+});
+
+test("a hyphenated dotted key is sent once, under the spec's name or as typed on a free-form object", async () => {
+  const calls: Call[] = [];
+  await runLine(
+    "products update 12 --trial-price.amount 1 --trial-price.currency USD --trial-price.period.period-count 2 --metadata.plan-tier gold --metadata.a.b-c 1 --json --yes",
+    { api: fakeApi(calls) },
+  );
+  assert.deepEqual(calls[0]?.body, {
+    trial_price: { amount: 1, currency: "USD", period: { period_count: 2 } },
+    metadata: { "plan-tier": "gold", a: { "b-c": "1" } },
+  });
+  const both: Call[] = [];
+  await gadget(["create"], { config: { "x-y": 1, xY: 2 } }, both);
+  assert.deepEqual(both[0]?.body, { config: { "x-y": 1, xY: 2 }, project_id: 282 });
+  const json: Call[] = [];
+  await runLine(`products update 12 --metadata {"plan-tier":"gold","planTier":"gold"} --json --yes`, { api: fakeApi(json) });
+  assert.deepEqual(json[0]?.body, { metadata: { "plan-tier": "gold", planTier: "gold" } });
+  const tool: Call[] = [];
+  await gadget(["create"], { config: { "x-y": 1, xY: 1 } }, tool);
+  assert.deepEqual(tool[0]?.body, { config: { "x-y": 1, xY: 1 }, project_id: 282 });
+  const proto: Call[] = [];
+  await runLine(`products update 12 --metadata {"__proto__":"gold","x":1,"a":{"__proto__":{"y":2}}} --json --yes`, { api: fakeApi(proto) });
+  assert.equal(JSON.stringify(proto[0]?.body), '{"metadata":{"__proto__":"gold","x":1,"a":{"__proto__":{"y":2}}}}');
+});
+
+test("an object flag set by dotted keys is sent typed by its sub-fields, unknown keys as given", async () => {
+  const calls: Call[] = [];
+  const trialPrice = { amount: "3499", currency: "USD", period: { "period-count": "2", periodCount: "2" }, note: "7" };
+  await gadget(["create"], { trialPrice, config: { x: "1" } }, calls);
+  assert.deepEqual(calls[0]?.body, {
+    trial_price: { amount: 3499, currency: "USD", period: { period_count: 2 }, note: "7" },
+    config: { x: "1" },
+    project_id: 282,
+  });
+});
+
+test("an object flag's JSON and null still pass, typed by its sub-fields, lists of objects too", async () => {
+  const json: Call[] = [];
+  await gadget(["create"], { trialPrice: '{"amount":"3499","currency":"USD"}', rules: '[{"weight":"1"},{"other":2}]' }, json);
+  assert.deepEqual(json[0]?.body, {
+    trial_price: { amount: 3499, currency: "USD" },
+    rules: [{ weight: 1 }, { other: 2 }],
+    project_id: 282,
+  });
+  const fromTool: Call[] = [];
+  await gadget(["create"], { trialPrice: { amount: 3499, currency: "USD" }, rules: [{ weight: 1 }] }, fromTool);
+  assert.deepEqual(fromTool[0]?.body, { trial_price: { amount: 3499, currency: "USD" }, rules: [{ weight: 1 }], project_id: 282 });
+  const cleared: Call[] = [];
+  await gadget(["create"], { trialPrice: "null" }, cleared);
+  assert.deepEqual(cleared[0]?.body, { trial_price: null, project_id: 282 });
 });
 
 test("an organization's operation takes the organization of the app it is about", async () => {

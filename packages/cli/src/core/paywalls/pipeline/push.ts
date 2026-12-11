@@ -513,6 +513,25 @@ async function pushVersion(
   return push.value.version;
 }
 
+function pushedPlatforms(
+  apps: Record<string, string>,
+  surfaces: readonly FrameworkSurface[],
+  declared: DeclaredPlatforms,
+  flags: readonly string[],
+): string[] | undefined {
+  const only = parsePlatformFlags(flags);
+  if (only.length > 0) return only.map((entry) => platformFor(apps, entry) ?? entry);
+  const known = Object.keys(apps);
+  const pushed = new Set<string>();
+  for (const surface of surfaces) {
+    const wanted = declared[surfaceKey(surface)];
+    if (wanted !== undefined) for (const platform of wanted) pushed.add(platform);
+    else if (known.length === 1 && known[0] !== undefined) pushed.add(known[0]);
+    else return undefined;
+  }
+  return [...pushed];
+}
+
 export async function runPushPipeline(context: PushContext, options: PushOptions): Promise<void> {
   const dir = resolveProjectDir(options.dir);
   const framework = await (options.load ?? resolveFramework)(dir);
@@ -534,9 +553,13 @@ export async function runPushPipeline(context: PushContext, options: PushOptions
   ui.intro(`Superwall ${pc.dim(`v${VERSION}`)}`);
   if (!pushingEverything) for (const problem of skippedDirs) ui.warn(problem);
 
+  const appsInLock = readLock(project.superwallDir).apps;
   const renames = await resolveRenames({
     superwallDir: project.superwallDir,
     surfaces: project.surfaces,
+    selected: surfaces,
+    platforms: pushedPlatforms(appsInLock, surfaces, declarations.platforms, options.platforms ?? []),
+    existing: options.existing === true,
     declared: parseRenameFlags(options.renames ?? []),
     choose: context.interactive ? pickRenameOption : undefined,
     chooseStale: context.interactive ? pickStaleOption : undefined,
@@ -674,11 +697,17 @@ export async function runPushPipeline(context: PushContext, options: PushOptions
     });
   }
 
-  if (options.source) {
+  const unboundSurfaces = renames.dropped.length > 0 || renames.renamed.length > 0;
+  if (unboundSurfaces && !options.source && prepared.length === 0) {
+    ui.warn(
+      "No paywall here is on Superwall to push the source through, so the removed folders stay in the app's shared source for now.",
+    );
+  }
+  if (options.source || (unboundSurfaces && prepared.length > 0)) {
     await pushSourceAlone(context, {
       project,
       prepared,
-      synced: new Set(changed.map((entry) => entry.bind.applicationId)),
+      synced: new Set(renames.renamed.length > 0 ? [] : changed.map((entry) => entry.bind.applicationId)),
       multi,
       files: source,
       framework: installed,

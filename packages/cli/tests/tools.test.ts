@@ -161,6 +161,7 @@ test("inputs come from the command: arguments, flags, and the API's own fields",
   assert.deepEqual(update.required, ["id"]);
   assert.deepEqual(update.properties.name, { type: "string", description: "Display name" });
   assert.deepEqual(update.properties.price, { type: ["number", "null"] });
+  assert.equal(update.properties.currency, undefined, "the API takes currency inside price, so the tool has no top-level currency");
   const get = tool("get").inputSchema;
   assert.ok(get.required.includes("path"));
   assert.equal(get.properties.yes, undefined, "tools never ask, so --yes isn't an input");
@@ -178,7 +179,15 @@ test("a call runs the command and answers with its --json output", async () => {
   const api = fakeResourceApi(calls, { "PATCH /v2/products/42": { id: "42", name: "Pro" } });
   const result = await tool("products_update").run({ id: "42", name: "Pro", price: 9.99 }, api);
   assert.deepEqual(result, { ok: true, data: { id: "42", name: "Pro" } });
-  assert.deepEqual(calls, [{ method: "PATCH", path: "/v2/products/42", body: { name: "Pro", price: 9.99 } }]);
+  assert.deepEqual(calls, [{ method: "PATCH", path: "/v2/products/42", body: { name: "Pro", price: { amount: 999, currency: "USD" } } }]);
+});
+
+test("products_update sends a price object as it is", async () => {
+  const calls: ApiCall[] = [];
+  const api = fakeResourceApi(calls, { "PATCH /v2/products/42": { id: "42" } });
+  const result = await tool("products_update").run({ id: "42", price: { amount: 1999, currency: "EUR" } }, api);
+  assert.equal(result.ok, true);
+  assert.deepEqual(calls, [{ method: "PATCH", path: "/v2/products/42", body: { price: { amount: 1999, currency: "EUR" } } }]);
 });
 
 test("apps_create with org makes the new project in that organization, without asking", async () => {

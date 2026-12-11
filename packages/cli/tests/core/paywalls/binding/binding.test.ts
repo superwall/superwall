@@ -300,6 +300,15 @@ test("an unbound newcomer beside an orphaned binding refuses to create until ren
   assert.equal(resolved.source, "created");
 });
 
+test("an orphan bound only for another platform never blocks creating a binding", async () => {
+  const dir = scaffold();
+  writeBinding(dir, "paywall", "android-only", "android", { paywallId: "1" });
+  const api = fakeApi({ created: { id: 9 } });
+
+  const resolved = await resolveBinding({ api, superwallDir: dir, surface, app: ios, surfaces: [surface] });
+  assert.equal(resolved.source, "created");
+});
+
 test("a funnel binds in its own section, never the paywall one", async () => {
   const dir = scaffold();
   const funnel: FrameworkSurface = { ...surface, kind: "funnel", id: "onboarding" };

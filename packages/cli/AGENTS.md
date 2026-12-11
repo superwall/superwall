@@ -98,15 +98,19 @@ skill.
   `products create|storekit`, ...); a handler may also carry `method` + `path`
   to reuse the generic call (`apps update` checks a new `--bundle-id` for
   test-mode builds, then sends the settings PATCH; `apps get` shows what the
-  SDK reported). Every resource and nested resource uses the same verbs:
-  `list`, `get`, `create`, `update`, `delete`, plus actions the API names
+  SDK reported; `campaigns placements update|delete` take a placement's id or
+  event name and resolve a name to its id before the dry run and the request).
+  `argHelp` overrides an argument's help text. Every resource and nested
+  resource uses the same verbs: `list`, `get`, `create`, `update`, `delete`, plus actions the API names
   (`archive`, `publish`, `readout`). Operations have no aliases. `list` is the
   default; an id in the operation slot means `get`. Destructive operations
   confirm (`--yes` outside a TTY); every operation takes `--dry-run` and
   `--json`. The parser never converts numbers, so a request field is sent as
   typed (`1e3`, `1.10`, a long id); only flags declared `type: "number"`
   become numbers. A field the spec marks nullable takes the literal
-  `null` to clear it (`annotations update --end-at null`). `--limit` caps projects on `apps list`, rows
+  `null` to clear it (`annotations update --end-at null`). An object field takes dotted keys
+  (`--trial-price.amount 299`, typed by its sub-fields) or JSON; any other text is
+  refused before sending, and help draws its keys as dotted flags. `--limit` caps projects on `apps list`, rows
   everywhere else.
 - **One way to do each thing.** A field of a resource is changed with that
   resource's `update`, never a command of its own (`apps update --bundle-id`,
@@ -186,7 +190,27 @@ skill.
   remote `HEAD` without one, and only `<kind>s/<id>/` and the shared files
   outside every surface dir come from the pusher; other surfaces stay as the
   repo has them, and without a sync point (or with `--overwrite-source`) so
-  does a shared file the pusher lacks. `superwall.lock` merges per entry (an
+  does a shared file the pusher lacks. The one exception is a deliberate
+  removal: with a sync point, a surface dir that was in the tree there, has
+  no file in this project and no entry in the local `superwall.lock` is
+  deleted (`listRemovedSurfaces`), and its entry leaves the repo's lock when
+  the repo left it as it was synced, even if another app also binds it;
+  otherwise a pull would get a binding with no folder. Any teammate change
+  under that dir since the sync point, an added file too, refuses with the
+  conflict error before the merge commits, and so does a change to its entry in the repo's lock
+  alone (`listReboundSurfaces`): deleting the dir there would leave a
+  binding with no folder. A project commit also writes each surface the local lock
+  binds to this app that the tree lacked at the sync point
+  (`listAddedSurfaces`), so a rename whose build is unchanged still lands
+  its new dir and entry; a surface bound only to another app never enters
+  this app's repo, and a paywall-scoped commit adds nothing but its own dir,
+  so only the pusher's own paths can refuse. For the same reason a
+  paywall-scoped commit never removes another surface's former name (a dir
+  whose entry at the sync point is bound to a paywall another local dir now
+  binds): its new dir lands only in its own commit or the project commit,
+  so the removal waits for that commit and a push stopped between commits
+  never leaves the old dir gone and the new one missing. Without a readable
+  lock at the sync point a paywall-scoped commit removes nothing. `superwall.lock` merges per entry (an
   unreadable one in the repo refuses, unless `--overwrite-source`) and
   `superwall.d.ts` takes the pusher's, so a conflict in only those two
   resolves itself. The lock committed is read from disk at push time
@@ -211,12 +235,23 @@ skill.
   included, and one the repo changed wins. Without a readable sync-point
   lock it falls back to the two-way merge. Either way a binding from the
   repo is skipped when its paywall is already bound locally under another
-  id, so one paywall is never bound under two names. Git runs with
+  id, so one paywall is never bound under two names. It also skips an
+  entry, from the repo or the sync-point lock, with no platform the repo's
+  lock binds to the pulled app: the repo's lock is the union of every
+  pusher's, and that entry's dir never lands in this app's repo. A repo
+  lock that binds the pulled app nowhere is not filtered. Git runs with
   hooks, signing and autocrlf off and the caller's `GIT_DIR`-style variables
   dropped, so the user's setup never changes what is committed. It also runs
   in the C locale (`LC_ALL=C`, no `LANGUAGE`): the clone fallback and the
   push-rejected check read git's English stderr, so a localized git would
-  otherwise fail a first push into an empty repo. Source sync needs git 2.9
+  otherwise fail a first push into an empty repo. Auto-maintenance and
+  auto-gc are off too (`maintenance.auto=false`, `gc.auto=0`): otherwise git
+  starts a detached gc after `commit`, `fetch` and `merge` that is still
+  writing into `.git/objects` when the temp clone is removed, and Node 24's
+  `rmSync` fails with `ENOTEMPTY`. The temp clone is removed by
+  `removeTempClone`, which retries busy directories and, if the clone still
+  stays, warns with its path: a leftover temp dir never turns a landed push,
+  a passed check or a pull into a failure. Source sync needs git 2.9
   or newer (`http.extraHeader` and `core.hooksPath`): `assertGit` and
   `artifacts push` refuse an older git with `GitTooOldError`, naming the
   version and the path `PATH` resolved, before any token is minted, and a
@@ -233,9 +268,21 @@ skill.
   links (`pushProjectSource`): the source repo is per app, so a shared change
   such as the design system would otherwise stay behind on it. That commit's
   scope is `project`: only the shared files come from the pusher, and every
-  surface dir stays as the repo has it. `--existing`
+  surface dir stays as the repo has it, except the removed and added ones
+  above. Plain `push` runs that project commit too when it dropped a stale
+  binding or resolved a rename, so the old dir leaves the repo without
+  `--source`. After a rename it runs for every app, even one a version
+  push already synced, because only a project commit adds the new dir. `--existing`
   narrows to the platforms `superwall.lock` already binds before any app is
   resolved, so a declared but unbound platform never asks for an app.
+  Rename detection (`resolveRenames`) counts an orphan (bound in the lock,
+  no dir on disk) only when it binds a platform the push targets (the
+  `--platform` list, or without it the platforms the selected surfaces
+  declare; a surface with no `platforms` in a multi-app project counts
+  every orphan), and pairs it only with an unbound dir in the `--id` selection; `--existing`
+  never pairs, so a leftover orphan only gets the stale notice. Declared
+  `--rename` pairs are not scoped. `resolveBinding`'s refusal to create
+  beside an orphan counts only orphans bound for the platform it binds.
 - **Product stores come from the catalogue.** A version's product store is
   the one the app's `/v2/products` lists for that identifier (`custom` and
   Stripe products included), falling back to the platform's store. The

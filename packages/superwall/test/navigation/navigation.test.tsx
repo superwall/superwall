@@ -77,6 +77,33 @@ const Goals = () => {
   );
 };
 
+const Deep = () => {
+  const router = useRouter();
+  return (
+    <button type="button" onClick={() => router.back()}>
+      Up
+    </button>
+  );
+};
+
+const SwapToGoals = () => {
+  const router = useRouter();
+  return (
+    <button type="button" onClick={() => router.replace("onboarding/goals")}>
+      Swap
+    </button>
+  );
+};
+
+const SwapToTerms = () => {
+  const router = useRouter();
+  return (
+    <button type="button" onClick={() => router.replace("terms")}>
+      Swap
+    </button>
+  );
+};
+
 const Terms = () => {
   const router = useRouter();
   return (
@@ -230,6 +257,17 @@ describe("PaywallRouter", () => {
     expect(screen.queryByText("at plans")).toBeNull();
   });
 
+  it("keeps the element of a push that is interrupted by back, so it leaves from where it stands", () => {
+    mount();
+    fireEvent.click(screen.getByText("To plans"));
+    const plans = document.querySelector('[data-sw-route="plans"]');
+
+    fireEvent.click(screen.getByText("Back"));
+
+    expect(attribute("plans", "data-sw-phase")).toBe("leave");
+    expect(document.querySelector('[data-sw-route="plans"]')).toBe(plans);
+  });
+
   it("inerts every route but the top, so nothing underneath is focusable", () => {
     mount();
     tap("To plans");
@@ -316,6 +354,85 @@ describe("PaywallRouter", () => {
     const revealed = document.querySelector('[data-sw-state="active"]') as HTMLElement;
     expect(leaving.getAttribute("data-sw-route")).toBe("plans");
     expect(Number(leaving.style.zIndex)).toBeGreaterThan(Number(revealed.style.zIndex));
+    settle();
+  });
+
+  it("marks the page two below a push back, so routes.css can keep it from showing through", () => {
+    mount({
+      routes: {
+        index: { default: Index },
+        plans: { default: Plans },
+        "onboarding/goals": { default: Deep },
+      },
+    });
+    tap("To plans");
+    tap("Deeper");
+
+    fireEvent.click(screen.getByText("Up"));
+
+    expect(attribute("index", "data-sw-state")).toBe("behind");
+    expect(attribute("index", "data-sw-direction")).toBe("back");
+    expect(attribute("index", "data-sw-transition")).toBe("push");
+    expect(attribute("index", "data-sw-settled")).toBeNull();
+    expect(attribute("plans", "data-sw-phase")).toBe("return");
+    settle();
+    expect(attribute("index", "data-sw-settled")).toBe("");
+  });
+
+  it("keeps the page under a push replace from receding, so routes.css can hide it", () => {
+    mount({
+      routes: {
+        index: { default: Index },
+        plans: { default: SwapToGoals },
+        "onboarding/goals": { default: Deep },
+      },
+    });
+    tap("To plans");
+
+    fireEvent.click(screen.getByText("Swap"));
+
+    expect(attribute("index", "data-sw-state")).toBe("behind");
+    expect(attribute("index", "data-sw-transition")).toBe("push");
+    expect(attribute("index", "data-sw-phase")).toBeNull();
+    expect(attribute("index", "data-sw-settled")).toBeNull();
+    expect(attribute("plans", "data-sw-phase")).toBe("recede");
+    expect(attribute("onboarding/goals", "data-sw-phase")).toBe("enter");
+    settle();
+    expect(attribute("index", "data-sw-settled")).toBe("");
+  });
+
+  it("keeps the page under a push replace receding when the push it was in had not landed", () => {
+    mount({
+      routes: {
+        index: { default: Index },
+        plans: { default: SwapToGoals },
+        "onboarding/goals": { default: Deep },
+      },
+    });
+    fireEvent.click(screen.getByText("To plans"));
+
+    fireEvent.click(screen.getByText("Swap"));
+
+    expect(attribute("index", "data-sw-phase")).toBe("recede");
+    expect(attribute("plans", "data-sw-phase")).toBe("recede");
+    expect(attribute("onboarding/goals", "data-sw-phase")).toBe("enter");
+    settle();
+    expect(attribute("index", "data-sw-settled")).toBe("");
+  });
+
+  it("lets the page under a slide replace recede with the one it covers", () => {
+    mount({
+      routes: {
+        index: { default: Index },
+        plans: { default: SwapToTerms, transition: "slide" },
+        terms: { default: Terms, transition: "slide" },
+      },
+    });
+    tap("To plans");
+
+    fireEvent.click(screen.getByText("Swap"));
+
+    expect(attribute("index", "data-sw-phase")).toBe("recede");
     settle();
   });
 
@@ -641,6 +758,65 @@ describe("interrupting a transition", () => {
     settle();
 
     expect(attribute("onboarding/goals", "data-sw-settled")).toBe("");
+  });
+});
+
+const animate = (endTime: number) => {
+  Object.defineProperty(HTMLElement.prototype, "getAnimations", {
+    configurable: true,
+    value: () => [{ currentTime: 0, effect: { getComputedTiming: () => ({ endTime }) } }],
+  });
+  vi.spyOn(window, "getComputedStyle").mockReturnValue({} as CSSStyleDeclaration);
+};
+
+describe("how long a transition lasts", () => {
+  afterEach(() => {
+    Reflect.deleteProperty(HTMLElement.prototype, "getAnimations");
+    vi.restoreAllMocks();
+  });
+
+  it("starts a transition without reading computed style", () => {
+    mount();
+    const read = vi.spyOn(window, "getComputedStyle");
+
+    fireEvent.click(screen.getByText("To plans"));
+    settle();
+
+    expect(read).not.toHaveBeenCalled();
+    expect(attribute("plans", "data-sw-settled")).toBe("");
+  });
+
+  it("stays unsettled for as long as the route's own animation runs", () => {
+    mount();
+    animate(800);
+
+    fireEvent.click(screen.getByText("To plans"));
+    act(() => vi.advanceTimersByTime(TRANSITION_MS));
+    expect(attribute("plans", "data-sw-settled")).toBeNull();
+
+    act(() => vi.advanceTimersByTime(800));
+    expect(attribute("plans", "data-sw-settled")).toBe("");
+  });
+
+  it("settles at once when every animation has already finished", () => {
+    mount();
+    animate(0);
+
+    fireEvent.click(screen.getByText("To plans"));
+    act(() => vi.advanceTimersByTime(50));
+    expect(attribute("plans", "data-sw-settled")).toBe("");
+  });
+
+  it("caps an animation that never ends", () => {
+    mount();
+    animate(Number.POSITIVE_INFINITY);
+
+    fireEvent.click(screen.getByText("To plans"));
+    act(() => vi.advanceTimersByTime(4900));
+    expect(attribute("plans", "data-sw-settled")).toBeNull();
+
+    act(() => vi.advanceTimersByTime(100));
+    expect(attribute("plans", "data-sw-settled")).toBe("");
   });
 });
 

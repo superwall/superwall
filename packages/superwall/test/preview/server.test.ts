@@ -6,7 +6,7 @@ import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createServer, type ViteDevServer } from "vite";
-import { startPreviewServer } from "../../src/preview/server";
+import { PROJECT_CHANGE_DEBOUNCE_MS, startPreviewServer } from "../../src/preview/server";
 
 vi.mock("vite", async (importOriginal) => {
   const actual = await importOriginal<typeof import("vite")>();
@@ -17,6 +17,8 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURE = path.join(HERE, "..", "build", "fixture");
 const CHECKOUT = path.join(HERE, "..", "..", "src", "checkout", "index.tsx");
 const PACKAGE = path.join(HERE, "..", "..");
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, PROJECT_CHANGE_DEBOUNCE_MS * 3));
 
 describe("the dev server's JSX runtime", () => {
   let server: ViteDevServer;
@@ -61,6 +63,7 @@ describe("the dev server in a folder whose path contains a colon", () => {
   let scratch: string;
   let project: string;
   let origin: string;
+  const changes: string[] = [];
 
   beforeAll(async () => {
     scratch = fs.mkdtempSync(path.join(os.tmpdir(), "superwall-colon-"));
@@ -72,7 +75,13 @@ describe("the dev server in a folder whose path contains a colon", () => {
       fs.symlinkSync(path.join(PACKAGE, "node_modules", name), path.join(modules, name), "dir");
     }
     fs.symlinkSync(PACKAGE, path.join(modules, "superwall"), "dir");
-    server = await startPreviewServer(project, { port: 0, host: "127.0.0.1" });
+    server = await startPreviewServer(project, {
+      port: 0,
+      host: "127.0.0.1",
+      onProjectChange: (root) => {
+        changes.push(root);
+      },
+    });
     const address = server.httpServer?.address();
     if (!address || typeof address === "string") throw new Error("no address");
     origin = `http://127.0.0.1:${address.port}`;
@@ -137,6 +146,90 @@ describe("the dev server in a folder whose path contains a colon", () => {
 
     expect(await changed).toBe(served);
   }, 60_000);
+
+  it("reports a config.ts edit under the project path it was given", async () => {
+    const config = path.join(project, "superwall", "paywalls", "demo", "config.ts");
+    changes.length = 0;
+    fs.appendFileSync(config, "\n");
+
+    await vi.waitFor(() => expect(changes).toEqual([project]), { timeout: 10_000 });
+  }, 60_000);
+});
+
+describe("the dev server's project change hook", () => {
+  let server: ViteDevServer;
+  const changes: string[] = [];
+  const superwallDir = path.join(FIXTURE, "superwall");
+  const emit = (event: "add" | "unlink" | "addDir" | "change", file: string) =>
+    server.watcher.emit(event, path.join(superwallDir, file));
+
+  beforeAll(async () => {
+    server = await startPreviewServer(FIXTURE, {
+      port: 0,
+      host: "127.0.0.1",
+      onProjectChange: (root) => {
+        changes.push(root);
+      },
+    });
+  }, 60_000);
+
+  afterAll(async () => {
+    await server?.close();
+  }, 60_000);
+
+  it("fires once for a burst of config.ts edits", async () => {
+    changes.length = 0;
+    emit("change", "paywalls/demo/config.ts");
+    emit("change", "paywalls/demo/config.ts");
+    emit("change", "paywalls/drawer/config.ts");
+    await settle();
+
+    expect(changes).toEqual([path.resolve(FIXTURE)]);
+  });
+
+  it("fires when a page or a surface is added or removed", async () => {
+    for (const [event, file] of [
+      ["add", "paywalls/demo/app/plans.tsx"],
+      ["unlink", "paywalls/demo/app/plans.tsx"],
+      ["addDir", "funnels/welcome"],
+    ] as const) {
+      changes.length = 0;
+      emit(event, file);
+      await settle();
+
+      expect({ event, file, changes }).toEqual({ event, file, changes: [path.resolve(FIXTURE)] });
+    }
+  });
+
+  it("leaves component, page and shared edits to HMR", async () => {
+    changes.length = 0;
+    emit("change", "paywalls/demo/app/index.tsx");
+    emit("change", "paywalls/drawer/components/sheet.tsx");
+    emit("change", "messages/en.ts");
+    emit("add", "messages/fr.ts");
+    await settle();
+
+    expect(changes).toEqual([]);
+  });
+
+  it("logs a failing hook instead of crashing the server", async () => {
+    const failing = await startPreviewServer(FIXTURE, {
+      port: 0,
+      host: "127.0.0.1",
+      onProjectChange: () => {
+        throw new Error("boom");
+      },
+    });
+    const logged = vi.spyOn(failing.config.logger, "error").mockImplementation(() => {});
+    try {
+      failing.watcher.emit("change", path.join(superwallDir, "paywalls/demo/config.ts"));
+      await settle();
+
+      expect(logged).toHaveBeenCalledWith(expect.stringContaining("boom"));
+    } finally {
+      await failing.close();
+    }
+  }, 60_000);
 });
 
 const studioJson = async (options: Parameters<typeof startPreviewServer>[1], route: string) => {
@@ -160,6 +253,63 @@ const studioJson = async (options: Parameters<typeof startPreviewServer>[1], rou
     await server.close();
   }
 };
+
+describe("the dev server with projects that each install superwall", () => {
+  let server: ViteDevServer;
+  let scratch: string;
+  let second: string;
+
+  const project = (name: string, framework: string) => {
+    const root = path.join(scratch, name);
+    fs.cpSync(FIXTURE, root, { recursive: true });
+    const modules = path.join(root, "node_modules");
+    fs.mkdirSync(modules);
+    for (const dependency of ["react", "react-dom"]) {
+      fs.symlinkSync(
+        path.join(PACKAGE, "node_modules", dependency),
+        path.join(modules, dependency),
+        "dir",
+      );
+    }
+    fs.symlinkSync(framework, path.join(modules, "superwall"), "dir");
+    return root;
+  };
+
+  beforeAll(async () => {
+    scratch = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "superwall-copies-")));
+    const copy = path.join(scratch, "copy");
+    fs.mkdirSync(path.join(copy, "src", "hooks"), { recursive: true });
+    fs.writeFileSync(
+      path.join(copy, "package.json"),
+      JSON.stringify({
+        name: "superwall",
+        type: "module",
+        exports: { ".": "./src/index.ts", "./hooks": "./src/hooks/index.ts" },
+      }),
+    );
+    fs.writeFileSync(path.join(copy, "src", "index.ts"), "export {};\n");
+    fs.writeFileSync(path.join(copy, "src", "hooks", "index.ts"), "export {};\n");
+    const first = project("first", PACKAGE);
+    second = project("second", copy);
+    server = await startPreviewServer([first, second], { port: 0, host: "127.0.0.1" });
+  }, 60_000);
+
+  afterAll(async () => {
+    await server?.waitForRequestsIdle();
+    await server?.close();
+    if (scratch) fs.rmSync(scratch, { recursive: true, force: true });
+  }, 60_000);
+
+  it.each(["superwall", "superwall/hooks"])(
+    "resolves %s from the second project to the framework the preview mounts",
+    async (specifier) => {
+      const importer = path.join(second, "superwall", "paywalls", "demo", "app", "index.tsx");
+      const resolved = await server.pluginContainer.resolveId(specifier, importer);
+
+      expect(resolved?.id.startsWith(fs.realpathSync(PACKAGE) + path.sep)).toBe(true);
+    },
+  );
+});
 
 describe("the studio's project.json", () => {
   const UPDATE = {

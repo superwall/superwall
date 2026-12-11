@@ -1901,6 +1901,69 @@ test("--existing skips a platform superwall.lock does not bind without asking fo
   assert.ok(JSON.stringify(calls).includes("plus-upgrade skipped"));
 });
 
+test("--platform android --existing --id pushes past orphaned iOS bindings and an unbound folder outside --id", async () => {
+  const project = scaffold([]);
+  writeApp(project.superwallDir, "android", "8982");
+  writeBinding(project.superwallDir, "paywall", "pingo-b-usa", "ios", { paywallId: "292367" });
+  writeBinding(project.superwallDir, "paywall", "pingo-pro-best-android", "android", { paywallId: "301189" });
+  project.surfaces.push(surfaceOf("pingo-pro-best-android"), surfaceOf("unrelated-android"));
+  const fake = await fakeApi();
+
+  await runPushPipeline(contextFor(fake.api), {
+    promote: false,
+    existing: true,
+    ids: ["pingo-pro-best-android"],
+    platforms: ["android"],
+    load: async () =>
+      declaring(project, { "pingo-pro-best-android": ["android"], "unrelated-android": ["android"] }),
+  });
+
+  assert.equal(fake.calls.filter((call) => call === "versions").length, 1);
+  assert.ok(!fake.calls.includes("create"));
+  const lock = readLock(project.superwallDir);
+  assert.equal(lock.paywalls["pingo-b-usa"]?.ios?.paywallId, "292367");
+  assert.equal(lock.paywalls["unrelated-android"], undefined);
+});
+
+test("a push without --platform ignores an orphan bound only for a platform its surfaces don't target", async () => {
+  const project = scaffold();
+  writeApp(project.superwallDir, "android", "43");
+  writeBinding(project.superwallDir, "paywall", "gone-ios", "ios", { paywallId: "292367" });
+  project.surfaces.push(surfaceOf("fresh-android"));
+  const fake = await fakeApi();
+
+  await runPushPipeline(contextFor(fake.api), {
+    promote: false,
+    ids: ["fresh-android"],
+    load: async () => declaring(project, { "plus-upgrade": ["ios"], "fresh-android": ["android"] }),
+  });
+
+  assert.ok(fake.calls.includes("create"));
+  const lock = readLock(project.superwallDir);
+  assert.equal(lock.paywalls["gone-ios"]?.ios?.paywallId, "292367");
+  assert.ok(lock.paywalls["fresh-android"]?.android);
+});
+
+test("a push without --platform still refuses an orphan bound for a platform its surfaces target", async () => {
+  const project = scaffold();
+  writeApp(project.superwallDir, "android", "43");
+  writeBinding(project.superwallDir, "paywall", "gone-android", "android", { paywallId: "3080" });
+  project.surfaces.push(surfaceOf("fresh-android"));
+  const fake = await fakeApi();
+
+  await assert.rejects(
+    runPushPipeline(contextFor(fake.api), {
+      promote: false,
+      ids: ["fresh-android"],
+      load: async () => declaring(project, { "plus-upgrade": ["ios"], "fresh-android": ["android"] }),
+    }),
+    (error: Error) =>
+      /Cannot tell whether these are new or renamed/.test(error.message) &&
+      /--rename gone-android=fresh-android/.test(error.message),
+  );
+  assert.deepEqual(fake.calls, []);
+});
+
 test("--existing with nothing bound pushes nothing and binds no app", async () => {
   const project = scaffold([]);
   project.surfaces.push(surfaceOf("fresh"));
@@ -2321,4 +2384,133 @@ test("a source tree that cannot be sent stops a new paywall before it is created
   );
   assert.ok(!fake.calls.includes("create"));
   assert.equal(readLock(project.superwallDir).paywalls.b, undefined);
+});
+
+const tracked = (bare: string): string[] =>
+  execFileSync("git", ["--git-dir", bare, "ls-tree", "-r", "--name-only", "main"], { encoding: "utf8" })
+    .split("\n")
+    .filter((line) => line !== "");
+
+function writeSurface(project: FrameworkProject, id: string, content = `${id}\n`): void {
+  fs.mkdirSync(path.join(project.superwallDir, "paywalls", id), { recursive: true });
+  fs.writeFileSync(path.join(project.superwallDir, "paywalls", id, "config.ts"), content);
+}
+
+async function removingStale<T>(work: () => Promise<T>): Promise<{ value: T; calls: RendererCall[] }> {
+  const calls: RendererCall[] = [];
+  useRenderer({ ...recordingRenderer(calls), select: async (value) => (calls.push({ method: "select", value }), "__remove__") });
+  try {
+    return { value: await work(), calls };
+  } finally {
+    selectRenderer({ mode: "json" });
+  }
+}
+
+test("dropping a stale binding pushes the project source, so its folder leaves the shared source", async () => {
+  const project = scaffold(["keep", "gone"]);
+  writeSurface(project, "keep");
+  writeSurface(project, "gone");
+  const fake = await fakeApi(unchanged);
+  await runPushPipeline(contextFor(fake.api), { promote: false, load: async () => frameworkFor(project) });
+  assert.ok(tracked(fake.bare).includes("paywalls/gone/config.ts"));
+
+  fs.rmSync(path.join(project.superwallDir, "paywalls/gone"), { recursive: true });
+  project.surfaces = [surfaceOf("keep")];
+  fake.calls.length = 0;
+  await removingStale(() =>
+    runPushPipeline({ ...contextFor(fake.api), interactive: true }, { promote: false, load: sameBuild(project) }),
+  );
+
+  assert.deepEqual(writes(fake), ["live", "history", "access"], "no version: only the project source moves");
+  assert.equal(readLock(project.superwallDir).paywalls.gone, undefined);
+  assert.ok(!tracked(fake.bare).some((file) => file.startsWith("paywalls/gone/")));
+  assert.equal(shownAt(fake.bare, "paywalls/keep/config.ts"), "keep\n");
+  assert.equal(JSON.parse(shownAt(fake.bare, "superwall.lock")).paywalls.gone, undefined);
+});
+
+test("a rename with no new build pushes the project source, so the old folder leaves the shared source", async () => {
+  const project = scaffold(["plus-upgrade"]);
+  writeSurface(project, "plus-upgrade");
+  const fake = await fakeApi(unchanged);
+  await runPushPipeline(contextFor(fake.api), { promote: false, load: async () => frameworkFor(project) });
+
+  fs.renameSync(path.join(project.superwallDir, "paywalls/plus-upgrade"), path.join(project.superwallDir, "paywalls/pro-upgrade"));
+  project.surfaces = [surfaceOf("pro-upgrade")];
+  fake.calls.length = 0;
+  await runPushPipeline(contextFor(fake.api), {
+    promote: false,
+    renames: ["plus-upgrade=pro-upgrade"],
+    load: sameBuild(project),
+  });
+
+  assert.ok(writes(fake).includes("access"));
+  const files = tracked(fake.bare);
+  assert.ok(!files.some((file) => file.startsWith("paywalls/plus-upgrade/")));
+  assert.equal(shownAt(fake.bare, "paywalls/pro-upgrade/config.ts"), "plus-upgrade\n");
+  assert.ok(JSON.parse(shownAt(fake.bare, "superwall.lock")).paywalls["pro-upgrade"]);
+});
+
+test("a rename with no new build lands its new folder even when another paywall pushed a version", async () => {
+  const project = scaffold(["a", "c"]);
+  writeSurface(project, "a");
+  writeSurface(project, "c");
+  const fake = await fakeApi(unchanged);
+  await runPushPipeline(contextFor(fake.api), { promote: false, load: async () => frameworkFor(project) });
+
+  fs.renameSync(path.join(project.superwallDir, "paywalls/a"), path.join(project.superwallDir, "paywalls/b"));
+  writeSurface(project, "c", "c changed\n");
+  project.surfaces = [surfaceOf("b"), surfaceOf("c")];
+  fake.calls.length = 0;
+  await runPushPipeline(contextFor(fake.api), {
+    promote: false,
+    renames: ["a=b"],
+    load: async () =>
+      frameworkFor(project, {
+        buildSnapshot: async (_project, surface) =>
+          built({ snapshotId: (surface.id === "c" ? "c" : "a").repeat(64) }),
+      }),
+  });
+
+  const files = tracked(fake.bare);
+  assert.ok(!files.some((file) => file.startsWith("paywalls/a/")));
+  assert.equal(shownAt(fake.bare, "paywalls/b/config.ts"), "a\n");
+  assert.equal(shownAt(fake.bare, "paywalls/c/config.ts"), "c changed\n");
+  const lock = JSON.parse(shownAt(fake.bare, "superwall.lock"));
+  assert.ok(lock.paywalls.b);
+  assert.equal(lock.paywalls.a, undefined);
+});
+
+test("a plain push with nothing dropped or renamed leaves the source alone", async () => {
+  const project = scaffold(["keep"]);
+  writeSurface(project, "keep");
+  const fake = await fakeApi(unchanged);
+
+  await runPushPipeline(contextFor(fake.api), { promote: false, load: sameBuild(project) });
+
+  assert.ok(!writes(fake).includes("access"));
+});
+
+test("dropping the only bound paywall warns that its folder stays in the shared source", async () => {
+  const project = scaffold(["gone"]);
+  writeSurface(project, "gone");
+  const fake = await fakeApi(unchanged);
+  await runPushPipeline(contextFor(fake.api), { promote: false, load: async () => frameworkFor(project) });
+
+  fs.rmSync(path.join(project.superwallDir, "paywalls/gone"), { recursive: true });
+  project.surfaces = [surfaceOf("fresh", "funnel")];
+  fake.calls.length = 0;
+  const { calls } = await removingStale(() =>
+    runPushPipeline(
+      { ...contextFor(fake.api), interactive: true },
+      { promote: false, existing: true, load: sameBuild(project) },
+    ),
+  );
+
+  assert.ok(!writes(fake).includes("access"));
+  assert.ok(
+    calls.some(
+      (call) => call.method === "warn" && /removed folders stay in the app's shared source/.test(String(call.value)),
+    ),
+  );
+  assert.ok(tracked(fake.bare).includes("paywalls/gone/config.ts"));
 });

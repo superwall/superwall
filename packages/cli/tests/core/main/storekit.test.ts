@@ -267,7 +267,7 @@ test("products storekit warns about each product it left out, by reason", async 
   assert.deepEqual(said(calls, "warn"), [
     "Left out 2 products not sold on the App Store: `play.pro:monthly`, `live:price_1:none`",
     "Left out 1 product with no price in Superwall: `unpriced`",
-    "Price `unpriced` in minor units (399 is 3.99) with `superwall products update n1 --price '{\"amount\":<amount>,\"currency\":\"USD\"}'`, then export again",
+    "Price `unpriced` with `superwall products update n1 --price <amount>` (such as 3.99), then export again",
     "Left out 1 product with no store identifier",
   ]);
 

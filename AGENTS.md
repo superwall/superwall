@@ -167,7 +167,13 @@ The stack, bottom to top — each layer depends only on the one below it:
     one file per concern (`products`, `checkout`, `presentation`,
     `background`, `insets`, `notifications`, `localization`). Push-time concerns (the
     settings wire, document attributes) live in the framework, not here.
-  - `src/localization/` — `locale.ts` (resolution), `catalog.ts` (`t()`),
+  - `src/localization/` — `locale.ts` (resolution), `catalog.ts` (`t()`;
+    `lookupMessage` accepts nested `{ sale: { title } }`, flat dotted
+    `"sale.title"` and mixes, trying the longest joined key at each level
+    first, own properties only, so a flat key wins over a nested one),
+    `direction.ts` (`localeDirection`: `Intl.Locale` text info, else a list
+    of right-to-left languages and scripts; the only such list, the checkout
+    hint uses it too; `languageTag` turns `_` into `-`),
     `periods.ts` (the editor's period translation table from
     `pwn/packages/schema/src/editor/swschema/products/localizations.ts`,
     copied verbatim; its lookup code is the editor's, trimmed of unreachable
@@ -358,9 +364,9 @@ The stack, bottom to top — each layer depends only on the one below it:
       `usePurchase().purchase()` with the form's callbacks, so the studio
       host answers it in its purchase toast. A project never
       installs Stripe. Every form purchase carries the shopper's email, as
-      the sheet and Apple Pay do: the `email` prop, the payment method's,
-      the wired `LinkAuthenticationElement.tsx`'s, the wallet's
-      (`emailRequired`) or the user's `email` attribute; a card with none is
+      the sheet and Apple Pay do, first of: the `email` prop, the wired
+      `LinkAuthenticationElement.tsx`'s, the user's `email` attribute, the
+      payment method's or the wallet's (`emailRequired`); a card with none is
       `incomplete` (`email_required`) before any purchase starts, and a form
       with no email source at all warns once when it is ready. Stripe's
       separate card fields (`CardElement`, `CardNumberElement`…) pay through
@@ -483,7 +489,11 @@ next, answered)` (`navigation/replay.ts`) is the stack for a flow: it walks
     scroll, presentation — rendered into the HTML and reasserted by the
     provider) and `hostAttributes` (live, from the device the host reports —
     platform, idiom, cutout — stamped by the provider, absent when the host
-    has said nothing, never guessed).
+    has said nothing, never guessed). The provider also sets `lang` and
+    `dir` on `<html>` from the active locale (`snapshot.locale`, so the
+    device locale, `setLocale` and the studio's Locale picker), with
+    `languageTag` and `localeDirection` from the runtime; paywalls style with
+    logical CSS properties and never set `dir` themselves.
   - `src/device.ts` — what the framework knows about devices from the
     variables a host sends: `platformOf`, `idiomOf`, `cutoutOf` (the iPhone
     model tables). The checkout sheet's corner radius and the inset floors
@@ -527,7 +537,11 @@ next, answered)` (`navigation/replay.ts`) is the stack for a flow: it walks
     Stripe products and custom store ones, those whose only store in the
     `stores` the CLI passes is `custom`; App Store and Play Store prices come
     from the device), `settings.ts` turns `config.ts` into the version's
-    settings wire (`paywallSettingsOf`)
+    settings wire (`paywallSettingsOf`), `messages.ts` adds a build warning
+    for each dotted string-literal `t("a.b")` in the surface's folder that
+    the default locale's merged catalog lacks (literal copy and runtime keys
+    are never flagged; a catalog that cannot be loaded gets one warning
+    saying its keys were not checked, instead of the missing-key lines)
   - `src/preview/` — `superwall/preview`: serving surfaces locally the way
     the runtime serves published snapshots — `server.ts` (vite; studio dist,
     project payload, surface previews, the `/device/manifest.json` the iOS

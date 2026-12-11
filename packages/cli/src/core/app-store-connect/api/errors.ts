@@ -14,13 +14,24 @@ export function statusOf(error: unknown): number | undefined {
   return error instanceof ApiError || error instanceof AscRequestError ? error.status : undefined;
 }
 
-function describeEntry(entry: Record<string, unknown>): string {
+function summarize(entry: Record<string, unknown>): string {
   const code = typeof entry.code === "string" && entry.code ? entry.code : undefined;
   const text = typeof entry.detail === "string" && entry.detail ? entry.detail : typeof entry.title === "string" && entry.title ? entry.title : undefined;
   const source = isRecord(entry.source) ? entry.source : {};
   const where = typeof source.pointer === "string" ? source.pointer : typeof source.parameter === "string" ? source.parameter : undefined;
   const head = [code, text].filter(Boolean).join(": ");
-  return `  • ${head}${where ? ` (${where})` : ""}`;
+  return `${head}${where ? ` (${where})` : ""}`;
+}
+
+function describeAssociated(entry: Record<string, unknown>): string[] {
+  const associated = isRecord(entry.meta) && isRecord(entry.meta.associatedErrors) ? entry.meta.associatedErrors : {};
+  return Object.entries(associated).flatMap(([path, list]) =>
+    Array.isArray(list) ? list.filter(isRecord).map((nested) => `    ↳ ${path}: ${summarize(nested)}`) : [],
+  );
+}
+
+function describeEntry(entry: Record<string, unknown>): string {
+  return [`  • ${summarize(entry)}`, ...describeAssociated(entry)].join("\n");
 }
 
 export function describeAppleError(error: ApiError): string | undefined {

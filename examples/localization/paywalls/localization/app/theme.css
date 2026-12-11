@@ -253,11 +253,11 @@ button,
   }
 }
 
-/* iOS close: a small circle at the top-right, 44px to the finger. */
+/* iOS close: a small circle at the top end (right, or left in a right-to-left locale), 44px to the finger. */
 .close {
   position: absolute;
   top: 4px;
-  right: 10px;
+  inset-inline-end: 10px;
   z-index: 10;
   display: flex;
   width: 44px;
@@ -334,12 +334,12 @@ button,
   }
 }
 
-/* The top row of the page: the locale chip on the left, air on the right for the layout's close. */
+/* The top row of the page: the locale chip at the start, air at the end for the layout's close. */
 .bar {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding-right: 56px;
+  padding-inline-end: 56px;
 }
 
 /* The device locale as `useTranslation()` reports it — a code chip, shown verbatim (`en`, `pt-BR`). */
@@ -356,7 +356,7 @@ button,
 /* The studio hint: a panel with the accent as a rail on its edge, never as a fill. */
 .note {
   border: 1px solid var(--border);
-  border-left: 2px solid var(--accent);
+  border-inline-start: 2px solid var(--accent);
   border-radius: var(--radius);
   background: var(--surface);
   padding: 12px 14px;

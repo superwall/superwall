@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type {
   AppScheme,
@@ -133,7 +133,13 @@ export interface Framework {
   ): Promise<BuiltSnapshot>;
   startPreviewServer(
     roots: string | readonly string[],
-    options: { port: number; host?: string; platformStylesheet?: string; studio?: StudioActions },
+    options: {
+      port: number;
+      host?: string;
+      platformStylesheet?: string;
+      studio?: StudioActions;
+      onProjectChange?: (root: string) => Promise<void>;
+    },
   ): Promise<PreviewServerHandle>;
   studioProject?(root: string): Promise<{
     surfaces: {
@@ -142,6 +148,7 @@ export interface Framework {
       products: Record<string, string>;
       productIds?: Record<string, string[]>;
       platforms?: string[];
+      configFailed?: boolean;
     }[];
   }>;
 }
@@ -174,12 +181,88 @@ export class FrameworkNotFoundError extends Error {
   }
 }
 
+const ESBUILD_STOPPED = "The service was stopped";
+
+type EsbuildInstall = { dir: string; version: string; binaryVersion: string | undefined };
+
+function readVersion(manifest: string): string {
+  const { version } = JSON.parse(readFileSync(manifest, "utf8")) as { version?: unknown };
+  return typeof version === "string" ? version : "(unknown version)";
+}
+
+function esbuildInstall(frameworkDir: string, binaryPackage: string): EsbuildInstall | undefined {
+  try {
+    const tsx = createRequire(join(frameworkDir, "package.json")).resolve("tsx/package.json");
+    const manifest = createRequire(tsx).resolve("esbuild/package.json");
+    let binaryVersion: string | undefined;
+    try {
+      binaryVersion = readVersion(createRequire(manifest).resolve(`${binaryPackage}/package.json`));
+    } catch {
+      binaryVersion = undefined;
+    }
+    return { dir: dirname(manifest), version: readVersion(manifest), binaryVersion };
+  } catch {
+    return undefined;
+  }
+}
+
+function installRoot(frameworkDir: string): string | undefined {
+  for (let current = frameworkDir; dirname(current) !== current; current = dirname(current)) {
+    if (basename(current) !== "node_modules") continue;
+    const store = dirname(dirname(current));
+    return [".pnpm", ".bun"].includes(basename(store)) ? dirname(store) : current;
+  }
+  return undefined;
+}
+
+function stopCause(esbuild: EsbuildInstall | undefined, binaryPackage: string): string {
+  const override = process.env.ESBUILD_BINARY_PATH;
+  if (override) {
+    return `ESBUILD_BINARY_PATH is set, so tsx ran ${override} instead of the installed esbuild binary: unset it or point it at a working one.`;
+  }
+  if (esbuild === undefined) return "The CLI couldn't find the esbuild the project's tsx loads.";
+  if (esbuild.binaryVersion === undefined) {
+    return `esbuild ${esbuild.version} is installed without its binary package, ${binaryPackage}.`;
+  }
+  if (esbuild.binaryVersion !== esbuild.version) {
+    return `esbuild ${esbuild.version} is installed with ${binaryPackage} ${esbuild.binaryVersion}: the two must be the same version.`;
+  }
+  return `esbuild and ${binaryPackage} are both ${esbuild.version}, so the binary was most likely stopped from running, for example by a sandbox.`;
+}
+
+export class FrameworkLoadError extends Error {
+  constructor(frameworkDir: string, reason: string) {
+    const binaryPackage = `@esbuild/${process.platform}-${process.arch}`;
+    const esbuild = esbuildInstall(frameworkDir, binaryPackage);
+    const root = installRoot(frameworkDir);
+    super(
+      `The TypeScript loader (esbuild, run through tsx) couldn't start, so the superwall framework didn't load: ${reason}\n` +
+        `${stopCause(esbuild, binaryPackage)}\n` +
+        (root === undefined
+          ? `superwall was loaded from ${frameworkDir}, outside any node_modules: reinstall the dependencies of the project that links it.\n`
+          : `Reinstall the dependencies superwall was loaded from: delete ${root} and run the install again in ${dirname(root)} (\`npm install\`, \`bun install\`, …).\n`) +
+        `Running inside a sandbox? It must allow running node_modules/${binaryPackage}/bin/esbuild.\n` +
+        `Node ${process.version}` +
+        (esbuild === undefined
+          ? "."
+          : `; esbuild ${esbuild.version} at ${esbuild.dir}, binary from ${binaryPackage}${esbuild.binaryVersion === undefined ? " (not installed)" : ` ${esbuild.binaryVersion}`}.`),
+    );
+  }
+}
+
 async function importSubpath(
   packageDir: string,
   subpath: string,
 ): Promise<Record<string, unknown>> {
   const require = createRequire(join(packageDir, "package.json"));
-  return import(pathToFileURL(require.resolve(subpath)).href);
+  try {
+    return await import(pathToFileURL(require.resolve(subpath)).href);
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith(ESBUILD_STOPPED)) {
+      throw new FrameworkLoadError(packageDir, error.message);
+    }
+    throw error;
+  }
 }
 
 function fn<T>(mod: Record<string, unknown>, name: string, subpath: string): T {

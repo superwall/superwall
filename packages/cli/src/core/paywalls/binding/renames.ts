@@ -1,3 +1,4 @@
+import { surfaceKey } from "@/core/paywalls/binding/targets";
 import type { FrameworkSurface } from "@/core/paywalls/project/framework";
 import {
   describeBindings,
@@ -77,7 +78,8 @@ function unresolvedError(
       ),
       "",
       "If one of these paywalls is genuinely gone, remove its entry from",
-      "superwall.lock by hand and run again.",
+      "superwall.lock by hand and run `superwall push --source`, which also",
+      "removes its folder from the app's shared source.",
       "",
       "Refusing to create — the bound paywalls are what production serves.",
     ].join("\n"),
@@ -87,6 +89,9 @@ function unresolvedError(
 export async function resolveRenames(input: {
   superwallDir: string;
   surfaces: readonly FrameworkSurface[];
+  selected?: readonly FrameworkSurface[];
+  platforms?: readonly string[];
+  existing?: boolean;
   declared?: readonly RenameDeclaration[];
   choose?: RenameChoice;
   chooseStale?: StaleChoice;
@@ -107,6 +112,12 @@ export async function resolveRenames(input: {
       if (!(surface.id in section)) newcomers.push(surface);
     }
   }
+
+  const platforms = input.platforms;
+  const selected = new Set((input.selected ?? input.surfaces).map(surfaceKey));
+  const inScope = (orphan: RenameOrphan): boolean =>
+    platforms === undefined ||
+    Object.keys(orphan.bindings).some((platform) => platforms.includes(platform));
 
   const renamed: RenamePair[] = [];
   const rebind = (orphan: RenameOrphan, newcomer: FrameworkSurface) => {
@@ -142,8 +153,9 @@ export async function resolveRenames(input: {
     rebind(orphan, newcomer);
   }
 
-  for (const newcomer of [...newcomers]) {
-    const candidates = orphans.filter((orphan) => orphan.kind === newcomer.kind);
+  for (const newcomer of input.existing ? [] : [...newcomers]) {
+    if (!selected.has(surfaceKey(newcomer))) continue;
+    const candidates = orphans.filter((orphan) => orphan.kind === newcomer.kind && inScope(orphan));
     if (candidates.length === 0) continue;
     if (!input.choose) {
       throw unresolvedError(candidates, [newcomer]);
@@ -162,10 +174,12 @@ export async function resolveRenames(input: {
   const kept: RenameOrphan[] = [];
 
   for (const orphan of orphans) {
+    if (!inScope(orphan)) continue;
     if (!input.chooseStale) {
       input.notice?.(
         `\`${orphan.id}\` is still bound to ${describeBindings(orphan.bindings)} but no longer exists on ` +
-          `disk — remove it from superwall.lock if that paywall is gone.`,
+          `disk — if that paywall is gone, remove it from superwall.lock and run \`superwall push --source\` ` +
+          `to remove its folder from the app's shared source.`,
       );
       kept.push(orphan);
       continue;

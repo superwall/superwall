@@ -48,7 +48,8 @@ says otherwise.
 **The shopper's email is required.** The subscription's Stripe customer
 needs it for the receipt, redemption and the billing portal.
 `LinkAuthenticationElement` collects it (and signs Link shoppers in), filled
-in when the paywall already knows the user's `email` attribute; a wallet in
+in when the paywall already knows the user's `email` attribute, or learns it
+later while the shopper hasn't typed yet; a wallet in
 `ExpressCheckoutElement` always asks for it. Without either, `submit()`
 returns `incomplete` with an `email_required` error and charges nothing.
 

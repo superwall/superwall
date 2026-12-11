@@ -98,7 +98,7 @@ async function fakeApi(options: { conflicts?: number; status?: number; stall?: b
       host: `http://127.0.0.1:${port}`,
       createdAt: new Date().toISOString(),
     },
-    options.stall ? { timeoutMs: 300 } : {},
+    options.stall ? { timeoutMs: 1500 } : {},
   );
   return fake;
 }
@@ -176,7 +176,7 @@ test("a transient link failure retries only the link, never the push", async () 
 test("a link the API never answers is sent once, since it may have landed", async () => {
   const fake = await fakeApi({ stall: true });
 
-  await assert.rejects(pushSource(input(fake)), /didn't answer within 0\.3s/);
+  await assert.rejects(pushSource(input(fake)), /didn't answer within 1\.5s/);
   assert.deepEqual(fake.calls, ["access", "link"]);
 });
 

@@ -71,3 +71,51 @@ test("declared effects determine safety even when HTTP methods or names suggest 
   }, {});
   assert.deepEqual(operations.map((operation) => operation.effect), ["read", "destructive"]);
 });
+
+const describedPaths = async (owner: Resource) => {
+  const tools = await listResourceTools(owner, {});
+  return new Map(tools.map((tool) => [
+    tool.words.join(" "),
+    Object.fromEntries(Object.entries(tool.input.properties).map(([name, schema]) => [name, schema.description])),
+  ]));
+};
+
+test("a nested operation describes id as its owner's and every other path param by name", async () => {
+  const campaigns = await describedPaths({
+    name: "campaigns",
+    summary: "Campaigns",
+    operations: [{ name: "get", summary: "One", effect: "read", method: "GET", path: "/v2/campaigns/{id}" }],
+    nested: [{
+      name: "variants",
+      summary: "Variants",
+      operations: [
+        { name: "weights", summary: "Weights", effect: "write", method: "PUT", path: "/v2/campaigns/{id}/audiences/{audience_id}/weights" },
+        { name: "delete", summary: "Delete", effect: "destructive", method: "DELETE", path: "/v2/campaigns/{id}/audiences/{audience_id}/variants/{variant_id}" },
+      ],
+    }],
+  });
+  assert.deepEqual(campaigns.get("variants weights"), { id: "The campaign's id", audience_id: "The audience's id" });
+  assert.deepEqual(campaigns.get("variants delete"), { id: "The campaign's id", audience_id: "The audience's id", variant_id: "The variant's id" });
+  assert.deepEqual(campaigns.get("get"), { id: "The campaign's id" });
+
+  const entitlements = await describedPaths({
+    name: "entitlements",
+    summary: "Entitlements",
+    operations: [],
+    nested: [{
+      name: "grants",
+      summary: "Grants",
+      operations: [{ name: "delete", summary: "Delete", effect: "destructive", method: "DELETE", path: "/v2/entitlements/{id}/grants/{grant_id}" }],
+    }],
+  });
+  assert.deepEqual(entitlements.get("grants delete"), { id: "The entitlement's id", grant_id: "The grant's id" });
+});
+
+test("an app user id is described as the user's app user ID", async () => {
+  const users = await describedPaths({
+    name: "users",
+    summary: "Users",
+    operations: [{ name: "aliases", summary: "Aliases", effect: "read", method: "GET", path: "/v3/users/{app_user_id}/aliases" }],
+  });
+  assert.equal(users.get("aliases")?.app_user_id, "The user's app user ID");
+});

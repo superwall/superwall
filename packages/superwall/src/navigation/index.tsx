@@ -9,7 +9,7 @@ import {
 } from "@superwall/runtime";
 import { readTeleportBoot, seedTeleportUrl } from "../checkout/teleport/boot";
 import { teleportFor } from "../checkout/teleport/flow";
-import { restoreTeleportQuery } from "../checkout/teleport/page";
+import { restoreTeleportSession } from "../checkout/teleport/page";
 import {
   leavesInlineTeleport,
   provideInlineRouter,
@@ -21,7 +21,7 @@ import { flowQuery } from "../checkout/teleport/teleporter";
 import { useHostStateArrived, useSuperwallSession } from "../provider/context";
 import {
   freeze,
-  longestAnimationMs,
+  remainingAnimationMs,
   stillness,
   thaw,
   TRANSITION_CAP,
@@ -160,6 +160,7 @@ type Nav = {
   transition?: Transition;
   sync: QueryHistory | "skip";
   hold?: boolean;
+  interrupted?: boolean;
   /** The `reset` this state came from; page views wait for the latest one to commit. */
   reset?: number;
 };
@@ -322,6 +323,7 @@ const Router = ({
   const layers = React.useRef<HTMLDivElement>(null);
   const resets = React.useRef(0);
   const landing = React.useRef<number | undefined>(undefined);
+  const inTransition = React.useRef(false);
 
   const top = entries[entries.length - 1];
 
@@ -347,6 +349,7 @@ const Router = ({
         return;
       }
       const key = nextKey.current++;
+      const interrupted = inTransition.current;
       landing.current = undefined;
       freeze(layers.current);
       setNav((current) => {
@@ -359,6 +362,7 @@ const Router = ({
               : current.entries[current.entries.length - 1],
           direction: "forward",
           sync: keep === undefined ? "push" : "replace",
+          interrupted,
         };
       });
     };
@@ -465,7 +469,6 @@ const Router = ({
     };
   }, [session]);
 
-  const inTransition = React.useRef(false);
   React.useEffect(
     () =>
       session.on("back_button_input", () => {
@@ -501,17 +504,24 @@ const Router = ({
     const boot = readTeleportBoot();
     if (!boot?.loadSession) return;
     let pending = true;
+    let mounted = true;
+    let stopFilling: (() => void) | undefined;
     const load = () => {
       const key = session.getSnapshot().device.publicApiKey;
       if (!pending || typeof key !== "string" || key === "") return;
       pending = false;
-      void restoreTeleportQuery(boot, key, store);
+      void restoreTeleportSession(boot, key, store, session).then((stop) => {
+        if (mounted) stopFilling = stop;
+        else stop();
+      });
     };
     const unsubscribe = session.subscribe(load);
     load();
     return () => {
       pending = false;
+      mounted = false;
       unsubscribe();
+      stopFilling?.();
     };
   }, [session, store]);
 
@@ -630,16 +640,28 @@ const Router = ({
       return;
     }
 
-    const measured = longestAnimationMs(container);
-    const timer = setTimeout(done, Math.min(measured || TRANSITION_MS, TRANSITION_CAP));
-    return () => clearTimeout(timer);
+    const started = performance.now();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const frame = requestAnimationFrame(() => {
+      const elapsed = performance.now() - started;
+      const remaining = remainingAnimationMs(container) ?? TRANSITION_MS - elapsed;
+      timer = setTimeout(done, Math.max(0, Math.min(remaining, TRANSITION_CAP - elapsed)));
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+    };
   }, [movement, settled, moving, hold, session]);
 
   const phaseOf = (state: LayerState): string | undefined => {
     if (settled) return undefined;
     if (state === "active") return direction === "back" ? "return" : "enter";
     if (state === "exiting") return direction === "back" ? "leave" : "recede";
-    if (state === "behind") return direction === "forward" ? "recede" : undefined;
+    if (state === "behind") {
+      return direction === "forward" && !(exiting && moving === "push" && !nav.interrupted)
+        ? "recede"
+        : undefined;
+    }
     return undefined;
   };
 
@@ -674,10 +696,16 @@ const Router = ({
 
   const stack = (
     <div ref={layers} data-sw-routes="" style={layerStyle}>
-      {entries.map((entry, index) => render(entry, stateOf(index), index + 1))}
-      {exiting && !settled
-        ? render(exiting, "exiting", direction === "back" ? entries.length + 1 : entries.length - 1)
-        : null}
+      {[
+        ...entries.map((entry, index) => render(entry, stateOf(index), index + 1)),
+        exiting && !settled
+          ? render(
+              exiting,
+              "exiting",
+              direction === "back" ? entries.length + 1 : entries.length - 1,
+            )
+          : null,
+      ]}
     </div>
   );
 

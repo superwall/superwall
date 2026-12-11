@@ -1,3 +1,4 @@
+import { localeDirection } from "@superwall/runtime";
 import { stillness } from "../../navigation/animation";
 import { createPageDim, pinToViewport } from "../pageDim";
 import { FOOTER_BRAND, STATUS_MARKS, SUPERWALL_LOGO_PATHS, TELEPORT_SCREEN_CSS } from "./styles";
@@ -302,8 +303,6 @@ const ARROW_HEAD_ANGLE = Math.PI / 4;
 const ARROW_STROKE = 3;
 const CAPTION_MARGIN = 24;
 
-const RTL_SYSTEM_LANGUAGES = new Set<string | undefined>(["ar", "he", "fa", "ur"]);
-
 const OTHER_IOS_BROWSERS = /\b(CriOS|FxiOS|EdgiOS|OPiOS|OPT|GSA|DuckDuckGo|Brave|YaBrowser|Arc)\//;
 
 export const promptsLikeSafari = (userAgent: string): boolean =>
@@ -318,8 +317,7 @@ export const openButtonAnchor = (
   view: PromptView,
 ): { x: number; y: number; side: "ltr" | "rtl" } | undefined => {
   if (view.screenWidth > WIDEST_PHONE || view.innerWidth > view.innerHeight) return undefined;
-  const [language] = view.language.toLowerCase().split("-");
-  const side = RTL_SYSTEM_LANGUAGES.has(language) ? "rtl" : "ltr";
+  const side = localeDirection(view.language);
   const x = side === "rtl" ? OPEN_CENTER_INSET : view.innerWidth - OPEN_CENTER_INSET;
   const major = safariMajor(view.userAgent);
   if (major !== undefined && major < FIRST_GLASS_SAFARI) {

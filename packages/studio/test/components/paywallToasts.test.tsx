@@ -359,6 +359,51 @@ describe("the events that get their own icon", () => {
     expect(await screen.findByText("user_attribute_updated")).toBeDefined();
   });
 
+  it("hands an attribute change to whoever keeps the written attributes", async () => {
+    const written = vi.fn();
+    const delegate = createStudioDelegate(undefined, undefined, undefined, written);
+    render(<PaywallToasts surfaceKey="a/pro" />);
+
+    await act(async () => {
+      delegate.event({
+        event_name: "user_attribute_updated",
+        attributes: [
+          { key: "onboarding_focus", value: "sleep" },
+          { key: "answered", value: "2" },
+        ],
+      });
+      delegate.event({ event_name: "close" });
+    });
+
+    expect(written).toHaveBeenCalledTimes(1);
+    expect(written).toHaveBeenCalledWith({ onboarding_focus: "sleep", answered: "2" });
+    expect(await screen.findByText("user_attribute_updated")).toBeDefined();
+  });
+
+  it("calls the latest attribute callback a hook-made delegate is given", async () => {
+    const first = vi.fn();
+    const second = vi.fn();
+    let delegate: HostDelegate | undefined;
+    const Probe = ({ onWrite }: { onWrite: (attributes: Record<string, unknown>) => void }) => {
+      delegate = useStudioDelegate(undefined, undefined, undefined, onWrite);
+      return null;
+    };
+    const { rerender } = render(<Probe onWrite={first} />);
+    const kept = delegate;
+    rerender(<Probe onWrite={second} />);
+    expect(delegate).toBe(kept);
+
+    await act(async () => {
+      delegate?.event({
+        event_name: "user_attribute_updated",
+        attributes: [{ key: "plan", value: "pro" }],
+      });
+    });
+
+    expect(first).not.toHaveBeenCalled();
+    expect(second).toHaveBeenCalledWith({ plan: "pro" });
+  });
+
   it("still reports an event it has no icon for", async () => {
     const delegate = mount();
 
