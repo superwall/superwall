@@ -140,23 +140,27 @@ export async function runSandboxCreate(
     pickApplication: ctx.interactive ? pickApplicationOption : undefined,
   });
   const projectId = await productionProjectId(ctx.api, apps);
+  let adopted = false;
   const sandbox = await createSandbox(ctx.api, projectId, name).catch(async (error: unknown) => {
     if (!(error instanceof ApiError) || error.status !== 409) throw error;
     const existing = (await listSandboxes(ctx.api, projectId)).find(
       (candidate) => candidate.name === name,
     );
     if (existing === undefined) throw error;
+    adopted = true;
     return existing;
   });
   const state = sandboxState(sandbox, apps);
   writeSandbox(superwallDir, name, state);
 
   if (ctx.json) {
-    ctx.output.data({ name, created: true, ...state });
+    ctx.output.data({ name, created: !adopted, ...state });
     return;
   }
   ctx.ui.success(
-    `Created sandbox "${name}": a copy of the project's apps, products, paywalls and campaigns.`,
+    adopted
+      ? `Sandbox "${name}" already existed on Superwall; it is now recorded in superwall.lock.`
+      : `Created sandbox "${name}": a copy of the project's apps, products, paywalls and campaigns.`,
   );
   ctx.ui.list({ items: appLines(state).map((label) => ({ label })) });
   ctx.ui.info(
