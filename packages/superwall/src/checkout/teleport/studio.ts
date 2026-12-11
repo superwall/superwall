@@ -27,7 +27,7 @@ export type InlineRouter = {
   back: (count: number) => void;
 };
 
-export const STUDIO_APP_LINK = "superwall-studio://teleport";
+export const STUDIO_APP_LINK = "app-preview://teleport";
 
 export const STUDIO_RETURN_LINK_KEY = "sw_return_link";
 
