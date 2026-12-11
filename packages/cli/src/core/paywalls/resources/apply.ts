@@ -228,6 +228,7 @@ async function createCampaignRemote(
     definition: CampaignDefinitionShape;
     applicationId: string;
     paywallOf: PaywallOf;
+    onCreated?: (state: { remoteId: string; audiences: Record<string, string> }) => void;
   },
 ): Promise<{ remoteId: string; audiences: Record<string, string> }> {
   const { definition } = input;
@@ -255,7 +256,11 @@ async function createCampaignRemote(
         `Superwall sent no id for audience "${audience.id}" of campaign "${input.id}".`,
       );
     audiences[audience.id] = id;
+  }
+  input.onCreated?.({ remoteId, audiences });
+  for (const [index, audience] of definition.audiences.entries()) {
     if (audience.frequencyLimit !== undefined) {
+      const id = audiences[audience.id];
       await api.patch(`/v2/campaigns/${remoteId}/audiences/${id}`, {
         frequency_limit: frequencyBody(audience.frequencyLimit),
       });
@@ -498,7 +503,20 @@ export async function pushCampaigns(
           if (!(error instanceof CampaignGone)) throw error;
         }
       }
-      const created = await createCampaignRemote(api, { id, definition, applicationId, paywallOf });
+      const created = await createCampaignRemote(api, {
+        id,
+        definition,
+        applicationId,
+        paywallOf,
+        onCreated: (state) =>
+          writeCampaignState(
+            input.superwallDir,
+            id,
+            platform,
+            { id: state.remoteId, audiences: state.audiences, digest: "" },
+            input.sandbox,
+          ),
+      });
       writeCampaignState(
         input.superwallDir,
         id,
