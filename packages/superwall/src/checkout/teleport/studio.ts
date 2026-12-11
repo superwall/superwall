@@ -297,18 +297,19 @@ export const createStudioTeleporter = (paywall: TeleportSession): AppTeleport =>
         return Promise.resolve("failed");
       }
       router.check(target);
-      let half: WebHalf | undefined;
-      const outcome = new Promise<TeleportOutcome>((resolve) => {
-        half = web = {
-          depth: depth + 1,
-          settle: resolve,
-          ...(request.attempt === undefined ? {} : { attempt: request.attempt }),
-          ...(request.productReference === undefined
-            ? {}
-            : { productReference: request.productReference }),
-        };
+      let outcome!: Promise<TeleportOutcome>;
+      const half: WebHalf = (web = {
+        depth: depth + 1,
+        settle: () => {},
+        ...(request.attempt === undefined ? {} : { attempt: request.attempt }),
+        ...(request.productReference === undefined
+          ? {}
+          : { productReference: request.productReference }),
       });
-      if (half !== undefined) webDepths.set(paywall, half.depth);
+      outcome = new Promise<TeleportOutcome>((resolve) => {
+        half.settle = resolve;
+      });
+      webDepths.set(paywall, half.depth);
       paywall.postMessage({
         event_name: "open_url_external",
         url: studioTeleportUrl(target, request.productReference),
