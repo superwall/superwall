@@ -174,7 +174,12 @@ The repository is the version store; Superwall mirrors it, not a second git.
   `superwall deploy [--dry-run] [--json] [--yes]` (the platform's sandbox diff,
   refused on conflicts, confirmed, merged with the git revision, lock moved to
   production's ids). The platform copies, diffs and merges; the CLI has no
-  fallback. `examples/setup-as-code` is the reference.
+  fallback. A new sandbox holds the platform's copy of production's products and
+  campaigns, so `push` adopts a live product (by identifier) or campaign (by name
+  or shared placement) instead of creating a duplicate. A project whose files fail
+  validation makes `push` refuse in a sandbox. `deploy` runs on the branch's
+  sandbox; in CI after a merge the branch is `main`, so pass `--sandbox <name>` and
+  commit the rewritten `superwall.lock` yourself. `examples/setup-as-code` is the reference.
 
 ## Repository layout
 

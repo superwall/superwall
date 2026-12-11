@@ -10,9 +10,8 @@ import {
 } from "@/core/api/resources";
 import { PLATFORMS, platformFor, resolveApps } from "@/core/paywalls/binding/apps";
 import { pickApplicationOption } from "@/core/paywalls/pickers/application";
-import { resolveProjectDir } from "@/core/paywalls/pipeline/selection";
 import { currentBranch } from "@/core/paywalls/project/branch";
-import { resolveFramework } from "@/core/paywalls/project/framework";
+import { locateSuperwallDir } from "@/core/paywalls/project/locate";
 import { readLock, removeSandbox, writeSandbox, type SandboxState } from "@/core/paywalls/project/lock";
 
 export class SandboxError extends Error {}
@@ -20,12 +19,6 @@ export class SandboxError extends Error {}
 export interface SandboxSeams {
   superwallDir?: (dir: string | undefined) => Promise<string>;
   branch?: (dir: string) => Promise<string | undefined>;
-}
-
-async function locateSuperwallDir(dir: string | undefined): Promise<string> {
-  const root = resolveProjectDir(dir);
-  const framework = await resolveFramework(root);
-  return framework.discoverProject(root).superwallDir;
 }
 
 async function nameOf(given: string | undefined, superwallDir: string, seams: SandboxSeams): Promise<string> {

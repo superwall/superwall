@@ -722,12 +722,11 @@ export async function getSandboxDiff(api: SuperwallApi, sandboxId: string): Prom
 export async function deploySandbox(
   api: SuperwallApi,
   sandboxId: string,
-  input: { revision: string; commit?: string; message?: string },
+  input: { revision: string; source?: { commit: string; branch: string } },
 ): Promise<SandboxDeployment> {
   const body = await api.post<Row>(`/v2/sandboxes/${encodeURIComponent(sandboxId)}/deploy`, {
     revision: input.revision,
-    ...(input.commit === undefined ? {} : { commit: input.commit }),
-    ...(input.message === undefined ? {} : { message: input.message }),
+    ...(input.source === undefined ? {} : { source: input.source }),
   });
   const rows = isRecord(body) && Array.isArray(body.mapping) ? body.mapping : [];
   const mapping = rows.map((row): SandboxMapping => {

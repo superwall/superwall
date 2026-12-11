@@ -43,6 +43,12 @@ test("outside a git repository there is no branch", async () => {
   assert.equal(await currentBranch(repo(), {}), undefined);
 });
 
+test("a broken git setup is an error, never \"no branch\"", async () => {
+  const dir = repo("main");
+  fs.writeFileSync(path.join(dir, ".git", "config"), "[core\n  broken");
+  await assert.rejects(() => currentBranch(dir, {}));
+});
+
 const sandbox = (id: string): SandboxState => ({ id, projectId: "70", apps: {}, keys: {}, paywalls: {}, funnels: {} });
 
 const lock = (sandboxes?: Record<string, SandboxState>): LockFile => ({

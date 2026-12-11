@@ -3,9 +3,9 @@ import { promisify } from "node:util";
 import type { CommandContext } from "@/program/command";
 import { ApiError } from "@/core/api/client";
 import { deploySandbox, getSandboxDiff, type SandboxDeployment, type SandboxDiff } from "@/core/api/resources";
-import { resolveProjectDir } from "@/core/paywalls/pipeline/selection";
 import { currentBranch, sandboxFor } from "@/core/paywalls/project/branch";
-import { resolveFramework } from "@/core/paywalls/project/framework";
+import { gitHasNoAnswer } from "@/core/paywalls/project/git";
+import { locateSuperwallDir } from "@/core/paywalls/project/locate";
 import {
   readLock,
   writeLock,
@@ -24,7 +24,6 @@ export interface DeployInput {
   sandbox?: string;
   dryRun: boolean;
   yes: boolean;
-  message?: string;
 }
 
 export interface DeploySeams {
@@ -33,19 +32,12 @@ export interface DeploySeams {
   head?: (dir: string) => Promise<string | undefined>;
 }
 
-async function locateSuperwallDir(dir: string | undefined): Promise<string> {
-  const root = resolveProjectDir(dir);
-  const framework = await resolveFramework(root);
-  return framework.discoverProject(root).superwallDir;
-}
-
 async function headRevision(dir: string): Promise<string | undefined> {
   try {
     const { stdout } = await run("git", ["rev-parse", "HEAD"], { cwd: dir });
     return stdout.trim() || undefined;
   } catch (error) {
-    const code = (error as { code?: unknown } | null)?.code;
-    if (typeof code === "number" || code === "ENOENT") return undefined;
+    if (gitHasNoAnswer(error, [/ambiguous argument 'HEAD'/, /unknown revision/])) return undefined;
     throw error;
   }
 }
@@ -192,8 +184,7 @@ export async function runDeploy(
   const commit = await (seams.head ?? headRevision)(superwallDir);
   const deployment = await deploySandbox(ctx.api, sandbox.id, {
     revision: diff.revision,
-    ...(commit === undefined ? {} : { commit }),
-    ...(input.message === undefined ? {} : { message: input.message }),
+    ...(commit === undefined ? {} : { source: { commit, branch: (await (seams.branch ?? currentBranch)(superwallDir)) ?? name } }),
   }).catch((error: unknown) => {
     if (error instanceof ApiError && (error.status === 409 || error.status === 412)) {
       throw new DeployError(

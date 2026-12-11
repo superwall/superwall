@@ -154,7 +154,7 @@ describe("validateResources", () => {
       valid({
         audiences: [
           "nope",
-          audience({ id: "Bad Id", name: "", enabled: 1, optimization: "best", frequencyLimit: 0 }),
+          audience({ id: "Bad Id", name: "", enabled: 1, optimization: "best", frequencyLimit: 101 }),
           audience({ id: "dup" }),
           audience({ id: "dup" }),
           audience({ id: "none", variants: [] }),
@@ -184,7 +184,7 @@ describe("validateResources", () => {
         '  - audience "Bad Id" name must be text',
         '  - audience "Bad Id" enabled must be true or false',
         '  - audience "Bad Id" optimization must be "none" or "ucb1_bandit"',
-        '  - audience "Bad Id" frequencyLimit must be a whole number of 1 or more',
+        '  - audience "Bad Id" frequencyLimit must be a whole number from 1 to 100',
         '  - audiences[3].id "dup" is used twice — audience ids are unique in a campaign',
         '  - audience "none" variants needs at least one variant',
         '  - audience "split" variants[0] names paywall "missing", which is not a directory in paywalls/ or funnels/',

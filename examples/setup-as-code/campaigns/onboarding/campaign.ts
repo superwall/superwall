@@ -5,7 +5,7 @@ export default defineCampaign({
   placements: ["onboarding_complete"],
   audiences: [
     {
-      id: "subscribers",
+      id: "in-trial",
       rule: {
         operator: "and",
         conditions: [],

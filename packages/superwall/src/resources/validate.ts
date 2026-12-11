@@ -256,8 +256,8 @@ const audienceProblems = (
   if (audience.optimization !== undefined && !OPTIMIZATIONS.has(String(audience.optimization))) {
     problems.push(`${label} optimization must be "none" or "ucb1_bandit"`);
   }
-  if (audience.frequencyLimit !== undefined && !isWhole(audience.frequencyLimit, 1)) {
-    problems.push(`${label} frequencyLimit must be a whole number of 1 or more`);
+  if (audience.frequencyLimit !== undefined && !isWhole(audience.frequencyLimit, 1, 100)) {
+    problems.push(`${label} frequencyLimit must be a whole number from 1 to 100`);
   }
   if (audience.rule !== undefined) problems.push(...ruleProblems(audience.rule, `${label} rule`));
   problems.push(...variantProblems(audience.variants, `${label} variants`, lookup));

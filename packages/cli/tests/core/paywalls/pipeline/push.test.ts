@@ -78,7 +78,9 @@ async function fakeApi(routes: Record<string, Route> = {}): Promise<Fake> {
         ? "projects"
         : url.startsWith("/v2/products")
           ? "products"
-          : url.startsWith("/v2/paywalls?")
+          : url.startsWith("/v2/campaigns?")
+            ? "campaignList"
+            : url.startsWith("/v2/paywalls?")
             ? "paywalls"
             : url === "/v2/paywalls" && req.method === "POST"
               ? "create"
@@ -120,6 +122,7 @@ async function fakeApi(routes: Record<string, Route> = {}): Promise<Fake> {
         rename: { id: "2080" },
         history: { object: "list", data: [] },
         paywalls: { data: [] },
+        campaignList: { data: [] },
         create: { id: 9 },
         projects: { data: [{ id: "9", applications: [{ id: "42" }] }] },
         products: {

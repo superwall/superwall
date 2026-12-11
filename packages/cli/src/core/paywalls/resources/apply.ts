@@ -84,6 +84,19 @@ export async function pushProducts(
     input.projectId,
     input.products.flatMap((product) => product.definition.entitlements),
   );
+  let liveByIdentifier: Map<string, string> | undefined;
+  const adoptable = async (identifier: string): Promise<string | undefined> => {
+    if (liveByIdentifier === undefined) {
+      liveByIdentifier = new Map();
+      for (const row of await listResource(api, "products", { projectId: input.projectId })) {
+        const id = idOf(row);
+        if (id !== undefined && typeof row.identifier === "string" && row.archived !== true) {
+          liveByIdentifier.set(row.identifier, id);
+        }
+      }
+    }
+    return liveByIdentifier.get(identifier);
+  };
   for (const { name, definition } of input.products) {
     const ids = definition.entitlements.map((identifier) => entitlements.get(identifier) as string);
     const body = productBody(definition, ids);
@@ -93,14 +106,15 @@ export async function pushProducts(
       say(`products/${name} unchanged`);
       continue;
     }
-    if (state !== undefined) {
+    const knownId = state?.id ?? (await adoptable(definition.identifier));
+    if (knownId !== undefined) {
       try {
-        await api.patch(`/v2/products/${encodeURIComponent(state.id)}`, {
+        await api.patch(`/v2/products/${encodeURIComponent(knownId)}`, {
           ...body,
           price: definition.price ?? null,
           subscription: "subscription" in body ? body.subscription : null,
         });
-        writeProductState(input.superwallDir, name, { id: state.id, digest }, input.sandbox);
+        writeProductState(input.superwallDir, name, { id: knownId, digest }, input.sandbox);
         say(`products/${name} updated`);
         continue;
       } catch (error) {
@@ -268,6 +282,37 @@ export async function pushCampaigns(
   },
   say: Say,
 ): Promise<void> {
+  const liveCache = new Map<string, Row[]>();
+  const adoptCampaign = async (
+    applicationId: string,
+    definition: CampaignDefinitionShape,
+    id: string,
+  ): Promise<CampaignBinding | undefined> => {
+    let live = liveCache.get(applicationId);
+    if (live === undefined) {
+      live = (await listResource(api, "campaigns", { projectId: "", applicationId })).filter(
+        (row) => row.archived !== true,
+      );
+      liveCache.set(applicationId, live);
+    }
+    const description = (definition.name ?? titleCase(id)).slice(0, 191);
+    const events = new Set(placementsOf(definition).map((placement) => placement.event_name));
+    for (const row of live) {
+      const remoteId = idOf(row);
+      if (remoteId === undefined) continue;
+      const full = await api.get<Row>(`/v2/campaigns/${encodeURIComponent(remoteId)}`);
+      const sharesPlacement = rows(full.placements).some((placement) => events.has(placement.event_name as string));
+      if (row.description !== description && !sharesPlacement) continue;
+      const remote = rows(full.audiences).map((audience) => idOf(audience));
+      const audiences: Record<string, string> = {};
+      for (const [index, remoteAudience] of remote.entries()) {
+        if (remoteAudience === undefined) continue;
+        audiences[definition.audiences[index]?.id ?? `__adopted_${index}__`] = remoteAudience;
+      }
+      return { id: remoteId, audiences };
+    }
+    return undefined;
+  };
   for (const { id, definition } of input.campaigns) {
     let pushedAny = false;
     for (const [platform, applicationId] of Object.entries(input.apps)) {
@@ -291,7 +336,8 @@ export async function pushCampaigns(
         applicationId,
       };
       const digest = digestOf(desired);
-      const binding = target.campaigns?.[id]?.[platform];
+      const recorded = target.campaigns?.[id]?.[platform];
+      const binding = recorded ?? (await adoptCampaign(applicationId, definition, id));
       if (binding?.digest === digest) {
         say(`campaigns/${id} unchanged on ${platform}`);
         pushedAny = true;

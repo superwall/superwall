@@ -121,6 +121,13 @@ describe("currentBranch", () => {
     expect(currentBranch(dir, {})).toBeUndefined();
   });
 
+  it("a broken git setup throws instead of reporting no branch", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sw-broken-"));
+    execFileSync("git", ["init", "--quiet"], { cwd: dir });
+    fs.writeFileSync(path.join(dir, ".git", "config"), "[core\n  broken");
+    expect(() => currentBranch(dir, {})).toThrow();
+  });
+
   it("on a detached head, falls back to the CI branch", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sw-detached-"));
     const git = (...args: string[]) => execFileSync("git", args, { cwd: dir, stdio: "ignore" });

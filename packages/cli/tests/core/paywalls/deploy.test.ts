@@ -100,17 +100,16 @@ test("deploy asks, then merges with the revision and git head, and moves the loc
   const { api, sent } = routedApi({ "GET /v2/sandboxes/sbx_1/diff": DIFF, "POST /v2/sandboxes/sbx_1/deploy": DEPLOYED });
 
   const declined: RendererCall[] = [];
-  await runLine(`${base(root)} -m launch`, { api, interactive: true, renderer: confirming(declined, false) });
+  await runLine(`${base(root)}`, { api, interactive: true, renderer: confirming(declined, false) });
   assert.equal(sent.length, 1);
   assert.match(JSON.stringify(declined), /Nothing was deployed/);
 
   const accepted: RendererCall[] = [];
-  await runLine(`${base(root)} -m launch`, { api, interactive: true, renderer: confirming(accepted, true) });
+  await runLine(`${base(root)}`, { api, interactive: true, renderer: confirming(accepted, true) });
   const post = sent.at(-1);
   assert.equal(post?.path, "/v2/sandboxes/sbx_1/deploy");
-  const body = post?.body as { revision: string; message: string };
+  const body = post?.body as { revision: string; source?: { commit: string; branch: string } };
   assert.equal(body.revision, "rev_1");
-  assert.equal(body.message, "launch");
 
   const lock = readLock(root);
   assert.deepEqual(lock.products, { pro: { id: "p_9", digest: "d1" } });

@@ -574,7 +574,9 @@ export async function runPushPipeline(context: PushContext, options: PushOptions
   const resources = pushingEverything ? await framework.loadResources?.(project) : undefined;
   const sandboxState = sandbox === undefined ? undefined : readLock(project.superwallDir).sandboxes?.[sandbox];
   const declared =
-    (resources?.products?.length ?? 0) > 0 || (resources?.campaigns?.length ?? 0) > 0;
+    (resources?.products?.length ?? 0) > 0 ||
+    (resources?.campaigns?.length ?? 0) > 0 ||
+    (resources?.diagnostics.length ?? 0) > 0;
   if (declared && sandboxState === undefined) {
     ui.warn(
       "products/ and campaigns/ are pushed into a sandbox only — `superwall sandbox create` makes one, `superwall deploy` takes them to production.",

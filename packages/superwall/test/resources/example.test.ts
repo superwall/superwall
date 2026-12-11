@@ -20,7 +20,7 @@ describe("examples/setup-as-code", () => {
     expect(checked.diagnostics).toEqual([]);
     expect(checked.campaigns).toHaveLength(1);
     expect(checked.campaigns[0]?.definition.audiences.map((audience) => audience.id)).toEqual([
-      "subscribers",
+      "in-trial",
       "everyone-else",
     ]);
     expect(checked.products).toHaveLength(2);

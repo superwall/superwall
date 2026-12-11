@@ -1,7 +1,6 @@
 import type { CommandContext } from "@/program/command";
-import { resolveProjectDir } from "@/core/paywalls/pipeline/selection";
 import { sandboxFor } from "@/core/paywalls/project/branch";
-import { resolveFramework } from "@/core/paywalls/project/framework";
+import { locateSuperwallDir } from "@/core/paywalls/project/locate";
 import { readLock } from "@/core/paywalls/project/lock";
 import { importResources, ImportError, type ImportKind } from "@/core/paywalls/resources/import";
 import { productionProjectId } from "@/core/paywalls/sandbox";
@@ -16,12 +15,6 @@ export interface ImportCommandInput {
 export interface ImportSeams {
   superwallDir?: (dir: string | undefined) => Promise<string>;
   branch?: (dir: string) => Promise<string | undefined>;
-}
-
-async function locateSuperwallDir(dir: string | undefined): Promise<string> {
-  const root = resolveProjectDir(dir);
-  const framework = await resolveFramework(root);
-  return framework.discoverProject(root).superwallDir;
 }
 
 const KINDS: readonly string[] = ["campaign", "product"];

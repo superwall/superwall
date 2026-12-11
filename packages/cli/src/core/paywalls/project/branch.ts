@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { gitHasNoAnswer } from "./git";
 import { readLock, type LockFile, type SandboxState } from "./lock";
 
 const run = promisify(execFile);
@@ -11,18 +12,13 @@ export interface SelectedSandbox {
   sandbox: SandboxState;
 }
 
-const isNoBranch = (error: unknown): boolean => {
-  const code = (error as { code?: unknown } | null)?.code;
-  return typeof code === "number" || code === "ENOENT";
-};
-
 export async function currentBranch(dir: string, env: NodeJS.ProcessEnv = process.env): Promise<string | undefined> {
   try {
     const { stdout } = await run("git", ["symbolic-ref", "--quiet", "--short", "HEAD"], { cwd: dir });
     const branch = stdout.trim();
     if (branch !== "") return branch;
   } catch (error) {
-    if (!isNoBranch(error)) throw error;
+    if (!gitHasNoAnswer(error)) throw error;
   }
   const ci = env.GITHUB_HEAD_REF?.trim();
   return ci ? ci : undefined;

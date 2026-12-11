@@ -13,7 +13,6 @@ export const command = defineCommand({
       value: "name",
       describe: "Deploy this sandbox from superwall.lock (default: the one named after the current git branch)",
     },
-    message: { type: "string", alias: "m", value: "note", describe: "Why, recorded with the deploy" },
     dryRun,
     yes,
   },
@@ -31,7 +30,6 @@ export const command = defineCommand({
     await runDeploy(ctx, {
       dir: flags.dir,
       sandbox: flags.sandbox,
-      message: flags.message,
       dryRun: flags.dryRun,
       yes: flags.yes,
     });

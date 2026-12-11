@@ -169,8 +169,9 @@ export const boundPaywallIds = (bindings: SurfaceBindings | undefined): string[]
   bindings === undefined ? [] : Object.values(bindings).map((binding) => binding.paywallId);
 
 const isNoBranch = (error: unknown): boolean => {
-  const failure = error as { status?: unknown; code?: unknown } | null;
-  return typeof failure?.status === "number" || failure?.code === "ENOENT";
+  const failure = error as { status?: unknown; code?: unknown; stderr?: unknown } | null;
+  if (failure?.code === "ENOENT" || failure?.status === 1) return true;
+  return failure?.status === 128 && /not a git repository/i.test(String(failure.stderr ?? ""));
 };
 
 export const currentBranch = (
@@ -181,7 +182,7 @@ export const currentBranch = (
     const branch = execFileSync("git", ["symbolic-ref", "--quiet", "--short", "HEAD"], {
       cwd: dir,
       encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
+      stdio: ["ignore", "pipe", "pipe"],
     }).trim();
     if (branch !== "") return branch;
   } catch (error) {
