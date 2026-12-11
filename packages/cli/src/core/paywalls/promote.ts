@@ -71,7 +71,9 @@ export async function runPromote(
   const apps = await resolveApps({
     api,
     superwallDir: project.superwallDir,
-    wanted: wantedPlatforms(surfaces, declared),
+    wanted: wantedPlatforms(surfaces, declared).filter(
+      (platform) => parsePlatformFlags(flags.platform).length === 0 || parsePlatformFlags(flags.platform).includes(platform),
+    ),
     pickApplication: ctx.interactive ? pickApplicationOption : undefined,
     sandbox,
   });

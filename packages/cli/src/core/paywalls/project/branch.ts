@@ -5,6 +5,9 @@ import { readLock, type LockFile, type SandboxState } from "./lock";
 
 const run = promisify(execFile);
 
+export const gitEnv = (env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv =>
+  Object.fromEntries(Object.entries(env).filter(([key]) => !key.startsWith("GIT_") || key === "GIT_SSH_COMMAND"));
+
 export class SandboxSelectionError extends Error {}
 
 export interface SelectedSandbox {
@@ -14,7 +17,7 @@ export interface SelectedSandbox {
 
 export async function currentBranch(dir: string, env: NodeJS.ProcessEnv = process.env): Promise<string | undefined> {
   try {
-    const { stdout } = await run("git", ["symbolic-ref", "--quiet", "HEAD"], { cwd: dir });
+    const { stdout } = await run("git", ["symbolic-ref", "--quiet", "HEAD"], { cwd: dir, env: gitEnv() });
     const branch = stdout.replace(/\r?\n$/, "");
     if (branch.startsWith("refs/heads/")) return branch.slice("refs/heads/".length);
   } catch (error) {

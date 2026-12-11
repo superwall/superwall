@@ -337,15 +337,25 @@ function mergeLocks(
   const campaigns = { ...other.campaigns, ...own.campaigns };
   if (Object.keys(campaigns).length > 0) merged.campaigns = campaigns;
   const sandboxes: NonNullable<LockFile["sandboxes"]> = { ...other.sandboxes };
-  const bindingsOf = (theirs: Record<string, SurfaceBindings>, mine: Record<string, SurfaceBindings>) => {
+  const bindingsOf = (
+    kind: SurfaceKind,
+    theirs: Record<string, SurfaceBindings>,
+    mine: Record<string, SurfaceBindings>,
+  ) => {
     const out: Record<string, SurfaceBindings> = { ...theirs };
-    for (const [id, entry] of Object.entries(mine)) {
-      Object.defineProperty(out, id, {
-        value: { ...(Object.hasOwn(theirs, id) ? theirs[id] : {}), ...entry },
-        enumerable: true,
-        writable: true,
-        configurable: true,
-      });
+    const set = (id: string, value: SurfaceBindings | undefined) => {
+      if (value === undefined) delete out[id];
+      else
+        Object.defineProperty(out, id, { value, enumerable: true, writable: true, configurable: true });
+    };
+    for (const surface of removed) if (surface.kind === kind) delete out[surface.id];
+    for (const surface of surfaces) {
+      if (surface.kind !== kind) continue;
+      const entry = Object.hasOwn(mine, surface.id) ? mine[surface.id] : undefined;
+      const prior = Object.hasOwn(theirs, surface.id) ? theirs[surface.id] : {};
+      const next = entry === undefined ? undefined : { ...prior, ...entry };
+      set(surface.id, next);
+      if (next !== undefined) dropFormerNames(out, surface.id, next);
     }
     return out;
   };
@@ -359,8 +369,8 @@ function mergeLocks(
             ...mine,
             apps: { ...theirs.apps, ...mine.apps },
             keys: { ...theirs.keys, ...mine.keys },
-            paywalls: bindingsOf(theirs.paywalls, mine.paywalls),
-            funnels: bindingsOf(theirs.funnels, mine.funnels),
+            paywalls: bindingsOf("paywall", theirs.paywalls, mine.paywalls),
+            funnels: bindingsOf("funnel", theirs.funnels, mine.funnels),
             ...(theirs.products || mine.products ? { products: { ...theirs.products, ...mine.products } } : {}),
             ...(theirs.campaigns || mine.campaigns ? { campaigns: { ...theirs.campaigns, ...mine.campaigns } } : {}),
           };
