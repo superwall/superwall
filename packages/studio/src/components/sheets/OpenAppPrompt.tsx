@@ -47,9 +47,9 @@ export const OpenAppPrompt = ({
           className="sw-pay-alert pointer-events-auto flex flex-col"
           style={{
             width: "calc(100% - 40.6px)",
-            height: 96,
+            minHeight: 96,
             marginTop: -36,
-            padding: "15px 20.3px 0",
+            padding: "15px 20.3px 15px",
             borderRadius: 16,
             background: colors.surface,
             boxShadow: "0 8px 40px rgba(0, 0, 0, 0.2)",

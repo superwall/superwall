@@ -362,6 +362,12 @@ describe("<StripeCheckout> in the studio", () => {
       expect(outgoing.map((message) => message.event_name)).toContain("purchase");
       expect(onComplete).toHaveBeenCalledTimes(answer === "completed" ? 1 : 0);
       expect(checkout().status).toBe("ready");
+      if (answer === "failed") {
+        expect(checkout().failure).toMatchObject({ reason: "unknown" });
+        expect(result).toMatchObject({ failure: { reason: "unknown" } });
+      } else {
+        expect(checkout().failure).toBeUndefined();
+      }
     },
   );
 

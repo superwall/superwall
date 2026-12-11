@@ -19,7 +19,7 @@ import type { ProductReference } from "../../hooks";
 import { hostOf } from "../../host";
 import { readStripeError } from "../api/decode";
 import type { PurchaseAttempt } from "../events";
-import { CheckoutFailureError, type CheckoutFailure } from "../failure";
+import { CheckoutFailureError, unknownFailure, type CheckoutFailure } from "../failure";
 import { elementsFor, prefetchSession, purchaseWithElements, sessionsFor } from "../flow";
 import { checkoutModeFor } from "../host/sdk";
 import type { ElementsCheckoutSession } from "../types";
@@ -531,11 +531,13 @@ type StudioFormProps = {
 const StudioForm = ({ reference, product, callbacks, children }: StudioFormProps) => {
   const { purchase } = usePurchase();
   const [paying, setPaying] = React.useState(false);
+  const [failure, setFailure] = React.useState<CheckoutFailure | undefined>(undefined);
   const busy = React.useRef(false);
   const submit = async (): Promise<CheckoutSubmitResult> => {
     if (busy.current) return { status: "unavailable", reason: "paying", product };
     busy.current = true;
     setPaying(true);
+    setFailure(undefined);
     const {
       product: _product,
       options: _options,
@@ -547,6 +549,11 @@ const StudioForm = ({ reference, product, callbacks, children }: StudioFormProps
       const result = await purchase(reference as ProductReference, purchaseOptions);
       const status =
         result.status === "completed" || result.status === "failed" ? result.status : "abandoned";
+      if (result.status === "failed") {
+        const failed = "failure" in result ? result.failure : unknownFailure();
+        setFailure(failed);
+        return { status, product, failure: failed };
+      }
       return { status, product };
     } finally {
       busy.current = false;
@@ -558,6 +565,7 @@ const StudioForm = ({ reference, product, callbacks, children }: StudioFormProps
     canSubmit: !paying,
     submit,
     product,
+    ...(failure ? { failure } : {}),
   };
   return (
     <CheckoutContext.Provider value={checkout}>

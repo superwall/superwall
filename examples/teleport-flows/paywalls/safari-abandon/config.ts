@@ -11,7 +11,11 @@ export default definePaywall({
   platforms: ["ios", "web"],
   background: { light: "#fdfef6", dark: "#0c0d0f" },
   transition: "shift",
-  teleport: { route: "checkout", fallbacks: { trial: "annual" } },
+  teleport: {
+    route: "checkout",
+    fallbacks: { trial: "annual" },
+    introductoryOfferEligibility: "eligible",
+  },
   checkout: { mode: "applePay" },
   products: {
     trial: "test:price_1R7OiTBmoUO4I4NSACz7JoAy:3days-free",
