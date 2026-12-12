@@ -135,7 +135,10 @@ export function listRemovedSurfaces(
   const local = readLocal(files, scope);
   if (!local) return [];
   const removed = synced.filter(
-    (surface) => !isScope(surface, scope) && !local.present.has(surfaceDirOf(surface)) && !local.bound(surface),
+    (surface) =>
+      !isScope(surface, scope) &&
+      !local.present.has(surfaceDirOf(surface)) &&
+      !local.bound(surface),
   );
   if (scope.kind !== "paywall" && scope.kind !== "funnel") return removed;
   const base = baseLock === undefined ? undefined : readable(baseLock);
@@ -144,7 +147,9 @@ export function listRemovedSurfaces(
   const elsewhere = new Set(
     [...local.present.values()]
       .filter((surface) => !isScope(surface, scope))
-      .flatMap((surface) => Object.values(local.entryOf(surface) ?? {}).map((binding) => binding.paywallId)),
+      .flatMap((surface) =>
+        Object.values(local.entryOf(surface) ?? {}).map((binding) => binding.paywallId),
+      ),
   );
   return removed.filter((surface) => {
     const section = surface.kind === "paywall" ? atSync.paywalls : atSync.funnels;
@@ -166,11 +171,31 @@ export function listReboundSurfaces(
     const section = surface.kind === "paywall" ? lock.paywalls : lock.funnels;
     return Object.hasOwn(section, surface.id) ? section[surface.id] : undefined;
   };
+  const reboundIn = (
+    now: Record<string, SurfaceBindings>,
+    then: Record<string, SurfaceBindings> | undefined,
+    surface: SurfaceScope,
+  ): boolean => {
+    const entry = Object.hasOwn(now, surface.id) ? now[surface.id] : undefined;
+    if (entry === undefined) return false;
+    const synced =
+      then !== undefined && Object.hasOwn(then, surface.id) ? then[surface.id] : undefined;
+    return synced === undefined || !sameBindings(entry, synced);
+  };
   return removed.filter((surface) => {
     const now = entryOf(upstream.lock, surface);
-    if (now === undefined) return false;
     const then = atSync === undefined ? undefined : entryOf(atSync, surface);
-    return then === undefined || !sameBindings(now, then);
+    if (now !== undefined && (then === undefined || !sameBindings(now, then))) return true;
+    return Object.entries(upstream.lock.sandboxes ?? {}).some(([name, sandbox]) => {
+      const before =
+        atSync?.sandboxes !== undefined &&
+        Object.hasOwn(atSync.sandboxes, name) &&
+        atSync.sandboxes[name]?.id === sandbox.id
+          ? atSync.sandboxes[name]
+          : undefined;
+      const kind = surface.kind === "paywall" ? "paywalls" : "funnels";
+      return reboundIn(sandbox[kind], before?.[kind], surface);
+    });
   });
 }
 
@@ -286,7 +311,8 @@ function mergeLocks(
   added: readonly SurfaceScope[] = [],
   removed: readonly SurfaceScope[] = [],
 ): string {
-  const section = (lock: LockFile, kind: SurfaceKind) => (kind === "paywall" ? lock.paywalls : lock.funnels);
+  const section = (lock: LockFile, kind: SurfaceKind) =>
+    kind === "paywall" ? lock.paywalls : lock.funnels;
   const conflicting = new Set(
     Object.entries(own.apps)
       .filter(
@@ -332,8 +358,120 @@ function mergeLocks(
     else delete origins[key];
   }
   if (Object.keys(origins).length > 0) merged.origins = origins;
+  const products = keyed(other.products, own.products, base?.products);
+  if (Object.keys(products).length > 0) merged.products = products;
+  const campaigns = byPlatform(other.campaigns, own.campaigns, base?.campaigns);
+  if (Object.keys(campaigns).length > 0) merged.campaigns = campaigns;
+  const sandboxes: NonNullable<LockFile["sandboxes"]> = { ...other.sandboxes };
+  const bindingsOf = (
+    kind: SurfaceKind,
+    theirs: Record<string, SurfaceBindings>,
+    mine: Record<string, SurfaceBindings>,
+    synced: Record<string, SurfaceBindings> | undefined,
+  ) => {
+    const out: Record<string, SurfaceBindings> = { ...theirs };
+    const set = (id: string, value: SurfaceBindings | undefined) => {
+      if (value === undefined) delete out[id];
+      else
+        Object.defineProperty(out, id, {
+          value,
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        });
+    };
+    for (const surface of removed) {
+      if (surface.kind !== kind || !Object.hasOwn(out, surface.id)) continue;
+      const then =
+        synced !== undefined && Object.hasOwn(synced, surface.id) ? synced[surface.id] : undefined;
+      const now = out[surface.id];
+      if (then === undefined || (now !== undefined && sameBindings(now, then)))
+        delete out[surface.id];
+    }
+    for (const surface of surfaces) {
+      if (surface.kind !== kind) continue;
+      const entry = Object.hasOwn(mine, surface.id) ? mine[surface.id] : undefined;
+      const prior = Object.hasOwn(theirs, surface.id) ? theirs[surface.id] : {};
+      if (entry === undefined) continue;
+      const next = keyed(prior, entry, ownValue(synced, surface.id));
+      set(surface.id, next);
+      dropFormerNames(out, surface.id, next);
+    }
+    return out;
+  };
+  for (const [name, mine] of Object.entries(own.sandboxes ?? {})) {
+    const theirs = Object.hasOwn(sandboxes, name) ? sandboxes[name] : undefined;
+    const synced =
+      base?.sandboxes !== undefined && Object.hasOwn(base.sandboxes, name)
+        ? base.sandboxes[name]
+        : undefined;
+    const baseSandbox = synced?.id === mine.id ? synced : undefined;
+    if (baseSandbox !== undefined && (theirs === undefined || theirs.id !== mine.id)) continue;
+    const value =
+      theirs === undefined || theirs.id !== mine.id
+        ? mine
+        : {
+            ...theirs,
+            ...mine,
+            apps: { ...theirs.apps, ...mine.apps },
+            keys: { ...theirs.keys, ...mine.keys },
+            paywalls: bindingsOf("paywall", theirs.paywalls, mine.paywalls, baseSandbox?.paywalls),
+            funnels: bindingsOf("funnel", theirs.funnels, mine.funnels, baseSandbox?.funnels),
+            ...(theirs.products || mine.products
+              ? { products: keyed(theirs.products, mine.products, baseSandbox?.products) }
+              : {}),
+            ...(theirs.campaigns || mine.campaigns
+              ? { campaigns: byPlatform(theirs.campaigns, mine.campaigns, baseSandbox?.campaigns) }
+              : {}),
+          };
+    Object.defineProperty(sandboxes, name, {
+      value,
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    });
+  }
+  if (Object.keys(sandboxes).length > 0) merged.sandboxes = sandboxes;
 
   return formatLock(merged);
+}
+
+const sameValue = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+const ownValue = <T>(record: Record<string, T> | undefined, key: string): T | undefined =>
+  record !== undefined && Object.hasOwn(record, key) ? record[key] : undefined;
+
+function keyed<T>(
+  theirs: Record<string, T> | undefined,
+  mine: Record<string, T> | undefined,
+  synced: Record<string, T> | undefined,
+): Record<string, T> {
+  const out: Record<string, T> = {};
+  const put = (id: string, value: T) =>
+    Object.defineProperty(out, id, { value, enumerable: true, writable: true, configurable: true });
+  for (const [id, value] of Object.entries(theirs ?? {})) put(id, value);
+  for (const [id, value] of Object.entries(mine ?? {})) {
+    const then = ownValue(synced, id);
+    if (then !== undefined && sameValue(value, then)) continue;
+    put(id, value);
+  }
+  return out;
+}
+
+function byPlatform<T>(
+  theirs: Record<string, Record<string, T>> | undefined,
+  mine: Record<string, Record<string, T>> | undefined,
+  synced?: Record<string, Record<string, T>>,
+): Record<string, Record<string, T>> {
+  const out: Record<string, Record<string, T>> = {};
+  const put = (id: string, value: Record<string, T>) =>
+    Object.defineProperty(out, id, { value, enumerable: true, writable: true, configurable: true });
+  for (const [id, platforms] of Object.entries(theirs ?? {})) put(id, platforms);
+  for (const [id, platforms] of Object.entries(mine ?? {})) {
+    const merged = keyed(ownValue(out, id), platforms, ownValue(synced, id));
+    if (Object.keys(merged).length > 0) put(id, merged);
+  }
+  return out;
 }
 
 const withoutSources = ({ sources: _, ...lock }: LockFile): LockFile => lock;

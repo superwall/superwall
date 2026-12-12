@@ -1,7 +1,7 @@
 import type { SuperwallApi } from "@/core/api/client";
 import { createHeadlessPaywall, listAppPaywalls, type HeadlessPaywallRef } from "@/core/api/resources";
 import type { FrameworkSurface } from "@/core/paywalls/project/framework";
-import { readLock, writeBinding } from "@/core/paywalls/project/lock";
+import { readTarget, writeBinding } from "@/core/paywalls/project/lock";
 
 export interface ResolvedApp {
   platform: string;
@@ -44,12 +44,14 @@ export async function resolveBinding(input: {
   renamesResolved?: boolean;
   create?: boolean;
   confirmAdopt?: ConfirmAdopt;
+  sandbox?: string;
 }): Promise<ResolvedBinding> {
   const { api, superwallDir, surface, app } = input;
   const { platform, applicationId } = app;
   const create = input.create ?? true;
 
-  const lock = readLock(superwallDir);
+  const { sandbox } = input;
+  const lock = readTarget(superwallDir, sandbox);
   const section = surface.kind === "paywall" ? lock.paywalls : lock.funnels;
   const locked = section[surface.id]?.[platform];
   if (locked) {
@@ -66,13 +68,15 @@ export async function resolveBinding(input: {
 
   const match = matches(await listAppPaywalls(api, applicationId));
   if (match) {
-    await requireAdoption(input.confirmAdopt, {
-      surface,
-      paywallId: match.id,
-      applicationId,
-      platform,
-    });
-    writeBinding(superwallDir, surface.kind, surface.id, platform, { paywallId: match.id });
+    if (sandbox === undefined) {
+      await requireAdoption(input.confirmAdopt, {
+        surface,
+        paywallId: match.id,
+        applicationId,
+        platform,
+      });
+    }
+    writeBinding(superwallDir, surface.kind, surface.id, platform, { paywallId: match.id }, sandbox);
     return { paywallId: match.id, applicationId, platform, source: "matched" };
   }
 
@@ -111,7 +115,7 @@ export async function resolveBinding(input: {
     name: input.name?.trim() || humanize(surface.id),
     identifier: surface.id,
   });
-  writeBinding(superwallDir, surface.kind, surface.id, platform, { paywallId: created.id });
+  writeBinding(superwallDir, surface.kind, surface.id, platform, { paywallId: created.id }, sandbox);
   return { paywallId: created.id, applicationId, platform, source: "created" };
 }
 

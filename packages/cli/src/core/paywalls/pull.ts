@@ -262,6 +262,9 @@ export function mergePulledLock(
   const origins = { ...theirOrigins, ...local.origins };
   if (Object.keys(origins).length > 0) merged.origins = origins;
   if (local.sources) merged.sources = local.sources;
+  if (local.products) merged.products = local.products;
+  if (local.campaigns) merged.campaigns = local.campaigns;
+  if (local.sandboxes) merged.sandboxes = local.sandboxes;
   return merged;
 }
 

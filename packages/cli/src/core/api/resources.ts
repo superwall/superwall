@@ -592,3 +592,157 @@ export function promotePaywallVersion(
     ...(opts.version !== undefined ? { version: opts.version } : {}),
   });
 }
+
+export interface SandboxApplication {
+  id: string;
+  platform: string;
+  sandboxOf?: string;
+  publicApiKey?: string;
+}
+
+export interface Sandbox {
+  id: string;
+  name: string;
+  projectId: string;
+  sandboxProjectId: string;
+  createdAt?: string;
+  applications: SandboxApplication[];
+}
+
+const idOf = (value: unknown): string | undefined =>
+  typeof value === "string" || typeof value === "number" ? String(value) : undefined;
+
+function parseSandboxApplication(row: unknown): SandboxApplication | undefined {
+  if (!isRecord(row)) return undefined;
+  const id = idOf(row.id);
+  if (id === undefined || typeof row.platform !== "string") return undefined;
+  const sandboxOf = idOf(row.sandbox_of);
+  return {
+    id,
+    platform: row.platform.toLowerCase(),
+    ...(sandboxOf === undefined ? {} : { sandboxOf }),
+    ...(typeof row.public_api_key === "string" ? { publicApiKey: row.public_api_key } : {}),
+  };
+}
+
+export function parseSandbox(row: unknown): Sandbox {
+  const id = isRecord(row) ? idOf(row.id) : undefined;
+  if (!isRecord(row) || id === undefined || typeof row.name !== "string") {
+    throw new Error("Superwall answered with a sandbox that has no id or name.");
+  }
+  const projectId = idOf(row.project_id) ?? "";
+  return {
+    id,
+    name: row.name,
+    projectId,
+    sandboxProjectId: idOf(row.sandbox_project_id) ?? "",
+    ...(typeof row.created_at === "string" ? { createdAt: row.created_at } : {}),
+    applications: (Array.isArray(row.applications) ? row.applications : [])
+      .map(parseSandboxApplication)
+      .filter((application): application is SandboxApplication => application !== undefined),
+  };
+}
+
+export async function createSandbox(api: SuperwallApi, projectId: string, name: string): Promise<Sandbox> {
+  return parseSandbox(await api.post<Row>(`/v2/projects/${encodeURIComponent(projectId)}/sandboxes`, { name }));
+}
+
+export async function listSandboxes(api: SuperwallApi, projectId: string): Promise<Sandbox[]> {
+  return (await api.list<Row>(`/v2/projects/${encodeURIComponent(projectId)}/sandboxes`)).map(parseSandbox);
+}
+
+export async function deleteSandbox(api: SuperwallApi, sandboxId: string): Promise<void> {
+  await api.del(`/v2/sandboxes/${encodeURIComponent(sandboxId)}`);
+}
+
+export interface SandboxChange {
+  kind: string;
+  action: string;
+  id: string;
+  productionId?: string;
+  summary: string;
+}
+
+export interface SandboxConflict {
+  kind: string;
+  productionId?: string;
+  reason: string;
+}
+
+export interface SandboxDiff {
+  revision: string;
+  changes: SandboxChange[];
+  conflicts: SandboxConflict[];
+}
+
+export interface SandboxMapping {
+  kind: string;
+  id: string;
+  productionId: string;
+}
+
+export interface SandboxDeployment {
+  commit?: string;
+  mapping: SandboxMapping[];
+}
+
+function parseChange(row: unknown): SandboxChange {
+  const id = isRecord(row) ? idOf(row.id) : undefined;
+  if (!isRecord(row) || id === undefined || typeof row.kind !== "string" || typeof row.action !== "string") {
+    throw new Error("Superwall answered with a sandbox change that has no kind, action or id.");
+  }
+  const productionId = idOf(row.production_id);
+  return {
+    kind: row.kind,
+    action: row.action,
+    id,
+    ...(productionId === undefined ? {} : { productionId }),
+    summary: typeof row.summary === "string" ? row.summary : "",
+  };
+}
+
+function parseConflict(row: unknown): SandboxConflict {
+  if (!isRecord(row) || typeof row.kind !== "string") {
+    throw new Error("Superwall answered with a sandbox conflict that has no kind.");
+  }
+  const productionId = idOf(row.production_id);
+  return {
+    kind: row.kind,
+    ...(productionId === undefined ? {} : { productionId }),
+    reason: typeof row.reason === "string" ? row.reason : "production changed too",
+  };
+}
+
+export async function getSandboxDiff(api: SuperwallApi, sandboxId: string): Promise<SandboxDiff> {
+  const body = await api.get<Row>(`/v2/sandboxes/${encodeURIComponent(sandboxId)}/diff`);
+  const revision = isRecord(body) ? idOf(body.revision) : undefined;
+  if (!isRecord(body) || revision === undefined) {
+    throw new Error("Superwall answered with a sandbox diff that has no revision.");
+  }
+  return {
+    revision,
+    changes: (Array.isArray(body.changes) ? body.changes : []).map(parseChange),
+    conflicts: (Array.isArray(body.conflicts) ? body.conflicts : []).map(parseConflict),
+  };
+}
+
+export async function deploySandbox(
+  api: SuperwallApi,
+  sandboxId: string,
+  input: { revision: string; source?: { commit: string; branch: string } },
+): Promise<SandboxDeployment> {
+  const body = await api.post<Row>(`/v2/sandboxes/${encodeURIComponent(sandboxId)}/deploy`, {
+    revision: input.revision,
+    ...(input.source === undefined ? {} : { source: input.source }),
+  });
+  const rows = isRecord(body) && Array.isArray(body.mapping) ? body.mapping : [];
+  const mapping = rows.map((row): SandboxMapping => {
+    const id = isRecord(row) ? idOf(row.id) : undefined;
+    const productionId = isRecord(row) ? idOf(row.production_id) : undefined;
+    if (!isRecord(row) || typeof row.kind !== "string" || id === undefined || productionId === undefined) {
+      throw new Error("Superwall answered a deploy with a mapping entry that has no kind, id or production_id.");
+    }
+    return { kind: row.kind, id, productionId };
+  });
+  return { ...(isRecord(body) && typeof body.commit === "string" ? { commit: body.commit } : {}), mapping };
+}

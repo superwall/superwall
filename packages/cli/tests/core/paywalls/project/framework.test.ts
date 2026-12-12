@@ -148,6 +148,7 @@ test("a framework that loads cleanly exposes the three entry points", async () =
   assert.equal(typeof framework.startPreviewServer, "function");
   assert.deepEqual(framework.discoverProject("/x"), { root: "/x", surfaces: [] });
   assert.equal(framework.studioProject, undefined);
+  assert.equal(framework.loadResources, undefined);
 });
 
 test("a framework whose preview builds studio projects exposes that too", async () => {
@@ -165,7 +166,9 @@ test("a framework whose preview builds studio projects exposes that too", async 
     },
     {
       "discover.js": "export const discoverProject = () => ({});\n",
-      "build.js": "export const buildSnapshot = async () => ({});\n",
+      "build.js":
+        "export const buildSnapshot = async () => ({});\n" +
+        "export const loadResources = async () => ({ diagnostics: [\"checked\"] });\n",
       "preview.js":
         "export const startPreviewServer = async () => ({});\n" +
         "export const buildStudioProject = async (root) => ({ root, surfaces: [] });\n",
@@ -174,6 +177,9 @@ test("a framework whose preview builds studio projects exposes that too", async 
 
   const framework = await resolveFramework(dir);
   assert.deepEqual(await framework.studioProject?.("/x"), { root: "/x", surfaces: [] });
+  assert.deepEqual(await framework.loadResources?.({ root: "/x", superwallDir: "/x", surfaces: [], diagnostics: [] }), {
+    diagnostics: ["checked"],
+  });
 });
 
 test("a framework built as CommonJS loads the same entry points", async () => {

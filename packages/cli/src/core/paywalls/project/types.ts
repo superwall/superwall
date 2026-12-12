@@ -41,6 +41,15 @@ const productBlock = (references: readonly string[], stripe: readonly string[]):
     "}",
   ].join("\n");
 
+const paywallBlock = (ids: readonly string[]): string =>
+  [
+    'declare module "superwall/config" {',
+    "  interface SuperwallPaywalls {",
+    ...ids.map((id) => `    ${JSON.stringify(id)}: true;`),
+    "  }",
+    "}",
+  ].join("\n");
+
 interface ProjectDeclarations {
   products: Record<string, string[]>;
   platforms: Record<string, string[] | undefined>;
@@ -96,6 +105,7 @@ export function projectTypes(
   }
 
   const sorted = [...names].sort();
+  const paywalls = [...new Set(project.surfaces.map((surface) => surface.id))].sort();
   const sortedProducts = Object.keys(products).sort();
   const sortedStripe = Object.entries(products)
     .filter(([, identifiers]) => identifiers.some(isStripeIdentifier))
@@ -105,6 +115,7 @@ export function projectTypes(
   const blocks = [
     sorted.length > 0 ? routeBlock(sorted) : "",
     sortedProducts.length > 0 ? productBlock(sortedProducts, sortedStripe) : "",
+    paywalls.length > 0 ? paywallBlock(paywalls) : "",
   ].filter(Boolean);
 
   return blocks.length === 0 ? `${HEADER}\nexport {};\n` : `${HEADER}\n${blocks.join("\n\n")}\n`;

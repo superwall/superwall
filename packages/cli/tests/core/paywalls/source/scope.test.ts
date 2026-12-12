@@ -226,7 +226,12 @@ test("a project source push owns only the shared files and keeps every surface a
       origins: { "paywall/a": { paywallId: "1", url: "theirs" } },
     }),
   );
-  const mine = formatLock(lock({ apps: { ios: "42", android: "43" }, paywalls: { a: { ios: { paywallId: "1", snapshot: "mine" } } } }));
+  const mine = formatLock(
+    lock({
+      apps: { ios: "42", android: "43" },
+      paywalls: { a: { ios: { paywallId: "1", snapshot: "mine" } } },
+    }),
+  );
   const merged = mergeLockText(theirs, mine, project);
   assert.match(merged, /"snapshot": "theirs"/);
   assert.match(merged, /"android": "43"/);
@@ -326,7 +331,10 @@ test("a binding removed here since the sync point leaves the repo's lock", () =>
 test("a binding the repo gave another platform since the sync point is kept", () => {
   const theirs = lock({
     ...synced,
-    paywalls: { ...synced.paywalls, gone: { ...synced.paywalls.gone, android: { paywallId: "8" } } },
+    paywalls: {
+      ...synced.paywalls,
+      gone: { ...synced.paywalls.gone, android: { paywallId: "8" } },
+    },
   });
 
   const result = JSON.parse(
@@ -345,7 +353,10 @@ test("a binding the repo gave another platform since the sync point is kept", ()
 test("without a readable sync point nothing is removed from the repo's lock", () => {
   for (const base of [undefined, "{"]) {
     const result = JSON.parse(
-      mergeLockText(formatLock(synced), formatLock(mineAfterRemoving), scope, { base, application: "42" }),
+      mergeLockText(formatLock(synced), formatLock(mineAfterRemoving), scope, {
+        base,
+        application: "42",
+      }),
     );
 
     assert.deepEqual(Object.keys(result.paywalls).sort(), ["a", "edited", "gone", "renamed"]);
@@ -355,10 +366,15 @@ test("without a readable sync point nothing is removed from the repo's lock", ()
 
 test("a project push carries removed bindings too", () => {
   const result = JSON.parse(
-    mergeLockText(formatLock(synced), formatLock(mineAfterRemoving), { kind: "project" }, {
-      base: formatLock(synced),
-      application: "42",
-    }),
+    mergeLockText(
+      formatLock(synced),
+      formatLock(mineAfterRemoving),
+      { kind: "project" },
+      {
+        base: formatLock(synced),
+        application: "42",
+      },
+    ),
   );
 
   assert.deepEqual(Object.keys(result.paywalls).sort(), ["a", "renamed"]);
@@ -409,7 +425,8 @@ test("without the repo's app nothing is removed from the repo's lock", () => {
 
 const sourceFile = (path: string, content = "x") => ({ path, content: Buffer.from(content) });
 
-const lockFile = (over: Partial<LockFile> = {}) => sourceFile("superwall.lock", formatLock(lock(over)));
+const lockFile = (over: Partial<LockFile> = {}) =>
+  sourceFile("superwall.lock", formatLock(lock(over)));
 
 const atSyncPoint = [
   { kind: "paywall" as const, id: "a" },
@@ -421,10 +438,7 @@ const atSyncPoint = [
 const binding = { ios: { paywallId: "9", snapshot: "s" } };
 
 test("a synced surface is removed only when it has no local file and no lock entry", () => {
-  const files = [
-    sourceFile("paywalls/kept/app/index.tsx"),
-    lockFile({ paywalls: { a: binding } }),
-  ];
+  const files = [sourceFile("paywalls/kept/app/index.tsx"), lockFile({ paywalls: { a: binding } })];
   assert.deepEqual(listRemovedSurfaces(atSyncPoint, files, { kind: "project" }, undefined), [
     { kind: "paywall", id: "gone" },
     { kind: "funnel", id: "old" },
@@ -436,7 +450,10 @@ test("a folder named after an Object.prototype member is removed like any other"
     { kind: "paywall" as const, id: "constructor" },
     { kind: "funnel" as const, id: "toString" },
   ];
-  assert.deepEqual(listRemovedSurfaces(prototypeNames, [lockFile()], { kind: "project" }, undefined), prototypeNames);
+  assert.deepEqual(
+    listRemovedSurfaces(prototypeNames, [lockFile()], { kind: "project" }, undefined),
+    prototypeNames,
+  );
 });
 
 test("a paywall push holds back only the old folder of another paywall's rename", () => {
@@ -446,7 +463,10 @@ test("a paywall push holds back only the old folder of another paywall's rename"
     lockFile({ paywalls: { a: binding, renamed: { ios: { paywallId: "3" } } } }),
   ];
   const synced = formatLock(
-    lock({ paywalls: { gone: binding, kept: { ios: { paywallId: "3" } } }, funnels: { old: binding } }),
+    lock({
+      paywalls: { gone: binding, kept: { ios: { paywallId: "3" } } },
+      funnels: { old: binding },
+    }),
   );
   assert.deepEqual(listRemovedSurfaces(atSyncPoint, files, scope, synced).map(surfaceDirOf), [
     "paywalls/gone",
@@ -461,7 +481,9 @@ test("a paywall push removes nothing without a readable lock at the sync point",
 });
 
 test("a funnel's lock entry keeps its folder, and a paywall entry of the same id does not", () => {
-  const files = [lockFile({ funnels: { old: binding }, paywalls: { a: binding, gone: binding, kept: binding } })];
+  const files = [
+    lockFile({ funnels: { old: binding }, paywalls: { a: binding, gone: binding, kept: binding } }),
+  ];
   assert.deepEqual(listRemovedSurfaces(atSyncPoint, files, { kind: "project" }, undefined), []);
   assert.deepEqual(
     listRemovedSurfaces([{ kind: "funnel", id: "gone" }], files, { kind: "project" }, undefined),
@@ -471,8 +493,19 @@ test("a funnel's lock entry keeps its folder, and a paywall entry of the same id
 
 test("nothing is removed without a readable local lock, or for an artifact", () => {
   assert.deepEqual(listRemovedSurfaces(atSyncPoint, [], { kind: "project" }, undefined), []);
-  assert.deepEqual(listRemovedSurfaces(atSyncPoint, [sourceFile("superwall.lock", "{nope")], { kind: "project" }, undefined), []);
-  assert.deepEqual(listRemovedSurfaces(atSyncPoint, [lockFile()], { kind: "artifact", id: "x" }, undefined), []);
+  assert.deepEqual(
+    listRemovedSurfaces(
+      atSyncPoint,
+      [sourceFile("superwall.lock", "{nope")],
+      { kind: "project" },
+      undefined,
+    ),
+    [],
+  );
+  assert.deepEqual(
+    listRemovedSurfaces(atSyncPoint, [lockFile()], { kind: "artifact", id: "x" }, undefined),
+    [],
+  );
 });
 
 test("surface folders map to their kind and back", () => {
@@ -494,7 +527,10 @@ test("a local surface is added only when it is bound and missing from the sync p
     { kind: "paywall", id: "renamed" },
     { kind: "funnel", id: "new" },
   ]);
-  assert.deepEqual(listAddedSurfaces(atSyncPoint, files.slice(0, 4), { kind: "project" }, "42"), []);
+  assert.deepEqual(
+    listAddedSurfaces(atSyncPoint, files.slice(0, 4), { kind: "project" }, "42"),
+    [],
+  );
 });
 
 test("only a project push adds surfaces, and only those bound to its own app", () => {
@@ -512,7 +548,10 @@ test("only a project push adds surfaces, and only those bound to its own app", (
   assert.deepEqual(listAddedSurfaces(atSyncPoint, files, { kind: "project" }, "77"), [
     { kind: "paywall", id: "android-only" },
   ]);
-  assert.deepEqual(listAddedSurfaces(atSyncPoint, files, { kind: "paywall", id: "ios-one" }, "42"), []);
+  assert.deepEqual(
+    listAddedSurfaces(atSyncPoint, files, { kind: "paywall", id: "ios-one" }, "42"),
+    [],
+  );
   assert.deepEqual(listAddedSurfaces(atSyncPoint, files, { kind: "project" }, undefined), []);
 });
 
@@ -521,7 +560,9 @@ test("a removed surface's entry leaves the repo's lock even when another app als
   const theirs = formatLock(
     lock({ apps: { ios: "42", android: "77" }, paywalls: { gone: both, kept: binding } }),
   );
-  const mine = formatLock(lock({ apps: { ios: "42", android: "77" }, paywalls: { kept: binding } }));
+  const mine = formatLock(
+    lock({ apps: { ios: "42", android: "77" }, paywalls: { kept: binding } }),
+  );
   const removed = [{ kind: "paywall" as const, id: "gone" }];
   const result = JSON.parse(
     mergeLockText(theirs, mine, { kind: "project" }, { base: theirs, application: "42", removed }),
@@ -540,11 +581,16 @@ test("a removed surface a teammate rebound since the sync point keeps its entry"
   const theirs = formatLock(lock({ paywalls: { gone: rebound } }));
   const mine = formatLock(lock());
   const result = JSON.parse(
-    mergeLockText(theirs, mine, { kind: "project" }, {
-      base,
-      application: "42",
-      removed: [{ kind: "paywall", id: "gone" }],
-    }),
+    mergeLockText(
+      theirs,
+      mine,
+      { kind: "project" },
+      {
+        base,
+        application: "42",
+        removed: [{ kind: "paywall", id: "gone" }],
+      },
+    ),
   ) as LockFile;
   assert.deepEqual(result.paywalls.gone, rebound);
 });
@@ -557,7 +603,9 @@ test("a removed surface counts as rebound when the repo binds it differently tha
     { kind: "paywall" as const, id: "newly" },
     { kind: "funnel" as const, id: "constructor" },
   ];
-  const base = formatLock(lock({ paywalls: { same: binding, rebound: binding, unbound: binding } }));
+  const base = formatLock(
+    lock({ paywalls: { same: binding, rebound: binding, unbound: binding } }),
+  );
   const theirs = formatLock(
     lock({ paywalls: { same: binding, rebound: { ios: { paywallId: "11" } }, newly: binding } }),
   );
@@ -575,7 +623,9 @@ test("a removed surface counts as rebound when the repo binds it differently tha
 });
 
 test("a project push carries an added surface's lock entry and drops the name it replaced", () => {
-  const theirs = formatLock(lock({ paywalls: { old: binding, other: { ios: { paywallId: "5" } } } }));
+  const theirs = formatLock(
+    lock({ paywalls: { old: binding, other: { ios: { paywallId: "5" } } } }),
+  );
   const mine = formatLock(
     lock({
       paywalls: { renamed: binding, other: { ios: { paywallId: "5" } } },
@@ -583,7 +633,12 @@ test("a project push carries an added surface's lock entry and drops the name it
     }),
   );
   const result = JSON.parse(
-    mergeLockText(theirs, mine, { kind: "project" }, { added: [{ kind: "paywall", id: "renamed" }] }),
+    mergeLockText(
+      theirs,
+      mine,
+      { kind: "project" },
+      { added: [{ kind: "paywall", id: "renamed" }] },
+    ),
   ) as LockFile;
   assert.deepEqual(Object.keys(result.paywalls).sort(), ["other", "renamed"]);
   assert.deepEqual(result.paywalls.renamed, binding);
@@ -591,4 +646,136 @@ test("a project push carries an added surface's lock entry and drops the name it
 
   const untouched = JSON.parse(mergeLockText(theirs, mine, { kind: "project" })) as LockFile;
   assert.deepEqual(Object.keys(untouched.paywalls).sort(), ["old", "other"]);
+});
+
+test("products, campaigns and sandboxes survive a merge with the source repo's lock", () => {
+  const sandbox = {
+    id: "9",
+    projectId: "1",
+    apps: {},
+    keys: {},
+    paywalls: {},
+    funnels: {},
+  } as never;
+  const theirs = formatLock(
+    lock({ products: { a: { id: "1" } } as never, sandboxes: { old: sandbox } }),
+  );
+  const result = merged(
+    theirs,
+    lock({ campaigns: { c: { ios: { id: "5" } } } as never, sandboxes: { fresh: sandbox } }),
+  );
+  assert.deepEqual(result.products, { a: { id: "1" } });
+  assert.equal(result.campaigns.c.ios.id, "5");
+  assert.deepEqual(Object.keys(result.sandboxes), ["old", "fresh"]);
+});
+
+test("a merge keeps other platforms' campaign ids and other sandboxes' bindings", () => {
+  const theirSandbox = {
+    id: "9",
+    projectId: "1",
+    apps: {},
+    keys: {},
+    paywalls: { welcome: { ios: { paywallId: "20" } } },
+    funnels: {},
+  };
+  const theirs = formatLock(
+    lock({
+      campaigns: { onboarding: { ios: { id: "5" }, android: { id: "6" } } } as never,
+      sandboxes: { team: theirSandbox } as never,
+    }),
+  );
+  const mine = lock({
+    campaigns: { onboarding: { ios: { id: "7" } } } as never,
+    sandboxes: { team: { ...theirSandbox, paywalls: {} } } as never,
+  });
+  const result = JSON.parse(
+    mergeLockText(theirs, formatLock(mine), { kind: "paywall", id: "welcome" }),
+  ) as LockFile;
+  assert.equal(result.campaigns?.onboarding?.ios?.id, "7");
+  assert.equal(result.campaigns?.onboarding?.android?.id, "6");
+  assert.deepEqual(result.sandboxes?.team?.paywalls.welcome, { ios: { paywallId: "20" } });
+});
+
+test("a removed surface keeps a sandbox binding a teammate changed since the sync point, and counts as rebound", () => {
+  const sandboxWith = (paywalls: Record<string, unknown>) =>
+    ({ team: { id: "9", projectId: "1", apps: {}, keys: {}, paywalls, funnels: {} } }) as never;
+  const removed = [{ kind: "paywall" as const, id: "gone" }];
+  const base = formatLock(lock({ sandboxes: sandboxWith({ gone: { ios: { paywallId: "20" } } }) }));
+  const rebound = { ios: { paywallId: "21" } };
+  const theirs = formatLock(lock({ sandboxes: sandboxWith({ gone: rebound }) }));
+  const mine = formatLock(lock({ sandboxes: sandboxWith({}) }));
+  const kept = JSON.parse(
+    mergeLockText(theirs, mine, { kind: "project" }, { base, application: "42", removed }),
+  ) as LockFile;
+  assert.deepEqual(kept.sandboxes?.team?.paywalls.gone, rebound);
+  assert.deepEqual(listReboundSurfaces(removed, theirs, base).map(surfaceDirOf), ["paywalls/gone"]);
+
+  const unchanged = JSON.parse(
+    mergeLockText(base, mine, { kind: "project" }, { base, application: "42", removed }),
+  ) as LockFile;
+  assert.equal(unchanged.sandboxes?.team?.paywalls.gone, undefined);
+  assert.deepEqual(listReboundSurfaces(removed, base, base), []);
+});
+
+test("resources and sandboxes changed only upstream since the sync point keep upstream's values", () => {
+  const box = (id: string, apps: Record<string, string>) =>
+    ({ id, projectId: "1", apps, keys: {}, paywalls: {}, funnels: {} }) as never;
+  const base = formatLock(
+    lock({
+      products: { plus: { id: "1" } } as never,
+      campaigns: { onboarding: { ios: { id: "5" } } } as never,
+      sandboxes: { pricing: box("sbx_old", { ios: "101" }), gone: box("sbx_g", {}) },
+    }),
+  );
+  const theirs = formatLock(
+    lock({
+      products: { plus: { id: "2" } } as never,
+      campaigns: { onboarding: { ios: { id: "8" } } } as never,
+      sandboxes: { pricing: box("sbx_new", { ios: "202" }) },
+    }),
+  );
+  const result = JSON.parse(
+    mergeLockText(theirs, base, scope, { base, application: "42" }),
+  ) as LockFile;
+  assert.deepEqual(result.products, { plus: { id: "2" } });
+  assert.equal(result.campaigns?.onboarding?.ios?.id, "8");
+  assert.equal(result.sandboxes?.pricing?.id, "sbx_new");
+  assert.deepEqual(result.sandboxes?.pricing?.apps, { ios: "202" });
+  assert.equal(result.sandboxes?.gone, undefined);
+
+  const mine = lock({
+    products: { plus: { id: "3" } } as never,
+    campaigns: { onboarding: { ios: { id: "9" } } } as never,
+    sandboxes: { pricing: box("sbx_mine", { ios: "303" }) },
+  });
+  const local = JSON.parse(
+    mergeLockText(theirs, formatLock(mine), scope, { base, application: "42" }),
+  ) as LockFile;
+  assert.deepEqual(local.products, { plus: { id: "3" } });
+  assert.equal(local.campaigns?.onboarding?.ios?.id, "9");
+  assert.equal(local.sandboxes?.pricing?.id, "sbx_mine");
+});
+
+test("a production push keeps a sandbox rebind a teammate made, and keeps a local rebind", () => {
+  const sandboxWith = (paywalls: Record<string, unknown>) =>
+    ({ team: { id: "9", projectId: "1", apps: {}, keys: {}, paywalls, funnels: {} } }) as never;
+  const base = formatLock(
+    lock({ sandboxes: sandboxWith({ welcome: { ios: { paywallId: "20" } } }) }),
+  );
+  const theirs = formatLock(
+    lock({ sandboxes: sandboxWith({ welcome: { ios: { paywallId: "21" } } }) }),
+  );
+  const welcome = { kind: "paywall" as const, id: "welcome" };
+  const kept = JSON.parse(
+    mergeLockText(theirs, base, welcome, { base, application: "42" }),
+  ) as LockFile;
+  assert.deepEqual(kept.sandboxes?.team?.paywalls.welcome, { ios: { paywallId: "21" } });
+
+  const mine = formatLock(
+    lock({ sandboxes: sandboxWith({ welcome: { ios: { paywallId: "22" } } }) }),
+  );
+  const local = JSON.parse(
+    mergeLockText(theirs, mine, welcome, { base, application: "42" }),
+  ) as LockFile;
+  assert.deepEqual(local.sandboxes?.team?.paywalls.welcome, { ios: { paywallId: "22" } });
 });

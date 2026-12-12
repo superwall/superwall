@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as http from "node:http";
 import * as os from "node:os";
@@ -381,5 +382,76 @@ describe("the studio's samples route", () => {
 
     expect(payload).toEqual({});
     expect(cli.calls).toEqual([]);
+  }, 60_000);
+});
+
+describe("the device manifest on a git branch with a sandbox", () => {
+  let scratch: string;
+  let project: string;
+
+  const manifestPaywalls = async (): Promise<Record<string, string | undefined>> => {
+    const server = await startPreviewServer(project, { port: 0, host: "127.0.0.1" });
+    try {
+      const address = server.httpServer?.address();
+      if (!address || typeof address === "string") throw new Error("no address");
+      const response = await fetch(`http://127.0.0.1:${address.port}/device/manifest.json`);
+      const body = (await response.json()) as { surfaces: { id: string; paywallId?: string }[] };
+      return Object.fromEntries(body.surfaces.map((surface) => [surface.id, surface.paywallId]));
+    } finally {
+      await server.close();
+    }
+  };
+
+  const checkout = (branch: string) =>
+    execFileSync("git", ["checkout", "--quiet", "-B", branch], { cwd: project, stdio: "ignore" });
+
+  beforeAll(() => {
+    scratch = fs.mkdtempSync(path.join(os.tmpdir(), "superwall-sandbox-"));
+    project = path.join(scratch, "proj");
+    fs.cpSync(FIXTURE, project, { recursive: true });
+    const modules = path.join(project, "node_modules");
+    fs.mkdirSync(modules);
+    for (const name of ["react", "react-dom"]) {
+      fs.symlinkSync(path.join(PACKAGE, "node_modules", name), path.join(modules, name), "dir");
+    }
+    fs.symlinkSync(PACKAGE, path.join(modules, "superwall"), "dir");
+    fs.writeFileSync(
+      path.join(project, "superwall", "superwall.lock"),
+      JSON.stringify({
+        version: 1,
+        apps: { ios: "100" },
+        paywalls: { demo: { ios: { paywallId: "1" } }, basic: { ios: { paywallId: "2" } } },
+        funnels: {},
+        sandboxes: {
+          "feat/pricing": {
+            id: "sbx_1",
+            projectId: "900",
+            apps: { ios: "200" },
+            keys: { ios: "pk_sandbox" },
+            paywalls: { demo: { ios: { paywallId: "11" } } },
+            funnels: {},
+          },
+        },
+      }),
+    );
+    execFileSync("git", ["init", "--quiet", "--initial-branch", "main"], { cwd: project });
+  });
+
+  afterAll(() => {
+    if (scratch) fs.rmSync(scratch, { recursive: true, force: true });
+  });
+
+  it("maps each surface to the sandbox's paywall, and leaves one the sandbox lacks unbound", async () => {
+    checkout("feat/pricing");
+    const paywalls = await manifestPaywalls();
+    expect(paywalls.demo).toBe("11");
+    expect(paywalls.basic).toBeUndefined();
+  }, 60_000);
+
+  it("maps to production's paywalls on a branch with no sandbox", async () => {
+    checkout("main");
+    const paywalls = await manifestPaywalls();
+    expect(paywalls.demo).toBe("1");
+    expect(paywalls.basic).toBe("2");
   }, 60_000);
 });

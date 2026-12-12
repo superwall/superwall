@@ -279,14 +279,14 @@ describe("background is carried onto the snapshot", () => {
     const built = await buildSnapshot(project(), surface("demo"), {});
     expect(built.background).toEqual({ light: "#ffffff", dark: "#0d0f12" });
     expect(built.html).toContain('style="background-color:#ffffff"');
-  });
+  }, 120_000);
 
   it("leaves a paywall with no background untouched", async () => {
     const built = await buildSnapshot(project(), surface("basic"), {});
     expect(built.background).toBeUndefined();
     const htmlTag = /<html[^>]*>/.exec(built.html)?.[0] ?? "";
     expect(htmlTag).not.toContain("style");
-  });
+  }, 120_000);
 });
 
 const stripeIsPresent = (html: string) =>

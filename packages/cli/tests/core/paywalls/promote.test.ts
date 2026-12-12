@@ -6,7 +6,7 @@ import { stripVTControlCharacters } from "node:util";
 import { ApiError } from "@/core/api/client";
 import type { SurfaceTarget } from "@/core/paywalls/binding/targets";
 import type { FrameworkSurface } from "@/core/paywalls/project/framework";
-import { readLock, writeApp, writeBinding, type LockFile } from "@/core/paywalls/project/lock";
+import { readLock, writeApp, writeBinding, writeLock, type LockFile } from "@/core/paywalls/project/lock";
 import { assertSourced, runPromote } from "@/core/paywalls/promote";
 import type { CommandContext } from "@/program/command";
 import { createCommandOutput } from "@/program/output";
@@ -349,4 +349,50 @@ test("a funnel's pending source is read from the funnels section", () => {
 
   assert.throws(() => assertSourced(lock, funnel, undefined), /plus-upgrade version 4 has no source yet/);
   assertSourced(lockWith(7), funnel, undefined);
+});
+
+function sandboxed(): string {
+  const root = bound();
+  const lock = readLock(root);
+  lock.sandboxes = {
+    "feat/pricing": {
+      id: "sbx_1",
+      projectId: "900",
+      apps: { ios: "420" },
+      keys: {},
+      paywalls: { "plus-upgrade": { ios: { paywallId: "308540", snapshot: "abc", sourcePending: 7 } } },
+      funnels: {},
+    },
+  };
+  writeLock(root, lock);
+  return root;
+}
+
+test("on a sandbox branch, promote makes the sandbox's paywall live and says so", async () => {
+  const api = await startApi({ live: { "308540": 6 }, promoted: { "308540": 7 } });
+  const root = sandboxed();
+  const calls: RendererCall[] = [];
+
+  await runPromote(context(recordingRenderer(calls)), input(root, { version: 6 }), {
+    branch: async () => "feat/pricing",
+  });
+
+  assert.deepEqual(Object.keys(api.bodies), ["308540"]);
+  assert.ok(!api.calls.some((call) => call.includes("208540")));
+  assert.match(said(calls, "info")[0] ?? "", /^Sandbox feat\/pricing · production is untouched$/);
+  assert.deepEqual(said(calls, "outro"), ["1 paywall live in sandbox feat/pricing."]);
+});
+
+test("the sandbox's own pending source blocks its promote, not production's", async () => {
+  const api = await startApi({ live: { "308540": 6 }, promoted: { "308540": 7 } });
+  const root = sandboxed();
+
+  await assert.rejects(
+    runPromote(context(recordingRenderer([])), input(root), { branch: async () => "feat/pricing" }),
+    /version 7 has no source yet/,
+  );
+  assert.deepEqual(api.bodies, {});
+
+  await runPromote(context(recordingRenderer([])), input(root), { branch: async () => "main" });
+  assert.deepEqual(Object.keys(api.bodies), ["208540"]);
 });

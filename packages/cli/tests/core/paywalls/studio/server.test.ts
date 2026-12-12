@@ -475,3 +475,64 @@ test("changes run one after another, and a failed one rejects without stopping t
   assert.match(typesOf(root), /"annual": true;/);
   assert.doesNotMatch(typesOf(root), /"monthly"/);
 });
+
+function withSandboxLock(root: string): void {
+  fs.writeFileSync(
+    path.join(root, "superwall", "superwall.lock"),
+    JSON.stringify({
+      version: 1,
+      apps: { ios: "100" },
+      paywalls: {},
+      funnels: {},
+      sandboxes: {
+        "feat/pricing": {
+          id: "sbx_1",
+          projectId: "900",
+          apps: { ios: "200", android: "201" },
+          keys: { ios: "pk_sandbox" },
+          paywalls: {},
+          funnels: {},
+        },
+      },
+    }),
+  );
+}
+
+test("on a sandbox branch, dev names the sandbox, its apps and the public key to build with", async () => {
+  const state = studio();
+  const root = project(state, { surfaces: [surfaceOf("paywall", "pro")] });
+  withSandboxLock(root);
+  const calls = recording();
+
+  await runStudio(
+    { dirs: [root], port: 6100, host: "0.0.0.0", interactive: false },
+    { branch: async () => "feat/pricing" },
+  );
+
+  assert.deepEqual(said(calls, "step")[1]?.split("\n"), [
+    "Sandbox feat/pricing · the device manifest and studio actions use its paywalls",
+    "  ios app 200  public key pk_sandbox",
+    "  android app 201",
+    "  Configure the app's debug build with this public key to see the sandbox's campaigns.",
+  ]);
+});
+
+test("off a sandbox branch dev names no sandbox, and a branch it cannot read is a warning", async () => {
+  const state = studio();
+  const root = project(state, { surfaces: [surfaceOf("paywall", "pro")] });
+  withSandboxLock(root);
+  const calls = recording();
+
+  await runStudio({ dirs: [root], port: 6100, host: "0.0.0.0", interactive: false }, { branch: async () => "main" });
+  assert.equal(said(calls, "step").length, 1);
+
+  await runStudio(
+    { dirs: [root], port: 6100, host: "0.0.0.0", interactive: false },
+    {
+      branch: async () => {
+        throw new Error("git exploded");
+      },
+    },
+  );
+  assert.deepEqual(said(calls, "warn"), ["Couldn't tell which sandbox this branch uses: git exploded"]);
+});

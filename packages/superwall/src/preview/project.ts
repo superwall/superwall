@@ -6,7 +6,7 @@ import type { PaywallDefinition } from "../config";
 import { normalizePlatform, productIdFor, productIdsOf } from "@superwall/runtime";
 import { DEFAULT_PARAMS, DEFAULT_USER, defaultDevice } from "@superwall/host/defaults";
 import { discoverProject } from "../discover";
-import { firstBinding, originOf, readLock, type SurfaceOrigin } from "../lock";
+import { firstBinding, originOf, readBranchLock, type SurfaceOrigin } from "../lock";
 
 export type ConfigLoader = (file: string) => Promise<PaywallDefinition | undefined>;
 
@@ -55,7 +55,7 @@ export const buildStudioProject = async (
   loadConfig: ConfigLoader = importDefault,
 ): Promise<StudioProjectPayload> => {
   const project = discoverProject(projectRoot);
-  const lock = readLock(project.superwallDir);
+  const lock = readBranchLock(project.superwallDir);
 
   const surfaces = await Promise.all(
     project.surfaces.map(async (surface): Promise<StudioSurfacePayload> => {

@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 
@@ -58,6 +59,15 @@ export type LockFile = {
   paywalls: Record<string, SurfaceBindings>;
   funnels: Record<string, SurfaceBindings>;
   origins?: Record<string, SurfaceOrigin>;
+  sandboxes?: Record<string, SandboxLock>;
+};
+
+export type SandboxLock = {
+  id: string;
+  apps: Record<string, string>;
+  keys: Record<string, string>;
+  paywalls: Record<string, SurfaceBindings>;
+  funnels: Record<string, SurfaceBindings>;
 };
 
 const emptyLock = (): LockFile => ({ version: 1, apps: {}, paywalls: {}, funnels: {} });
@@ -87,6 +97,47 @@ const readSection = (value: unknown): Record<string, SurfaceBindings> => {
   return section;
 };
 
+const readStrings = (value: unknown): Record<string, string> =>
+  isRecord(value)
+    ? Object.fromEntries(
+        Object.entries(value).filter(
+          (entry): entry is [string, string] => typeof entry[1] === "string",
+        ),
+      )
+    : {};
+
+export class LockError extends Error {}
+
+const readSandboxes = (value: unknown): Record<string, SandboxLock> => {
+  const sandboxes: Record<string, SandboxLock> = {};
+  if (value === undefined) return sandboxes;
+  if (!isRecord(value)) {
+    throw new LockError(
+      "superwall.lock has a damaged sandboxes section — fix or remove it before using a branch.",
+    );
+  }
+  for (const [name, candidate] of Object.entries(value)) {
+    if (!isRecord(candidate) || typeof candidate.id !== "string") {
+      throw new LockError(
+        `superwall.lock has a damaged sandbox "${name}" — fix or remove its entry before using that branch.`,
+      );
+    }
+    Object.defineProperty(sandboxes, name, {
+      enumerable: true,
+      writable: true,
+      configurable: true,
+      value: {
+        id: candidate.id,
+        apps: readStrings(candidate.apps),
+        keys: readStrings(candidate.keys),
+        paywalls: readSection(candidate.paywalls),
+        funnels: readSection(candidate.funnels),
+      },
+    });
+  }
+  return sandboxes;
+};
+
 export const parseLock = (parsed: unknown): LockFile | undefined => {
   if (!isRecord(parsed)) return undefined;
   if (parsed.version !== 1) return undefined;
@@ -107,6 +158,8 @@ export const parseLock = (parsed: unknown): LockFile | undefined => {
     }
     if (Object.keys(origins).length > 0) lock.origins = origins;
   }
+  const sandboxes = readSandboxes(parsed.sandboxes);
+  if (Object.keys(sandboxes).length > 0) lock.sandboxes = sandboxes;
   return lock;
 };
 
@@ -121,7 +174,9 @@ export const readLock = (superwallDir: string): LockFile => {
   if (!fs.existsSync(file)) return emptyLock();
   try {
     return parseLock(JSON.parse(fs.readFileSync(file, "utf8"))) ?? emptyLock();
-  } catch {}
+  } catch (error) {
+    if (error instanceof LockError) throw error;
+  }
   return emptyLock();
 };
 
@@ -130,3 +185,53 @@ export const firstBinding = (bindings: SurfaceBindings | undefined): SurfaceBind
 
 export const boundPaywallIds = (bindings: SurfaceBindings | undefined): string[] =>
   bindings === undefined ? [] : Object.values(bindings).map((binding) => binding.paywallId);
+
+const isNoBranch = (error: unknown): boolean => {
+  const failure = error as { status?: unknown; code?: unknown; stderr?: unknown };
+  if (failure.code === "ENOENT" || failure.status === 1) return true;
+  return failure.status === 128 && /not a git repository/i.test(String(failure.stderr));
+};
+
+export const currentBranch = (
+  dir: string,
+  env: Record<string, string | undefined> = process.env,
+): string | undefined => {
+  try {
+    const branch = execFileSync("git", ["symbolic-ref", "--quiet", "HEAD"], {
+      cwd: dir,
+      env: Object.fromEntries(
+        Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")),
+      ),
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    }).replace(/\r?\n$/, "");
+    if (branch.startsWith("refs/heads/")) return branch.slice("refs/heads/".length);
+  } catch (error) {
+    if (!isNoBranch(error)) throw error;
+  }
+  const ci = env.GITHUB_HEAD_REF?.trim();
+  return ci ? ci : undefined;
+};
+
+export const branchLock = (
+  lock: LockFile,
+  branch: string | undefined,
+): { lock: LockFile; sandbox?: string } => {
+  const sandboxes = lock.sandboxes;
+  if (branch === undefined || sandboxes === undefined || !Object.hasOwn(sandboxes, branch))
+    return { lock };
+  const sandbox = sandboxes[branch];
+  return {
+    lock: { ...lock, apps: sandbox.apps, paywalls: sandbox.paywalls, funnels: sandbox.funnels },
+    sandbox: branch,
+  };
+};
+
+export const readBranchLock = (
+  superwallDir: string,
+  branchOf: (dir: string) => string | undefined = currentBranch,
+): LockFile => {
+  const lock = readLock(superwallDir);
+  if (lock.sandboxes === undefined) return lock;
+  return branchLock(lock, branchOf(superwallDir)).lock;
+};

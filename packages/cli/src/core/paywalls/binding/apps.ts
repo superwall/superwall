@@ -1,6 +1,6 @@
 import type { SuperwallApi } from "@/core/api/client";
 import { listApplications, platformLabel, type Application } from "@/core/api/resources";
-import { readLock, writeApp } from "@/core/paywalls/project/lock";
+import { readLock, targetOf, writeApp } from "@/core/paywalls/project/lock";
 
 export const PLATFORMS = ["ios", "android", "web"] as const;
 
@@ -41,8 +41,10 @@ export async function resolveApps(input: {
   superwallDir: string;
   wanted?: readonly string[];
   pickApplication?: PickApplication;
+  sandbox?: string;
 }): Promise<Record<string, string>> {
   const { api, superwallDir } = input;
+  if (input.sandbox !== undefined) return sandboxApps(superwallDir, input.sandbox, input.wanted ?? []);
   let cached: Promise<Application[]> | undefined;
   const known = () => (cached ??= listApplications(api));
   const current = () => readLock(superwallDir).apps;
@@ -99,4 +101,19 @@ export async function resolveApps(input: {
       ? "Your account has no apps yet — create one with `superwall apps create` or in the dashboard."
       : "Several apps in your account — run `superwall push` interactively once to pick one; the choice is saved to superwall.lock.",
   );
+}
+
+function sandboxApps(superwallDir: string, sandbox: string, wanted: readonly string[]): Record<string, string> {
+  const apps = targetOf(readLock(superwallDir), sandbox).apps;
+  const missing = [...new Set(wanted)].filter((platform) => !(platform in apps));
+  if (missing.length > 0) {
+    throw new AppBindingError(
+      `Sandbox "${sandbox}" has no ${missing.map(platformLabel).join(" or ")} app — it holds a copy of each app the project had when it was made. ` +
+        `Delete it and create it again (\`superwall sandbox delete ${sandbox}\`, then \`superwall sandbox create ${sandbox}\`).`,
+    );
+  }
+  if (Object.keys(apps).length === 0) {
+    throw new AppBindingError(`Sandbox "${sandbox}" holds no apps — delete it and create it again.`);
+  }
+  return { ...apps };
 }

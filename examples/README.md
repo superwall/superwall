@@ -42,6 +42,12 @@ control), and only the rules the example needs follow it.
 | [`onboarding-quiz`](./onboarding-quiz)         | answers are typed user attributes, so a branching quiz closed halfway resumes on its branch |
 | [`animated-onboarding`](./animated-onboarding) | every hand-off choreographed: the answer becomes the bar, the photo, the colour             |
 
+## Setup as code
+
+| example                            | teaches                                                                                            |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------- |
+| [`setup-as-code`](./setup-as-code) | products, paywalls and a campaign as files: `push` into a branch's sandbox, `deploy` to production |
+
 ## Purchases
 
 | example                                    | teaches                                                              |

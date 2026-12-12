@@ -50,7 +50,7 @@ const readOrigin = (candidate: Record<string, unknown>): SurfaceOrigin | undefin
 };
 
 const EXPLAINER =
-  "Commit this file: it binds each paywall to its dashboard entry, per app, so every machine and CI push to the same place, and the source commit each app was last synced to. Managed by the Superwall CLI.";
+  "Commit this file: it binds each paywall to its dashboard entry, per app, so every machine and CI push to the same place, the sandbox each git branch pushes to, and the source commit each app was last synced to. Managed by the Superwall CLI.";
 
 export interface LockFile {
   version: 1;
@@ -59,6 +59,34 @@ export interface LockFile {
   funnels: Record<string, SurfaceBindings>;
   origins?: Record<string, SurfaceOrigin>;
   sources?: Record<string, string>;
+  sandboxes?: Record<string, SandboxState>;
+  products?: Record<string, ProductState>;
+  campaigns?: Record<string, CampaignState>;
+}
+
+export interface ProductState {
+  id: string;
+  digest?: string;
+}
+
+export interface CampaignBinding {
+  id: string;
+  audiences: Record<string, string>;
+  digest?: string;
+}
+
+export type CampaignState = Record<string, CampaignBinding>;
+
+export interface SandboxState {
+  id: string;
+  projectId: string;
+  createdAt?: string;
+  apps: Record<string, string>;
+  keys: Record<string, string>;
+  paywalls: Record<string, SurfaceBindings>;
+  funnels: Record<string, SurfaceBindings>;
+  products?: Record<string, ProductState>;
+  campaigns?: Record<string, CampaignState>;
 }
 
 export type SurfaceKind = "paywall" | "funnel";
@@ -117,6 +145,84 @@ const readSection = (value: unknown): Record<string, SurfaceBindings> => {
   return section;
 };
 
+const readStrings = (value: unknown): Record<string, string> =>
+  isRecord(value)
+    ? Object.fromEntries(Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === "string"))
+    : {};
+
+const readProducts = (value: unknown): Record<string, ProductState> | undefined => {
+  if (!isRecord(value)) return undefined;
+  const products: Record<string, ProductState> = {};
+  for (const [name, candidate] of Object.entries(value)) {
+    if (isRecord(candidate) && typeof candidate.id === "string") {
+      products[name] = {
+        id: candidate.id,
+        ...(typeof candidate.digest === "string" ? { digest: candidate.digest } : {}),
+      };
+    }
+  }
+  return Object.keys(products).length > 0 ? products : undefined;
+};
+
+const readCampaigns = (value: unknown): Record<string, CampaignState> | undefined => {
+  if (!isRecord(value)) return undefined;
+  const campaigns: Record<string, CampaignState> = {};
+  for (const [campaignId, entry] of Object.entries(value)) {
+    if (!isRecord(entry)) continue;
+    const bindings: CampaignState = {};
+    for (const [platform, candidate] of Object.entries(entry)) {
+      if (!isRecord(candidate) || typeof candidate.id !== "string") continue;
+      bindings[platform] = {
+        id: candidate.id,
+        audiences: readStrings(candidate.audiences),
+        ...(typeof candidate.digest === "string" ? { digest: candidate.digest } : {}),
+      };
+    }
+    if (Object.keys(bindings).length > 0) campaigns[campaignId] = bindings;
+  }
+  return Object.keys(campaigns).length > 0 ? campaigns : undefined;
+};
+
+const resourceState = (value: Record<string, unknown>) => {
+  const products = readProducts(value.products);
+  const campaigns = readCampaigns(value.campaigns);
+  return { ...(products ? { products } : {}), ...(campaigns ? { campaigns } : {}) };
+};
+
+const readSandbox = (value: unknown): SandboxState | undefined => {
+  if (!isRecord(value) || typeof value.id !== "string" || typeof value.projectId !== "string") return undefined;
+  return {
+    id: value.id,
+    projectId: value.projectId,
+    ...(typeof value.createdAt === "string" ? { createdAt: value.createdAt } : {}),
+    apps: readStrings(value.apps),
+    keys: readStrings(value.keys),
+    paywalls: readSection(value.paywalls),
+    funnels: readSection(value.funnels),
+    ...resourceState(value),
+  };
+};
+
+const readSandboxes = (value: unknown): Record<string, SandboxState> => {
+  const sandboxes: Record<string, SandboxState> = {};
+  if (value === undefined) return sandboxes;
+  if (!isRecord(value)) {
+    throw new Error(
+      "superwall.lock has a damaged sandboxes section — fix it or restore it from git, so no branch falls back to production.",
+    );
+  }
+  for (const [name, candidate] of Object.entries(value)) {
+    const sandbox = readSandbox(candidate);
+    if (!sandbox) {
+      throw new Error(
+        `superwall.lock has a damaged entry for sandbox "${name}" — fix it or restore it from git, so this branch never falls back to production.`,
+      );
+    }
+    Object.defineProperty(sandboxes, name, { value: sandbox, enumerable: true, writable: true, configurable: true });
+  }
+  return sandboxes;
+};
+
 const CONFLICT_MARKER = /^(<{7}|={7}|>{7})( |$)/m;
 
 export class NewerLockError extends Error {}
@@ -160,13 +266,45 @@ export function parseLock(text: string, file: string): LockFile {
   if (origins) lock.origins = origins;
   const sources = parseSources(parsed.sources);
   if (Object.keys(sources).length > 0) lock.sources = sources;
-  return lock;
+  const sandboxes = readSandboxes(parsed.sandboxes);
+  if (Object.keys(sandboxes).length > 0) lock.sandboxes = sandboxes;
+  return { ...lock, ...resourceState(parsed) };
 }
 
 export function readLock(superwallDir: string): LockFile {
   const file = lockPath(superwallDir);
   if (!fs.existsSync(file)) return emptyLock();
   return parseLock(fs.readFileSync(file, "utf8"), file);
+}
+
+export type LockTarget = Pick<LockFile, "apps" | "paywalls" | "funnels" | "products" | "campaigns">;
+
+export class MissingSandboxError extends Error {}
+
+export function targetOf(lock: LockFile, sandbox: string | undefined): LockTarget {
+  if (sandbox === undefined) return lock;
+  const state = lock.sandboxes?.[sandbox];
+  if (state === undefined) {
+    throw new MissingSandboxError(
+      `superwall.lock has no sandbox "${sandbox}" — \`superwall sandbox list\` shows them, \`superwall sandbox create ${sandbox}\` makes it.`,
+    );
+  }
+  return state;
+}
+
+export function readTarget(superwallDir: string, sandbox: string | undefined): LockFile {
+  const lock = readLock(superwallDir);
+  if (sandbox === undefined) return lock;
+  const { apps, paywalls, funnels, products, campaigns } = targetOf(lock, sandbox);
+  const { products: _products, campaigns: _campaigns, ...rest } = lock;
+  return {
+    ...rest,
+    apps,
+    paywalls,
+    funnels,
+    ...(products ? { products } : {}),
+    ...(campaigns ? { campaigns } : {}),
+  };
 }
 
 export function formatLock(lock: LockFile): string {
@@ -178,6 +316,9 @@ export function formatLock(lock: LockFile): string {
     funnels: lock.funnels,
     ...(lock.origins && Object.keys(lock.origins).length > 0 ? { origins: lock.origins } : {}),
     ...(lock.sources && Object.keys(lock.sources).length > 0 ? { sources: lock.sources } : {}),
+    ...(lock.products && Object.keys(lock.products).length > 0 ? { products: lock.products } : {}),
+    ...(lock.campaigns && Object.keys(lock.campaigns).length > 0 ? { campaigns: lock.campaigns } : {}),
+    ...(lock.sandboxes && Object.keys(lock.sandboxes).length > 0 ? { sandboxes: lock.sandboxes } : {}),
   };
   return `${JSON.stringify(annotated, null, 2)}\n`;
 }
@@ -193,9 +334,10 @@ const settled = ({ sourcePending: _, ...binding }: SurfaceBinding): SurfaceBindi
 export function formatSharedLock(superwallDir: string, landing?: SettledSurface): string {
   const { sources: _, ...lock } = readLock(superwallDir);
   if (landing) {
-    const section = landing.kind === "paywall" ? lock.paywalls : lock.funnels;
-    const bindings = section[landing.id];
-    if (bindings) {
+    for (const target of [lock, ...Object.values(lock.sandboxes ?? {})]) {
+      const section = landing.kind === "paywall" ? target.paywalls : target.funnels;
+      const bindings = section[landing.id];
+      if (!bindings) continue;
       section[landing.id] = Object.fromEntries(
         Object.entries(bindings).map(([platform, binding]) => [
           platform,
@@ -225,8 +367,8 @@ export function writeOrigin(
   writeLock(superwallDir, lock);
 }
 
-const sectionOf = (lock: LockFile, kind: SurfaceKind) =>
-  kind === "paywall" ? lock.paywalls : lock.funnels;
+const sectionOf = (target: LockTarget, kind: SurfaceKind) =>
+  kind === "paywall" ? target.paywalls : target.funnels;
 
 export function writeApp(superwallDir: string, platform: string, applicationId: string): void {
   const lock = readLock(superwallDir);
@@ -240,9 +382,10 @@ export function writeBinding(
   surfaceId: string,
   platform: string,
   binding: SurfaceBinding,
+  sandbox?: string,
 ): void {
   const lock = readLock(superwallDir);
-  const section = sectionOf(lock, kind);
+  const section = sectionOf(targetOf(lock, sandbox), kind);
   section[surfaceId] = { ...section[surfaceId], [platform]: binding };
   writeLock(superwallDir, lock);
 }
@@ -252,9 +395,10 @@ export function writeBindings(
   kind: SurfaceKind,
   surfaceId: string,
   bindings: SurfaceBindings,
+  sandbox?: string,
 ): void {
   const lock = readLock(superwallDir);
-  sectionOf(lock, kind)[surfaceId] = { ...bindings };
+  sectionOf(targetOf(lock, sandbox), kind)[surfaceId] = { ...bindings };
   writeLock(superwallDir, lock);
 }
 
@@ -264,9 +408,10 @@ export function writeSnapshot(
   surfaceId: string,
   platform: string,
   pushed: PushedSnapshot,
+  sandbox?: string,
 ): void {
   const lock = readLock(superwallDir);
-  const section = sectionOf(lock, kind);
+  const section = sectionOf(targetOf(lock, sandbox), kind);
   const binding = section[surfaceId]?.[platform];
   if (!binding) return;
   if (binding.snapshot === pushed.snapshot && binding.sourcePending === pushed.sourcePending) return;
@@ -286,13 +431,62 @@ export function writeSources(superwallDir: string, sources: Record<string, strin
   writeLock(superwallDir, lock);
 }
 
+export function writeSandbox(superwallDir: string, name: string, sandbox: SandboxState): void {
+  const lock = readLock(superwallDir);
+  lock.sandboxes = { ...lock.sandboxes, [name]: sandbox };
+  writeLock(superwallDir, lock);
+}
+
+export function removeSandbox(superwallDir: string, name: string): boolean {
+  const lock = readLock(superwallDir);
+  if (!lock.sandboxes || !(name in lock.sandboxes)) return false;
+  delete lock.sandboxes[name];
+  writeLock(superwallDir, lock);
+  return true;
+}
+
+export function writeProductState(
+  superwallDir: string,
+  name: string,
+  state: ProductState | undefined,
+  sandbox?: string,
+): void {
+  const lock = readLock(superwallDir);
+  const target = targetOf(lock, sandbox);
+  const products = { ...target.products };
+  if (state === undefined) delete products[name];
+  else products[name] = state;
+  target.products = products;
+  writeLock(superwallDir, lock);
+}
+
+export function writeCampaignState(
+  superwallDir: string,
+  campaignId: string,
+  platform: string,
+  binding: CampaignBinding | undefined,
+  sandbox?: string,
+): void {
+  const lock = readLock(superwallDir);
+  const target = targetOf(lock, sandbox);
+  const campaigns = { ...target.campaigns };
+  const bindings = { ...campaigns[campaignId] };
+  if (binding === undefined) delete bindings[platform];
+  else bindings[platform] = binding;
+  if (Object.keys(bindings).length > 0) campaigns[campaignId] = bindings;
+  else delete campaigns[campaignId];
+  target.campaigns = campaigns;
+  writeLock(superwallDir, lock);
+}
+
 export function removeBinding(
   superwallDir: string,
   kind: SurfaceKind,
   surfaceId: string,
+  sandbox?: string,
 ): boolean {
   const lock = readLock(superwallDir);
-  const section = sectionOf(lock, kind);
+  const section = sectionOf(targetOf(lock, sandbox), kind);
   if (!(surfaceId in section)) return false;
   delete section[surfaceId];
   writeLock(superwallDir, lock);

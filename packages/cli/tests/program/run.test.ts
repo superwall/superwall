@@ -58,9 +58,9 @@ test("no command, help, and a lone --help print the root help, marked with the c
 });
 
 test("an unknown command is refused in one line, with no help dump", async () => {
-  const { stdout, stderr, code } = await runWith("deploy", "now", "--fast");
+  const { stdout, stderr, code } = await runWith("launch", "now", "--fast");
   assert.equal(stdout, "");
-  assert.equal(stderr, "✗ Unknown command: deploy now\n\nRun superwall --help for usage.\n");
+  assert.equal(stderr, "✗ Unknown command: launch now\n\nRun superwall --help for usage.\n");
   assert.equal(code, 1);
 });
 

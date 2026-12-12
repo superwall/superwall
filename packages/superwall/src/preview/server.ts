@@ -16,7 +16,7 @@ import { loadSurfaceConfig } from "../config/load";
 import type { DiscoveredSurface } from "../discover";
 import { injectPlatformLayer, PLATFORM_STYLESHEET_URL, renderDocument } from "../document";
 import { EXTRA_ASSET_TYPES } from "../build/assets";
-import { isScreenOrigin, originOf, readLock } from "../lock";
+import { isScreenOrigin, originOf, readBranchLock, readLock } from "../lock";
 import {
   attachIdentifiers,
   attachSurfaceDetails,
@@ -381,7 +381,7 @@ const previewPlugin = (
             entries.map((entry) => ({
               slug: entry.slug,
               surfaces: entry.project.surfaces,
-              lock: readLock(entry.project.superwallDir),
+              lock: readBranchLock(entry.project.superwallDir),
             })),
           );
           refreshIdentifiers(entries, studio);

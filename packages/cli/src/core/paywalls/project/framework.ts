@@ -109,6 +109,32 @@ export type {
   StudioStatus,
 } from "@superwall/studio/contract";
 
+export interface ProductDefinitionShape {
+  identifier: string;
+  store: "app_store" | "play_store" | "stripe" | "custom";
+  name?: string;
+  price?: { amount: number; currency: string };
+  subscription?: { period: "day" | "week" | "month" | "year"; periodCount?: number; trialDays?: number };
+  entitlements: readonly string[];
+}
+
+export interface CampaignDefinitionShape {
+  name?: string;
+  notes?: string;
+  platforms?: readonly ("ios" | "android" | "web")[];
+  placements: readonly (string | { event: string; enabled?: boolean })[];
+  audiences: readonly {
+    id: string;
+    name?: string;
+    enabled?: boolean;
+    rule?: unknown;
+    optimization?: "none" | "ucb1_bandit";
+    frequencyLimit?: number;
+    variants: readonly ({ paywall: string; percentage: number } | { holdout: true; percentage: number })[];
+  }[];
+}
+
+
 export interface StudioActions {
   appScheme?(): Promise<AppScheme>;
   screenshots?(surface: FrameworkSurface): Promise<StudioScreenshot[] | undefined>;
@@ -141,6 +167,11 @@ export interface Framework {
       onProjectChange?: (root: string) => Promise<void>;
     },
   ): Promise<PreviewServerHandle>;
+  loadResources?(project: FrameworkProject): Promise<{
+    diagnostics: string[];
+    campaigns?: { id: string; definition: CampaignDefinitionShape }[];
+    products?: { name: string; definition: ProductDefinitionShape }[];
+  }>;
   studioProject?(root: string): Promise<{
     surfaces: {
       kind?: string;
@@ -313,10 +344,16 @@ export async function resolveFramework(cwd: string): Promise<Framework> {
       ? (preview.buildStudioProject as Framework["studioProject"])
       : undefined;
 
+  const loadResources =
+    typeof build.loadResources === "function"
+      ? (build.loadResources as Framework["loadResources"])
+      : undefined;
+
   return {
     discoverProject: fn(discover, "discoverProject", "superwall/discover"),
     buildSnapshot: fn(build, "buildSnapshot", "superwall/build"),
     startPreviewServer: fn(preview, "startPreviewServer", "superwall/preview"),
+    loadResources,
     studioProject,
   };
 }

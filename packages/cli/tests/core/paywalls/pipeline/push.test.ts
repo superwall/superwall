@@ -13,7 +13,7 @@ import type {
   FrameworkProject,
   FrameworkSurface,
 } from "@/core/paywalls/project/framework";
-import { readLock, writeApp, writeBinding } from "@/core/paywalls/project/lock";
+import { readLock, writeApp, writeBinding, writeLock } from "@/core/paywalls/project/lock";
 import { runPull } from "@/core/paywalls/pull";
 import { writeFakeFrameworkProject } from "../../../helpers/framework";
 import { ui, useRenderer } from "@/ui";
@@ -78,7 +78,9 @@ async function fakeApi(routes: Record<string, Route> = {}): Promise<Fake> {
         ? "projects"
         : url.startsWith("/v2/products")
           ? "products"
-          : url.startsWith("/v2/paywalls?")
+          : url.startsWith("/v2/campaigns?")
+            ? "campaignList"
+            : url.startsWith("/v2/paywalls?")
             ? "paywalls"
             : url === "/v2/paywalls" && req.method === "POST"
               ? "create"
@@ -120,6 +122,7 @@ async function fakeApi(routes: Record<string, Route> = {}): Promise<Fake> {
         rename: { id: "2080" },
         history: { object: "list", data: [] },
         paywalls: { data: [] },
+        campaignList: { data: [] },
         create: { id: 9 },
         projects: { data: [{ id: "9", applications: [{ id: "42" }] }] },
         products: {
@@ -2513,4 +2516,222 @@ test("dropping the only bound paywall warns that its folder stays in the shared 
     ),
   );
   assert.ok(tracked(fake.bare).includes("paywalls/gone/config.ts"));
+});
+
+function withSandbox(project: FrameworkProject): FrameworkProject {
+  const lock = readLock(project.superwallDir);
+  lock.sandboxes = {
+    "feat/pricing": {
+      id: "sbx_1",
+      projectId: "900",
+      apps: { ios: "420" },
+      keys: { ios: "pk_sandbox" },
+      paywalls: { "plus-upgrade": { ios: { paywallId: "3080" } } },
+      funnels: {},
+    },
+  };
+  writeLock(project.superwallDir, lock);
+  return project;
+}
+
+const onBranch = (branch: string | undefined) => async () => branch;
+
+test("on a sandbox branch, publish pushes and promotes the sandbox's paywall and never production's", async () => {
+  const project = withSandbox(scaffold());
+  const production = readLock(project.superwallDir).paywalls;
+  const fake = await fakeApi({ live: { body: { id: "3080" } } });
+
+  await runPushPipeline(contextFor(fake.api), {
+    promote: true,
+    load: async () => frameworkFor(project),
+    branch: onBranch("feat/pricing"),
+  });
+
+  assert.ok(fake.paths.includes("/v2/paywalls/3080/versions"));
+  assert.ok(fake.paths.includes("/v2/paywalls/3080/promote"));
+  assert.ok(!fake.paths.some((url) => url.includes("2080")), fake.paths.join("\n"));
+  const lock = readLock(project.superwallDir);
+  assert.deepEqual(lock.paywalls, production);
+  assert.equal(lock.sandboxes?.["feat/pricing"]?.paywalls["plus-upgrade"]?.ios?.snapshot, "abcdef0123456789");
+});
+
+test("a surface new to the sandbox is created in the sandbox's app and bound only there", async () => {
+  const project = withSandbox(scaffold(["plus-upgrade", "annual"]));
+  const lock = readLock(project.superwallDir);
+  delete lock.paywalls.annual;
+  writeLock(project.superwallDir, lock);
+  const fake = await fakeApi({ create: { body: { id: 3099 } } });
+
+  await runPushPipeline(contextFor(fake.api), {
+    promote: false,
+    ids: ["annual"],
+    load: async () => frameworkFor(project),
+    branch: onBranch("feat/pricing"),
+  });
+
+  assert.equal(JSON.parse(fake.bodies.create ?? "{}").application_id, "420");
+  const after = readLock(project.superwallDir);
+  assert.equal(after.paywalls.annual, undefined);
+  assert.equal(after.sandboxes?.["feat/pricing"]?.paywalls.annual?.ios?.paywallId, "3099");
+});
+
+test("--sandbox picks a sandbox off its branch, and one superwall.lock lacks stops before anything is sent", async () => {
+  const project = withSandbox(scaffold());
+  const fake = await fakeApi({ live: { body: { id: "3080" } } });
+
+  await runPushPipeline(contextFor(fake.api), {
+    promote: false,
+    sandbox: "feat/pricing",
+    load: async () => frameworkFor(project),
+    branch: onBranch("main"),
+  });
+  assert.ok(fake.paths.includes("/v2/paywalls/3080/versions"));
+
+  fake.calls.length = 0;
+  await assert.rejects(
+    runPushPipeline(contextFor(fake.api), {
+      promote: false,
+      sandbox: "gone",
+      load: async () => frameworkFor(project),
+      branch: onBranch("main"),
+    }),
+    /no sandbox "gone"/,
+  );
+  assert.deepEqual(fake.calls, []);
+});
+
+test("on a branch with no sandbox, push goes to production as before", async () => {
+  const project = withSandbox(scaffold());
+  const fake = await fakeApi();
+
+  await runPushPipeline(contextFor(fake.api), {
+    promote: false,
+    load: async () => frameworkFor(project),
+    branch: onBranch("main"),
+  });
+
+  assert.ok(fake.paths.includes("/v2/paywalls/2080/versions"));
+  assert.ok(!fake.paths.some((url) => url.includes("3080")));
+});
+
+const campaignFile = {
+  id: "onboarding",
+  definition: {
+    placements: ["onboarding"],
+    audiences: [{ id: "everyone", variants: [{ paywall: "plus-upgrade", percentage: 100 }] }],
+  },
+};
+
+const withResources = (project: FrameworkProject, diagnostics: string[] = []): Partial<Framework> => ({
+  loadResources: async () => ({ diagnostics, campaigns: [campaignFile] }),
+});
+
+test("push pushes the campaigns files declare into the branch's sandbox after the paywalls", async () => {
+  const project = withSandbox(scaffold());
+  const fake = await fakeApi({
+    live: { body: { id: "3080" } },
+    other: { body: { id: 500, audiences: [{ id: 601 }] } },
+  });
+
+  await runPushPipeline(contextFor(fake.api), {
+    promote: false,
+    load: async () => frameworkFor(project, withResources(project)),
+    branch: onBranch("feat/pricing"),
+  });
+
+  const campaign = fake.paths.indexOf("/v2/campaigns");
+  assert.ok(campaign > fake.paths.indexOf("/v2/paywalls/3080/versions"), fake.paths.join("\n"));
+  assert.equal(JSON.parse(fake.bodies.other ?? "{}").application_id, "420");
+  const lock = readLock(project.superwallDir);
+  assert.equal(lock.sandboxes?.["feat/pricing"]?.campaigns?.onboarding?.ios?.id, "500");
+  assert.equal(lock.campaigns, undefined);
+});
+
+test("a sandbox push never sends a request that names production's app or paywalls", async () => {
+  const project = withSandbox(scaffold());
+  const fake = await fakeApi({
+    live: { body: { id: "3080" } },
+    other: { body: { id: 500, audiences: [{ id: 601 }] } },
+  });
+
+  await runPushPipeline(contextFor(fake.api), {
+    promote: true,
+    load: async () => frameworkFor(project, withResources(project)),
+    branch: onBranch("feat/pricing"),
+  });
+
+  const production = fake.paths.filter((url) => /application_id=42(&|$)/.test(url) || /\/paywalls\/2080(\/|$)/.test(url));
+  assert.deepEqual(production, []);
+  assert.ok(fake.paths.some((url) => url.includes("application_id=420")), fake.paths.join("\n"));
+  for (const body of Object.values(fake.bodies)) assert.ok(!/"application_id":"?42"?[,}]/.test(body), body);
+});
+
+test("push with --id leaves products and campaigns alone", async () => {
+  const project = withSandbox(scaffold());
+  const fake = await fakeApi({ live: { body: { id: "3080" } } });
+
+  await runPushPipeline(contextFor(fake.api), {
+    promote: false,
+    ids: ["plus-upgrade"],
+    load: async () => frameworkFor(project, withResources(project)),
+    branch: onBranch("feat/pricing"),
+  });
+
+  assert.ok(!fake.paths.includes("/v2/campaigns"));
+});
+
+test("on production, campaigns are never written and the push says why", async () => {
+  const project = scaffold();
+  const calls: RendererCall[] = [];
+  const fake = await fakeApi();
+
+  useRenderer(recordingRenderer(calls));
+  await runPushPipeline(contextFor(fake.api), {
+    promote: false,
+    load: async () => frameworkFor(project, withResources(project)),
+  });
+
+  assert.ok(!fake.paths.includes("/v2/campaigns"));
+  assert.ok(calls.some((call) => call.method === "warn" && /pushed into a sandbox only/.test(String(call.value))));
+});
+
+test("a campaign file with problems stops a sandbox push before anything is sent", async () => {
+  const project = withSandbox(scaffold());
+  const fake = await fakeApi();
+
+  await assert.rejects(
+    runPushPipeline(contextFor(fake.api), {
+      promote: false,
+      load: async () => frameworkFor(project, withResources(project, ["campaigns/onboarding/campaign.ts: percentages must add up to 100"])),
+      branch: onBranch("feat/pricing"),
+    }),
+    /Fix these before pushing products and campaigns[\s\S]*percentages must add up to 100/,
+  );
+  assert.deepEqual(fake.calls, []);
+});
+
+test("a sandbox push whose source check fails sends no product to Superwall", async () => {
+  const project = withSandbox(scaffold());
+  const lock = readLock(project.superwallDir);
+  if (lock.sandboxes?.["feat/pricing"]) lock.sandboxes["feat/pricing"].paywalls = {};
+  writeLock(project.superwallDir, lock);
+  const fd = fs.openSync(path.join(project.superwallDir, "dump.bin"), "w");
+  fs.ftruncateSync(fd, 300 * 1024 * 1024);
+  fs.closeSync(fd);
+  const fake = await fakeApi();
+  const product = {
+    name: "pro",
+    definition: { identifier: "pro_999_month", store: "app_store", entitlements: ["pro"] },
+  };
+
+  await assert.rejects(
+    runPushPipeline(contextFor(fake.api), {
+      promote: false,
+      load: async () =>
+        frameworkFor(project, { loadResources: async () => ({ diagnostics: [], products: [product] }) } as Partial<Framework>),
+      branch: onBranch("feat/pricing"),
+    }),
+    /over the 250 MB limit/,
+  );
+  assert.ok(!fake.calls.includes("products"), fake.paths.join("\n"));
 });

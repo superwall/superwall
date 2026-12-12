@@ -28,7 +28,8 @@ import {
   type StudioActions,
   type StudioScreenshot,
 } from "@/core/paywalls/project/framework";
-import { readLock } from "@/core/paywalls/project/lock";
+import { sandboxFor } from "@/core/paywalls/project/branch";
+import { readTarget } from "@/core/paywalls/project/lock";
 import { readPaymentDomains } from "@/core/paywalls/studio/paymentDomains";
 import {
   appScheme,
@@ -144,14 +145,17 @@ export function createStudioActions(
   framework: Framework,
   project: FrameworkProject,
   dir: string = project.root,
+  branchOf?: (dir: string) => Promise<string | undefined>,
 ): StudioActions {
   let api: SuperwallApi | undefined;
+  const sandboxNow = () => sandboxFor(project.superwallDir, undefined, branchOf);
+  const lockNow = async () => readTarget(project.superwallDir, await sandboxNow());
   const ensureApi = async () => (api ??= await requireApi(false));
 
   const readPreviewImages = async (
     surface: FrameworkSurface,
   ): Promise<PreviewImages | undefined> => {
-    const lock = readLock(project.superwallDir);
+    const lock = await lockNow();
     const bindings = (surface.kind === "paywall" ? lock.paywalls : lock.funnels)[surface.id];
     const bound = bindings === undefined ? undefined : Object.values(bindings)[0];
     if (!bound) return undefined;
@@ -165,19 +169,24 @@ export function createStudioActions(
     return session?.status === "ready" ? session : undefined;
   };
 
-  const targetsFor = async (client: SuperwallApi, surface: FrameworkSurface) => {
+  const targetsFor = async (
+    client: SuperwallApi,
+    surface: FrameworkSurface,
+    sandbox: string | undefined,
+  ) => {
     const declared = (await collectProjectDeclarations(framework, project.root)).platforms;
     const apps = await resolveApps({
       api: client,
       superwallDir: project.superwallDir,
       wanted: wantedPlatforms([surface], declared),
+      sandbox,
     });
     return planTargets({ surfaces: [surface], declared, apps });
   };
 
   return {
     async appScheme() {
-      const applicationId = firstApp(readLock(project.superwallDir).apps);
+      const applicationId = firstApp((await lockNow()).apps);
       const roots = schemeSearchRoots(project);
       const [resolved, transport] = await Promise.all([
         appScheme(roots, async () => {
@@ -202,7 +211,7 @@ export function createStudioActions(
                 surfaceKey(surface)
               ];
         const picked = sampleApp(
-          readLock(project.superwallDir).apps,
+          (await lockNow()).apps,
           surface && { ...surface, platforms },
           platform,
         );
@@ -252,7 +261,8 @@ export function createStudioActions(
 
       try {
         const client = await ensureApi();
-        const targets = await step("link", () => targetsFor(client, surface));
+        const sandbox = await sandboxNow();
+        const targets = await step("link", () => targetsFor(client, surface, sandbox));
         const app = (target: SurfaceTarget) => ({
           platform: target.platform,
           applicationId: target.applicationId,
@@ -278,6 +288,7 @@ export function createStudioActions(
               app: app(target),
               surfaces: project.surfaces,
               create: false,
+              sandbox,
             });
             const promoted = await step("promote", () =>
               promotePaywallVersion(client, binding.paywallId, { version: requested }),
@@ -308,6 +319,7 @@ export function createStudioActions(
             app: app(target),
             name: built.name,
             surfaces: project.surfaces,
+            sandbox,
           });
           const assets = requireAssets(built);
           const synced = await step("assets", () =>
@@ -374,7 +386,7 @@ export function createStudioActions(
 
     async status(surface: FrameworkSurface) {
       try {
-        const lock = readLock(project.superwallDir);
+        const lock = await lockNow();
         const bindings = (surface.kind === "paywall" ? lock.paywalls : lock.funnels)[surface.id];
         const bound = bindings === undefined ? undefined : Object.values(bindings)[0];
         if (!bound) return {};

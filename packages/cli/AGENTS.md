@@ -464,6 +464,18 @@ src/
 - Tests that span many modules (the command contract, the channel split, the
   bundle) live in `tests/contracts/`.
 
+## Sandboxes and setup as code (`src/core/paywalls/`)
+
+`project/branch.ts` picks the sandbox (git branch, else `GITHUB_HEAD_REF`; only
+"no repo / no branch / no git" mean none, any other git failure is an error so
+work never silently lands in production). `sandbox.ts` creates, lists and
+deletes through the platform's `/v2/projects/{id}/sandboxes` endpoints;
+`resources/{apply,import}.ts` push and adopt campaigns and products;
+`deploy.ts` renders `GET /v2/sandboxes/{id}/diff`, refuses conflicts, confirms
+(`--yes` without a terminal), calls `POST /v2/sandboxes/{id}/deploy` with the
+revision and rewrites the lock. All of `sandbox`, `import` and `deploy` are
+`mcp: false`. Deploy treats a 409/412 as a stale diff and leaves the lock alone.
+
 ## Artifacts (`src/core/artifacts/`, next channel)
 
 `artifacts create|dev|try|update` build an artifact, a customer mini-app (a

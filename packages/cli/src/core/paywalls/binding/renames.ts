@@ -2,7 +2,7 @@ import { surfaceKey } from "@/core/paywalls/binding/targets";
 import type { FrameworkSurface } from "@/core/paywalls/project/framework";
 import {
   describeBindings,
-  readLock,
+  readTarget,
   removeBinding,
   writeBindings,
   type SurfaceBindings,
@@ -96,8 +96,9 @@ export async function resolveRenames(input: {
   choose?: RenameChoice;
   chooseStale?: StaleChoice;
   notice?: (message: string) => void;
+  sandbox?: string;
 }): Promise<{ renamed: RenamePair[]; stale: RenameOrphan[]; dropped: RenameOrphan[] }> {
-  const lock = readLock(input.superwallDir);
+  const lock = readTarget(input.superwallDir, input.sandbox);
   const orphans: RenameOrphan[] = [];
   const newcomers: FrameworkSurface[] = [];
 
@@ -121,8 +122,8 @@ export async function resolveRenames(input: {
 
   const renamed: RenamePair[] = [];
   const rebind = (orphan: RenameOrphan, newcomer: FrameworkSurface) => {
-    writeBindings(input.superwallDir, newcomer.kind, newcomer.id, orphan.bindings);
-    removeBinding(input.superwallDir, orphan.kind, orphan.id);
+    writeBindings(input.superwallDir, newcomer.kind, newcomer.id, orphan.bindings, input.sandbox);
+    removeBinding(input.superwallDir, orphan.kind, orphan.id, input.sandbox);
     renamed.push({
       kind: newcomer.kind,
       from: orphan.id,
@@ -185,7 +186,7 @@ export async function resolveRenames(input: {
       continue;
     }
     if ((await input.chooseStale(orphan)) === "remove") {
-      removeBinding(input.superwallDir, orphan.kind, orphan.id);
+      removeBinding(input.superwallDir, orphan.kind, orphan.id, input.sandbox);
       dropped.push(orphan);
     } else {
       kept.push(orphan);

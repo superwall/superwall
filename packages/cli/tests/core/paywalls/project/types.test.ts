@@ -59,7 +59,8 @@ test("names are sorted and deduplicated across every surface", () => {
     ]),
   );
 
-  const names = [...types.matchAll(/"(.+)": true;/g)].map((match) => match[1]);
+  const routes = types.slice(types.indexOf("SuperwallRoutes"), types.indexOf("SuperwallPaywalls"));
+  const names = [...routes.matchAll(/"(.+)": true;/g)].map((match) => match[1]);
   assert.deepEqual(names, ["goals/experience", "index", "plans"]);
 });
 
@@ -246,4 +247,15 @@ test("a reference is Stripe-typed when any platform's id is a Stripe price", () 
 
   assert.match(types, /interface SuperwallProducts \{\n    "annual": true;\n    "plus": true;\n  \}/);
   assert.match(types, /interface SuperwallStripeProducts \{\n    "plus": true;\n  \}/);
+});
+
+test("every paywall and funnel directory is a campaign variant's paywall, once each", () => {
+  const funnel: FrameworkSurface = { ...surface("annual", ["index"]), kind: "funnel" };
+  const types = projectTypes(project("/tmp", [surface("onboarding", ["index"]), surface("annual", ["index"]), funnel]));
+
+  assert.match(
+    types,
+    /declare module "superwall\/config" \{\n {2}interface SuperwallPaywalls \{\n {4}"annual": true;\n {4}"onboarding": true;\n {2}\}\n\}/,
+  );
+  assert.doesNotMatch(projectTypes(project("/tmp", [])), /SuperwallPaywalls/);
 });

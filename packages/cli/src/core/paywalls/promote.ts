@@ -2,7 +2,7 @@ import pc from "picocolors";
 import type { CommandContext } from "@/program/command";
 import { ApiError } from "@/core/api/client";
 import { livePaywallVersion, promotePaywallVersion } from "@/core/api/resources";
-import { resolveApps } from "@/core/paywalls/binding/apps";
+import { PLATFORMS, resolveApps } from "@/core/paywalls/binding/apps";
 import { resolveBinding } from "@/core/paywalls/binding/binding";
 import {
   parsePlatformFlags,
@@ -13,22 +13,35 @@ import {
 } from "@/core/paywalls/binding/targets";
 import { pickAdoptOption } from "@/core/paywalls/pickers/adopt";
 import { pickApplicationOption } from "@/core/paywalls/pickers/application";
-import { group, timed } from "@/core/paywalls/pipeline/push";
+import { group, sandboxLine, timed } from "@/core/paywalls/pipeline/push";
 import { transition } from "@/core/paywalls/pipeline/output";
-import { resolveProjectDir, selectSurfaces, skippedDiagnostics } from "@/core/paywalls/pipeline/selection";
+import {
+  resolveProjectDir,
+  selectSurfaces,
+  skippedDiagnostics,
+} from "@/core/paywalls/pipeline/selection";
 import { resolveFramework } from "@/core/paywalls/project/framework";
-import { readLock, type LockFile } from "@/core/paywalls/project/lock";
+import { sandboxFor } from "@/core/paywalls/project/branch";
+import { readTarget, type LockFile } from "@/core/paywalls/project/lock";
 import { requireApi } from "@/core/paywalls/project/session";
 import { collectProjectDeclarations } from "@/core/paywalls/project/types";
 import { VERSION } from "@/environment";
 import { ui } from "@/ui";
 
 interface PromoteInput {
-  args: { dir: string | undefined; };
-  flags: { id: string[]; platform: string[]; version: number | undefined; };
+  args: { dir: string | undefined };
+  flags: { id: string[]; platform: string[]; version: number | undefined; sandbox?: string };
 }
 
-export function assertSourced(lock: LockFile, target: SurfaceTarget, version: number | undefined): void {
+export interface PromoteSeams {
+  branch?: (dir: string) => Promise<string | undefined>;
+}
+
+export function assertSourced(
+  lock: LockFile,
+  target: SurfaceTarget,
+  version: number | undefined,
+): void {
   const section = target.surface.kind === "paywall" ? lock.paywalls : lock.funnels;
   const pending = section[target.surface.id]?.[target.platform]?.sourcePending;
   if (pending === undefined || (version !== undefined && version !== pending)) return;
@@ -37,7 +50,11 @@ export function assertSourced(lock: LockFile, target: SurfaceTarget, version: nu
   );
 }
 
-export async function runPromote(ctx: CommandContext<"none">, { args, flags }: PromoteInput): Promise<void> {
+export async function runPromote(
+  ctx: CommandContext<"none">,
+  { args, flags }: PromoteInput,
+  seams: PromoteSeams = {},
+): Promise<void> {
   const api = await requireApi(ctx.interactive);
   const dir = resolveProjectDir(args.dir);
   const framework = await resolveFramework(dir);
@@ -53,14 +70,21 @@ export async function runPromote(ctx: CommandContext<"none">, { args, flags }: P
     throw new Error("--version targets one surface — combine it with a single --id <id>.");
   }
 
+  const sandbox = await sandboxFor(project.superwallDir, flags.sandbox, seams.branch);
+
   ui.intro(`Superwall ${pc.dim(`v${VERSION}`)}`);
+  if (sandbox !== undefined) ui.info(sandboxLine(sandbox));
   for (const problem of skippedDiagnostics(project)) ui.warn(problem);
 
   const apps = await resolveApps({
     api,
     superwallDir: project.superwallDir,
-    wanted: wantedPlatforms(surfaces, declared),
+    wanted: wantedPlatforms(surfaces, declared).filter((platform) => {
+      const only = parsePlatformFlags(flags.platform);
+      return only.length === 0 || !only.every(isPlatformName) || only.includes(platform);
+    }),
     pickApplication: ctx.interactive ? pickApplicationOption : undefined,
+    sandbox,
   });
   const multi = Object.keys(apps).length > 1;
   const targets = planTargets({
@@ -93,9 +117,10 @@ export async function runPromote(ctx: CommandContext<"none">, { args, flags }: P
         surfaces: project.surfaces,
         create: false,
         confirmAdopt: ctx.interactive ? pickAdoptOption : undefined,
+        sandbox,
       });
 
-      assertSourced(readLock(project.superwallDir), target, version);
+      assertSourced(readTarget(project.superwallDir, sandbox), target, version);
       note("Promoting");
       const before = await livePaywallVersion(api, binding.paywallId);
       const promo = await timed(() =>
@@ -117,7 +142,9 @@ export async function runPromote(ctx: CommandContext<"none">, { args, flags }: P
   const unchanged = skipped > 0 ? ` · ${pc.dim(`${skipped} already live`)}` : "";
   ui.outro(
     promoted > 0
-      ? `${pc.green(`${promoted} ${noun(promoted)} live`)}${unchanged}.`
+      ? `${pc.green(`${promoted} ${noun(promoted)} live${sandbox === undefined ? "" : ` in sandbox ${sandbox}`}`)}${unchanged}.`
       : `Nothing to do · ${skipped} already live.`,
   );
 }
+
+const isPlatformName = (value: string): boolean => (PLATFORMS as readonly string[]).includes(value);
