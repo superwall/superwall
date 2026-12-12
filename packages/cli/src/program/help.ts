@@ -15,6 +15,7 @@ import { cmd, detailLines, exampleLines, renderPage } from "@/ui/help-layout";
 
 const GLOBAL_FLAGS: [string, string][] = [
   ["--app <id|name|link>", "The app a command is about"],
+  ["--org <id>", "Superwall staff: act in this organization (after `superwall login --staff`)"],
   ["--json", "Machine-readable output"],
   ["--no-interactive", "No prompts, for scripts and CI"],
   ["-v, --version", "Print the version"],

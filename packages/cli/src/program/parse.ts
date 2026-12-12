@@ -153,8 +153,37 @@ export function resolveLine(tokens: readonly string[], groups: readonly Group[])
   }
 }
 
-function resolveCommand(command: AnyCommand, rest: string[], globals: Globals): Resolution {
+/**
+ * `--org <id>` on a command that has no `--org` of its own: Superwall staff acting in that
+ * organization (src/core/staff/request.ts). Taken out before the command's own flags are parsed.
+ */
+function takeStaffOrg(command: AnyCommand, rest: string[]): { rest: string[]; org?: string } {
+  if ("org" in onChannel(command.flags)) return { rest };
+  const kept: string[] = [];
+  let org: string | undefined;
+  for (let i = 0; i < rest.length; i++) {
+    const token = rest[i] as string;
+    if (token === "--") {
+      kept.push(...rest.slice(i));
+      break;
+    }
+    if (token === "--org") {
+      const value = rest[i + 1];
+      if (value === undefined || value.startsWith("-")) throw new UsageError("--org needs an organization id.");
+      org = value;
+      i++;
+    } else if (token.startsWith("--org=")) {
+      org = token.slice("--org=".length);
+    } else {
+      kept.push(token);
+    }
+  }
+  return org === undefined ? { rest: kept } : { rest: kept, org };
+}
+
+function resolveCommand(command: AnyCommand, tokens: string[], globals: Globals): Resolution {
   const strict = command.kind === "command" || command.strictFlags;
+  const { rest, org } = takeStaffOrg(command, tokens);
   const parsed = parseTokens(rest, onChannel(command.flags), strict && !globals.help);
   if (globals.help) return { kind: "help", command, words: parsed.positionals };
   const input = {
@@ -164,6 +193,7 @@ function resolveCommand(command: AnyCommand, rest: string[], globals: Globals): 
     json: globals.json,
     interactive: globals.interactive,
     update: globals.update,
+    ...(org === undefined ? {} : { staffOrg: org }),
   };
   if (command.kind === "command") command.validate(input);
   return { kind: "run", command, input };
