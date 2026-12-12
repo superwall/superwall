@@ -334,7 +334,7 @@ function mergeLocks(
   if (Object.keys(origins).length > 0) merged.origins = origins;
   const products = { ...other.products, ...own.products };
   if (Object.keys(products).length > 0) merged.products = products;
-  const campaigns = { ...other.campaigns, ...own.campaigns };
+  const campaigns = byPlatform(other.campaigns, own.campaigns);
   if (Object.keys(campaigns).length > 0) merged.campaigns = campaigns;
   const sandboxes: NonNullable<LockFile["sandboxes"]> = { ...other.sandboxes };
   const bindingsOf = (
@@ -353,9 +353,10 @@ function mergeLocks(
       if (surface.kind !== kind) continue;
       const entry = Object.hasOwn(mine, surface.id) ? mine[surface.id] : undefined;
       const prior = Object.hasOwn(theirs, surface.id) ? theirs[surface.id] : {};
-      const next = entry === undefined ? undefined : { ...prior, ...entry };
+      if (entry === undefined) continue;
+      const next = { ...prior, ...entry };
       set(surface.id, next);
-      if (next !== undefined) dropFormerNames(out, surface.id, next);
+      dropFormerNames(out, surface.id, next);
     }
     return out;
   };
@@ -372,13 +373,27 @@ function mergeLocks(
             paywalls: bindingsOf("paywall", theirs.paywalls, mine.paywalls),
             funnels: bindingsOf("funnel", theirs.funnels, mine.funnels),
             ...(theirs.products || mine.products ? { products: { ...theirs.products, ...mine.products } } : {}),
-            ...(theirs.campaigns || mine.campaigns ? { campaigns: { ...theirs.campaigns, ...mine.campaigns } } : {}),
+            ...(theirs.campaigns || mine.campaigns ? { campaigns: byPlatform(theirs.campaigns, mine.campaigns) } : {}),
           };
     Object.defineProperty(sandboxes, name, { value, enumerable: true, writable: true, configurable: true });
   }
   if (Object.keys(sandboxes).length > 0) merged.sandboxes = sandboxes;
 
   return formatLock(merged);
+}
+
+function byPlatform<T>(
+  theirs: Record<string, Record<string, T>> | undefined,
+  mine: Record<string, Record<string, T>> | undefined,
+): Record<string, Record<string, T>> {
+  const out: Record<string, Record<string, T>> = {};
+  const put = (id: string, value: Record<string, T>) =>
+    Object.defineProperty(out, id, { value, enumerable: true, writable: true, configurable: true });
+  for (const [id, platforms] of Object.entries(theirs ?? {})) put(id, platforms);
+  for (const [id, platforms] of Object.entries(mine ?? {})) {
+    put(id, { ...(Object.hasOwn(out, id) ? out[id] : {}), ...platforms });
+  }
+  return out;
 }
 
 const withoutSources = ({ sources: _, ...lock }: LockFile): LockFile => lock;

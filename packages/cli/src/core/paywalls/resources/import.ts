@@ -165,6 +165,7 @@ export function convertCampaign(live: Row, target: LockFile, platform: string): 
       variants,
     });
   }
+  if (placements.length === 0) return { ...none, reason: "it has no placement, and a campaign file needs at least one" };
   const notes = textOf(live.notes);
   return {
     audiences: ids,

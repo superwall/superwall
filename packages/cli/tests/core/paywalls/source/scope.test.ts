@@ -606,3 +606,21 @@ test("products, campaigns and sandboxes survive a merge with the source repo's l
   assert.equal(result.campaigns.c.ios.id, "5");
   assert.deepEqual(Object.keys(result.sandboxes), ["old", "fresh"]);
 });
+
+test("a merge keeps other platforms' campaign ids and other sandboxes' bindings", () => {
+  const theirSandbox = { id: "9", projectId: "1", apps: {}, keys: {}, paywalls: { welcome: { ios: { paywallId: "20" } } }, funnels: {} };
+  const theirs = formatLock(
+    lock({
+      campaigns: { onboarding: { ios: { id: "5" }, android: { id: "6" } } } as never,
+      sandboxes: { team: theirSandbox } as never,
+    }),
+  );
+  const mine = lock({
+    campaigns: { onboarding: { ios: { id: "7" } } } as never,
+    sandboxes: { team: { ...theirSandbox, paywalls: {} } } as never,
+  });
+  const result = JSON.parse(mergeLockText(theirs, formatLock(mine), { kind: "paywall", id: "welcome" })) as LockFile;
+  assert.equal(result.campaigns?.onboarding?.ios?.id, "7");
+  assert.equal(result.campaigns?.onboarding?.android?.id, "6");
+  assert.deepEqual(result.sandboxes?.team?.paywalls.welcome, { ios: { paywallId: "20" } });
+});

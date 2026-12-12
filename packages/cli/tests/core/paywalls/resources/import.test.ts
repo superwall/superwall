@@ -105,6 +105,7 @@ test("a live campaign becomes a definition whose paywalls are the local director
 
 test("a campaign a file cannot hold is refused with the reason", () => {
   const target = { apps: {}, paywalls: {}, funnels: {} } as never;
+  assert.match(convertCampaign({ description: "x", placements: [], audiences: [] }, target, "ios").reason ?? "", /no placement/);
   const unbound = convertCampaign(LIVE, target, "ios");
   assert.match(unbound.reason ?? "", /no paywall or funnel in superwall.lock is bound to on ios/);
   const expression = convertCampaign(
