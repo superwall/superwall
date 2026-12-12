@@ -157,7 +157,11 @@ export function convertCampaign(live: Row, target: LockFile, platform: string): 
     ids[localId] = remoteId;
     audiences.push({
       id: localId,
-      ...(label !== undefined && label !== titleCase(localId) ? { name: label } : {}),
+      ...(label !== undefined && label !== titleCase(localId)
+        ? { name: label }
+        : label === undefined && typeof audience.description === "string"
+          ? { name: "" }
+          : {}),
       ...(audience.enabled === false ? { enabled: false } : {}),
       ...(hasRule ? { rule } : {}),
       ...(audience.variant_optimization === "ucb1_bandit" ? { optimization: "ucb1_bandit" as const } : {}),

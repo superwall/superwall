@@ -467,3 +467,26 @@ test("a 404 from a child resource does not create a second campaign, and a creat
   assert.equal(binding?.id, "500");
   assert.equal(binding?.audiences.late, "604");
 });
+
+test("an audience whose create committed but whose answer was lost is adopted on the next push, not made twice", async () => {
+  const dir = sandboxDir(BOUND);
+  const full = { superwallDir: dir, sandbox: BRANCH, projectId: "70", apps: { ios: "420" }, campaigns: [{ id: "onboarding", definition: CAMPAIGN }] };
+  await pushCampaigns(routedApi({ "GET /v2/campaigns?application_id=420": { data: [] }, "POST /v2/campaigns": CREATED, "PATCH /v2/campaigns/500/audiences/601": {} }).api, full, () => {});
+  const edited: CampaignDefinitionShape = { ...CAMPAIGN, audiences: [...CAMPAIGN.audiences, { id: "late", variants: [{ holdout: true, percentage: 100 }] }] };
+  const live = {
+    placements: [{ id: 1, event_name: "onboarding", enabled: true }, { id: 2, event_name: "settings", enabled: false }],
+    audiences: [{ id: 601 }, { id: 602 }, { id: 605, description: "Late" }],
+  };
+  const retry = routedApi({
+    "GET /v2/campaigns?application_id=420": { data: [] },
+    "GET /v2/campaigns/500": live,
+    "PATCH /v2/campaigns/500": {},
+    "PATCH /v2/campaigns/500/audiences/601": {},
+    "PATCH /v2/campaigns/500/audiences/602": {},
+    "PATCH /v2/campaigns/500/audiences/605": {},
+    "PUT /v2/campaigns/500/audiences/order": {},
+  });
+  await pushCampaigns(retry.api, { ...full, campaigns: [{ id: "onboarding", definition: edited }] }, () => {});
+  assert.ok(!retry.sent.some((call) => call.method === "POST"), JSON.stringify(retry.sent));
+  assert.equal(readLock(dir).sandboxes?.[BRANCH]?.campaigns?.onboarding?.ios?.audiences.late, "605");
+});

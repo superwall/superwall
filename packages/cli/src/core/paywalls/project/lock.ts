@@ -205,7 +205,12 @@ const readSandbox = (value: unknown): SandboxState | undefined => {
 
 const readSandboxes = (value: unknown): Record<string, SandboxState> => {
   const sandboxes: Record<string, SandboxState> = {};
-  if (!isRecord(value)) return sandboxes;
+  if (value === undefined) return sandboxes;
+  if (!isRecord(value)) {
+    throw new Error(
+      "superwall.lock has a damaged sandboxes section — fix it or restore it from git, so no branch falls back to production.",
+    );
+  }
   for (const [name, candidate] of Object.entries(value)) {
     const sandbox = readSandbox(candidate);
     if (!sandbox) {

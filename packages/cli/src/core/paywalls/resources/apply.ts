@@ -308,13 +308,28 @@ async function updateCampaignRemote(
     }
   }
 
-  const liveAudiences = new Set(rows(live.audiences).map((row) => idOf(row)));
+  const liveRows = rows(live.audiences);
+  const liveAudiences = new Set(liveRows.map((row) => idOf(row)));
+  const bound = new Set(Object.values(binding.audiences));
   const audiences: Record<string, string> = {};
   for (const audience of definition.audiences) {
-    const remoteId = Object.hasOwn(binding.audiences, audience.id)
+    const body = audienceBody(audience, audience.id, input.paywallOf, true);
+    const recorded = Object.hasOwn(binding.audiences, audience.id)
       ? binding.audiences[audience.id]
       : undefined;
-    const body = audienceBody(audience, audience.id, input.paywallOf, true);
+    const orphan =
+      recorded !== undefined && liveAudiences.has(recorded)
+        ? undefined
+        : liveRows.find((row) => {
+            const liveId = idOf(row);
+            return (
+              liveId !== undefined &&
+              row.description === body.description &&
+              !bound.has(liveId) &&
+              !Object.values(audiences).includes(liveId)
+            );
+          });
+    const remoteId = orphan === undefined ? recorded : idOf(orphan);
     if (remoteId !== undefined && liveAudiences.has(remoteId)) {
       await api.patch(`${base}/audiences/${remoteId}`, {
         ...body,

@@ -325,6 +325,7 @@ async function prepare(
     frameworkVersion: string;
     overwriteSource: boolean;
     sandbox: string | undefined;
+    beforeCatalogue?: () => Promise<void>;
   },
 ): Promise<{ prepared: Prepared[]; multi: boolean; unbound: UnboundTarget[] }> {
   const { framework, project, sandbox } = input;
@@ -366,6 +367,16 @@ async function prepare(
   spin?.start(`Building ${label}`);
   const at = Date.now();
   try {
+    await checkBeforeCreate(context, {
+      project,
+      lock,
+      targets: targets.filter((target) => !isBound(lock, target)),
+      source: input.source,
+      frameworkVersion: input.frameworkVersion,
+      overwriteSource: input.overwriteSource,
+    });
+
+    await input.beforeCatalogue?.();
     const projectIds = new Map<string, string | undefined>();
     for (const target of targets) {
       if (projectIds.has(target.applicationId)) continue;
@@ -403,15 +414,6 @@ async function prepare(
         ),
       );
     }
-
-    await checkBeforeCreate(context, {
-      project,
-      lock,
-      targets: targets.filter((target) => !isBound(lock, target)),
-      source: input.source,
-      frameworkVersion: input.frameworkVersion,
-      overwriteSource: input.overwriteSource,
-    });
 
     const bindings: ResolvedBinding[] = [];
     for (const [index, target] of targets.entries()) {
@@ -623,7 +625,8 @@ export async function runPushPipeline(context: PushContext, options: PushOptions
       `Fix these before pushing products and campaigns:\n${(resources?.diagnostics ?? []).map((line) => `  ${line}`).join("\n")}`,
     );
   }
-  if (sandbox !== undefined && sandboxState !== undefined && resources?.products?.length) {
+  const applyProducts = async (): Promise<void> => {
+    if (sandbox === undefined || sandboxState === undefined || !resources?.products?.length) return;
     await pushProducts(
       context.api,
       {
@@ -634,7 +637,7 @@ export async function runPushPipeline(context: PushContext, options: PushOptions
       },
       (line) => ui.step(line),
     );
-  }
+  };
   const renames = await resolveRenames({
     superwallDir: project.superwallDir,
     surfaces: project.surfaces,
@@ -681,6 +684,7 @@ export async function runPushPipeline(context: PushContext, options: PushOptions
     frameworkVersion: installed,
     overwriteSource: options.overwriteSource === true,
     sandbox,
+    beforeCatalogue: applyProducts,
   });
   for (const target of unbound) {
     ui.step(

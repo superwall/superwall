@@ -251,8 +251,8 @@ const audienceProblems = (
   } else {
     ids.add(audience.id);
   }
-  if (audience.name !== undefined && !isText(audience.name))
-    problems.push(`${label} name must be text`);
+  if (audience.name !== undefined && audience.name !== "" && !isText(audience.name))
+    problems.push(`${label} name must be text, or "" for none`);
   if (audience.enabled !== undefined && typeof audience.enabled !== "boolean") {
     problems.push(`${label} enabled must be true or false`);
   }

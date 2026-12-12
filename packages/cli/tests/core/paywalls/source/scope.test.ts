@@ -624,3 +624,24 @@ test("a merge keeps other platforms' campaign ids and other sandboxes' bindings"
   assert.equal(result.campaigns?.onboarding?.android?.id, "6");
   assert.deepEqual(result.sandboxes?.team?.paywalls.welcome, { ios: { paywallId: "20" } });
 });
+
+test("a removed surface keeps a sandbox binding a teammate changed since the sync point, and counts as rebound", () => {
+  const sandboxWith = (paywalls: Record<string, unknown>) =>
+    ({ team: { id: "9", projectId: "1", apps: {}, keys: {}, paywalls, funnels: {} } }) as never;
+  const removed = [{ kind: "paywall" as const, id: "gone" }];
+  const base = formatLock(lock({ sandboxes: sandboxWith({ gone: { ios: { paywallId: "20" } } }) }));
+  const rebound = { ios: { paywallId: "21" } };
+  const theirs = formatLock(lock({ sandboxes: sandboxWith({ gone: rebound }) }));
+  const mine = formatLock(lock({ sandboxes: sandboxWith({}) }));
+  const kept = JSON.parse(
+    mergeLockText(theirs, mine, { kind: "project" }, { base, application: "42", removed }),
+  ) as LockFile;
+  assert.deepEqual(kept.sandboxes?.team?.paywalls.gone, rebound);
+  assert.deepEqual(listReboundSurfaces(removed, theirs, base).map(surfaceDirOf), ["paywalls/gone"]);
+
+  const unchanged = JSON.parse(
+    mergeLockText(base, mine, { kind: "project" }, { base, application: "42", removed }),
+  ) as LockFile;
+  assert.equal(unchanged.sandboxes?.team?.paywalls.gone, undefined);
+  assert.deepEqual(listReboundSurfaces(removed, base, base), []);
+});

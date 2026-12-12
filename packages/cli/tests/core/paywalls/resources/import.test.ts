@@ -94,7 +94,7 @@ test("a live campaign becomes a definition whose paywalls are the local director
           { holdout: true, percentage: 10 },
         ],
       },
-      { id: "audience-2", enabled: false, optimization: "ucb1_bandit", variants: [{ holdout: true, percentage: 100 }] },
+      { id: "audience-2", name: "", enabled: false, optimization: "ucb1_bandit", variants: [{ holdout: true, percentage: 100 }] },
     ],
   });
   const source = campaignSource(converted.definition as CampaignDefinitionShape);

@@ -311,7 +311,7 @@ test("sandboxes round-trip through superwall.lock, and a damaged one is refused,
 
   raw.sandboxes = "x";
   fs.writeFileSync(file, JSON.stringify(raw));
-  assert.equal(readLock(dir).sandboxes, undefined);
+  assert.throws(() => readLock(dir), /damaged sandboxes section/);
 });
 
 test("removing a sandbox forgets it, and the section goes with the last one", () => {

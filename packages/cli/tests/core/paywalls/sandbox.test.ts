@@ -194,6 +194,22 @@ test("list marks the current branch's sandbox and what superwall.lock does not k
   assert.match(text, /gone from Superwall/);
 });
 
+test("list warns when superwall.lock points at an older sandbox of the same name", async () => {
+  const root = project("main");
+  writeSandbox(root, "pricing", { id: "sbx_old", projectId: "71", apps: {}, keys: {}, paywalls: {}, funnels: {} });
+  const { api } = routedApi({
+    "GET /v2/projects": PROJECTS,
+    "GET /v2/projects/7/sandboxes": { data: [{ id: "sbx_2", name: "pricing", applications: [] }] },
+  });
+  const json = await runLine(`sandbox list --dir ${root} --json`, { api });
+  assert.deepEqual(
+    (json.json as { data: { stale?: boolean; lockedId?: string }[] }).data.map(({ stale, lockedId }) => ({ stale, lockedId })),
+    [{ stale: true, lockedId: "sbx_old" }],
+  );
+  const rendered = await runLine(`sandbox list --dir ${root}`, { api });
+  assert.match(JSON.stringify(rendered.calls), /still points at sbx_old/);
+});
+
 test("list needs a bound project, and says when there are none", async () => {
   const root = writeFakeFrameworkProject();
   roots.push(root);

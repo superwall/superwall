@@ -184,6 +184,7 @@ interface ListedSandbox {
   inLock: boolean;
   onSuperwall: boolean;
   stale?: boolean;
+  lockedId?: string;
   apps: Record<string, string>;
 }
 
@@ -210,7 +211,7 @@ export async function runSandboxList(
     inLock: Object.hasOwn(tracked, sandbox.name),
     onSuperwall: true,
     ...(Object.hasOwn(tracked, sandbox.name) && tracked[sandbox.name]?.id !== sandbox.id
-      ? { stale: true }
+      ? { stale: true, lockedId: tracked[sandbox.name]?.id }
       : {}),
     apps: sandboxState(sandbox, lock.apps).apps,
   }));
@@ -241,6 +242,11 @@ export async function runSandboxList(
         ...(entry.createdAt === undefined ? [] : [`created ${entry.createdAt}`]),
         ...(entry.onSuperwall ? [] : ["gone from Superwall"]),
         ...(entry.inLock ? [] : ["not in superwall.lock"]),
+        ...(entry.stale
+          ? [
+              `superwall.lock still points at ${entry.lockedId} — push and deploy use that one; \`superwall sandbox delete ${entry.name}\` then \`superwall sandbox create\` adopts this one`,
+            ]
+          : []),
       ].join(", "),
     })),
   });

@@ -106,6 +106,10 @@ describe("validateResources", () => {
     expect(result.products).toEqual([{ name: "pro", definition: pro }]);
   });
 
+  it("lets an audience be left unnamed with an empty name", () => {
+    expect(check(valid({ audiences: [audience({ name: "" })] })).diagnostics).toEqual([]);
+  });
+
   it("refuses a file that does not export an object", () => {
     expect(check("nope").diagnostics).toEqual([
       "campaigns/onboarding/campaign.ts: must export default defineCampaign({ placements, audiences })",
@@ -156,7 +160,7 @@ describe("validateResources", () => {
           "nope",
           audience({
             id: "Bad Id",
-            name: "",
+            name: "  ",
             enabled: 1,
             optimization: "best",
             frequencyLimit: 101,
@@ -187,7 +191,7 @@ describe("validateResources", () => {
         "campaigns/onboarding/campaign.ts:",
         "  - audiences[0] must be an object",
         '  - audiences[1].id must be lowercase kebab-case, like "new-users", and stay the same across edits',
-        '  - audience "Bad Id" name must be text',
+        '  - audience "Bad Id" name must be text, or "" for none',
         '  - audience "Bad Id" enabled must be true or false',
         '  - audience "Bad Id" optimization must be "none" or "ucb1_bandit"',
         '  - audience "Bad Id" frequencyLimit must be a whole number from 1 to 100',

@@ -2709,3 +2709,29 @@ test("a campaign file with problems stops a sandbox push before anything is sent
   );
   assert.deepEqual(fake.calls, []);
 });
+
+test("a sandbox push whose source check fails sends no product to Superwall", async () => {
+  const project = withSandbox(scaffold());
+  const lock = readLock(project.superwallDir);
+  if (lock.sandboxes?.["feat/pricing"]) lock.sandboxes["feat/pricing"].paywalls = {};
+  writeLock(project.superwallDir, lock);
+  const fd = fs.openSync(path.join(project.superwallDir, "dump.bin"), "w");
+  fs.ftruncateSync(fd, 300 * 1024 * 1024);
+  fs.closeSync(fd);
+  const fake = await fakeApi();
+  const product = {
+    name: "pro",
+    definition: { identifier: "pro_999_month", store: "app_store", entitlements: ["pro"] },
+  };
+
+  await assert.rejects(
+    runPushPipeline(contextFor(fake.api), {
+      promote: false,
+      load: async () =>
+        frameworkFor(project, { loadResources: async () => ({ diagnostics: [], products: [product] }) } as Partial<Framework>),
+      branch: onBranch("feat/pricing"),
+    }),
+    /over the 250 MB limit/,
+  );
+  assert.ok(!fake.calls.includes("products"), fake.paths.join("\n"));
+});

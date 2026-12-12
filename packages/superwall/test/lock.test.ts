@@ -99,6 +99,9 @@ describe("lock sandboxes", () => {
     expect(() => parseLock({ ...sandboxedLock, sandboxes: { bad: "x" } })).toThrow(
       /damaged sandbox "bad"/,
     );
+    expect(() => parseLock({ ...sandboxedLock, sandboxes: "x" })).toThrow(
+      /damaged sandboxes section/,
+    );
     const damaged = scratch({ ...sandboxedLock, sandboxes: { feature: { apps: { ios: "201" } } } });
     expect(() => readBranchLock(damaged, () => "feature")).toThrow(LockError);
   });

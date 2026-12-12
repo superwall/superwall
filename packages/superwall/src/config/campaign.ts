@@ -133,7 +133,7 @@ export type CampaignAudience = {
    * campaign.
    */
   id: string;
-  /** What the audience is called on Superwall. Default: the id, title-cased. */
+  /** What the audience is called on Superwall; `""` leaves it unnamed. Default: the id, title-cased. */
   name?: string;
   /** Whether the audience is matched. Default: `true`. */
   enabled?: boolean;

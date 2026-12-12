@@ -166,11 +166,28 @@ export function listReboundSurfaces(
     const section = surface.kind === "paywall" ? lock.paywalls : lock.funnels;
     return Object.hasOwn(section, surface.id) ? section[surface.id] : undefined;
   };
+  const reboundIn = (
+    now: Record<string, SurfaceBindings>,
+    then: Record<string, SurfaceBindings> | undefined,
+    surface: SurfaceScope,
+  ): boolean => {
+    const entry = Object.hasOwn(now, surface.id) ? now[surface.id] : undefined;
+    if (entry === undefined) return false;
+    const synced = then !== undefined && Object.hasOwn(then, surface.id) ? then[surface.id] : undefined;
+    return synced === undefined || !sameBindings(entry, synced);
+  };
   return removed.filter((surface) => {
     const now = entryOf(upstream.lock, surface);
-    if (now === undefined) return false;
     const then = atSync === undefined ? undefined : entryOf(atSync, surface);
-    return then === undefined || !sameBindings(now, then);
+    if (now !== undefined && (then === undefined || !sameBindings(now, then))) return true;
+    return Object.entries(upstream.lock.sandboxes ?? {}).some(([name, sandbox]) => {
+      const before =
+        atSync?.sandboxes !== undefined && Object.hasOwn(atSync.sandboxes, name) && atSync.sandboxes[name]?.id === sandbox.id
+          ? atSync.sandboxes[name]
+          : undefined;
+      const kind = surface.kind === "paywall" ? "paywalls" : "funnels";
+      return reboundIn(sandbox[kind], before?.[kind], surface);
+    });
   });
 }
 
@@ -341,6 +358,7 @@ function mergeLocks(
     kind: SurfaceKind,
     theirs: Record<string, SurfaceBindings>,
     mine: Record<string, SurfaceBindings>,
+    synced: Record<string, SurfaceBindings> | undefined,
   ) => {
     const out: Record<string, SurfaceBindings> = { ...theirs };
     const set = (id: string, value: SurfaceBindings | undefined) => {
@@ -348,7 +366,12 @@ function mergeLocks(
       else
         Object.defineProperty(out, id, { value, enumerable: true, writable: true, configurable: true });
     };
-    for (const surface of removed) if (surface.kind === kind) delete out[surface.id];
+    for (const surface of removed) {
+      if (surface.kind !== kind || !Object.hasOwn(out, surface.id)) continue;
+      const then = synced !== undefined && Object.hasOwn(synced, surface.id) ? synced[surface.id] : undefined;
+      const now = out[surface.id];
+      if (then === undefined || (now !== undefined && sameBindings(now, then))) delete out[surface.id];
+    }
     for (const surface of surfaces) {
       if (surface.kind !== kind) continue;
       const entry = Object.hasOwn(mine, surface.id) ? mine[surface.id] : undefined;
@@ -362,6 +385,10 @@ function mergeLocks(
   };
   for (const [name, mine] of Object.entries(own.sandboxes ?? {})) {
     const theirs = Object.hasOwn(sandboxes, name) ? sandboxes[name] : undefined;
+    const baseSandbox =
+      base?.sandboxes !== undefined && Object.hasOwn(base.sandboxes, name) && base.sandboxes[name]?.id === mine.id
+        ? base.sandboxes[name]
+        : undefined;
     const value =
       theirs === undefined || theirs.id !== mine.id
         ? mine
@@ -370,8 +397,8 @@ function mergeLocks(
             ...mine,
             apps: { ...theirs.apps, ...mine.apps },
             keys: { ...theirs.keys, ...mine.keys },
-            paywalls: bindingsOf("paywall", theirs.paywalls, mine.paywalls),
-            funnels: bindingsOf("funnel", theirs.funnels, mine.funnels),
+            paywalls: bindingsOf("paywall", theirs.paywalls, mine.paywalls, baseSandbox?.paywalls),
+            funnels: bindingsOf("funnel", theirs.funnels, mine.funnels, baseSandbox?.funnels),
             ...(theirs.products || mine.products ? { products: { ...theirs.products, ...mine.products } } : {}),
             ...(theirs.campaigns || mine.campaigns ? { campaigns: byPlatform(theirs.campaigns, mine.campaigns) } : {}),
           };

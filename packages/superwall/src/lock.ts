@@ -110,7 +110,12 @@ export class LockError extends Error {}
 
 const readSandboxes = (value: unknown): Record<string, SandboxLock> => {
   const sandboxes: Record<string, SandboxLock> = {};
-  if (!isRecord(value)) return sandboxes;
+  if (value === undefined) return sandboxes;
+  if (!isRecord(value)) {
+    throw new LockError(
+      "superwall.lock has a damaged sandboxes section — fix or remove it before using a branch.",
+    );
+  }
   for (const [name, candidate] of Object.entries(value)) {
     if (!isRecord(candidate) || typeof candidate.id !== "string") {
       throw new LockError(
