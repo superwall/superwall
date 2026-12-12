@@ -135,7 +135,10 @@ export function listRemovedSurfaces(
   const local = readLocal(files, scope);
   if (!local) return [];
   const removed = synced.filter(
-    (surface) => !isScope(surface, scope) && !local.present.has(surfaceDirOf(surface)) && !local.bound(surface),
+    (surface) =>
+      !isScope(surface, scope) &&
+      !local.present.has(surfaceDirOf(surface)) &&
+      !local.bound(surface),
   );
   if (scope.kind !== "paywall" && scope.kind !== "funnel") return removed;
   const base = baseLock === undefined ? undefined : readable(baseLock);
@@ -144,7 +147,9 @@ export function listRemovedSurfaces(
   const elsewhere = new Set(
     [...local.present.values()]
       .filter((surface) => !isScope(surface, scope))
-      .flatMap((surface) => Object.values(local.entryOf(surface) ?? {}).map((binding) => binding.paywallId)),
+      .flatMap((surface) =>
+        Object.values(local.entryOf(surface) ?? {}).map((binding) => binding.paywallId),
+      ),
   );
   return removed.filter((surface) => {
     const section = surface.kind === "paywall" ? atSync.paywalls : atSync.funnels;
@@ -173,7 +178,8 @@ export function listReboundSurfaces(
   ): boolean => {
     const entry = Object.hasOwn(now, surface.id) ? now[surface.id] : undefined;
     if (entry === undefined) return false;
-    const synced = then !== undefined && Object.hasOwn(then, surface.id) ? then[surface.id] : undefined;
+    const synced =
+      then !== undefined && Object.hasOwn(then, surface.id) ? then[surface.id] : undefined;
     return synced === undefined || !sameBindings(entry, synced);
   };
   return removed.filter((surface) => {
@@ -182,7 +188,9 @@ export function listReboundSurfaces(
     if (now !== undefined && (then === undefined || !sameBindings(now, then))) return true;
     return Object.entries(upstream.lock.sandboxes ?? {}).some(([name, sandbox]) => {
       const before =
-        atSync?.sandboxes !== undefined && Object.hasOwn(atSync.sandboxes, name) && atSync.sandboxes[name]?.id === sandbox.id
+        atSync?.sandboxes !== undefined &&
+        Object.hasOwn(atSync.sandboxes, name) &&
+        atSync.sandboxes[name]?.id === sandbox.id
           ? atSync.sandboxes[name]
           : undefined;
       const kind = surface.kind === "paywall" ? "paywalls" : "funnels";
@@ -303,7 +311,8 @@ function mergeLocks(
   added: readonly SurfaceScope[] = [],
   removed: readonly SurfaceScope[] = [],
 ): string {
-  const section = (lock: LockFile, kind: SurfaceKind) => (kind === "paywall" ? lock.paywalls : lock.funnels);
+  const section = (lock: LockFile, kind: SurfaceKind) =>
+    kind === "paywall" ? lock.paywalls : lock.funnels;
   const conflicting = new Set(
     Object.entries(own.apps)
       .filter(
@@ -364,20 +373,27 @@ function mergeLocks(
     const set = (id: string, value: SurfaceBindings | undefined) => {
       if (value === undefined) delete out[id];
       else
-        Object.defineProperty(out, id, { value, enumerable: true, writable: true, configurable: true });
+        Object.defineProperty(out, id, {
+          value,
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        });
     };
     for (const surface of removed) {
       if (surface.kind !== kind || !Object.hasOwn(out, surface.id)) continue;
-      const then = synced !== undefined && Object.hasOwn(synced, surface.id) ? synced[surface.id] : undefined;
+      const then =
+        synced !== undefined && Object.hasOwn(synced, surface.id) ? synced[surface.id] : undefined;
       const now = out[surface.id];
-      if (then === undefined || (now !== undefined && sameBindings(now, then))) delete out[surface.id];
+      if (then === undefined || (now !== undefined && sameBindings(now, then)))
+        delete out[surface.id];
     }
     for (const surface of surfaces) {
       if (surface.kind !== kind) continue;
       const entry = Object.hasOwn(mine, surface.id) ? mine[surface.id] : undefined;
       const prior = Object.hasOwn(theirs, surface.id) ? theirs[surface.id] : {};
       if (entry === undefined) continue;
-      const next = { ...prior, ...entry };
+      const next = keyed(prior, entry, ownValue(synced, surface.id));
       set(surface.id, next);
       dropFormerNames(out, surface.id, next);
     }
@@ -386,7 +402,9 @@ function mergeLocks(
   for (const [name, mine] of Object.entries(own.sandboxes ?? {})) {
     const theirs = Object.hasOwn(sandboxes, name) ? sandboxes[name] : undefined;
     const synced =
-      base?.sandboxes !== undefined && Object.hasOwn(base.sandboxes, name) ? base.sandboxes[name] : undefined;
+      base?.sandboxes !== undefined && Object.hasOwn(base.sandboxes, name)
+        ? base.sandboxes[name]
+        : undefined;
     const baseSandbox = synced?.id === mine.id ? synced : undefined;
     if (baseSandbox !== undefined && (theirs === undefined || theirs.id !== mine.id)) continue;
     const value =
@@ -406,7 +424,12 @@ function mergeLocks(
               ? { campaigns: byPlatform(theirs.campaigns, mine.campaigns, baseSandbox?.campaigns) }
               : {}),
           };
-    Object.defineProperty(sandboxes, name, { value, enumerable: true, writable: true, configurable: true });
+    Object.defineProperty(sandboxes, name, {
+      value,
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    });
   }
   if (Object.keys(sandboxes).length > 0) merged.sandboxes = sandboxes;
 
