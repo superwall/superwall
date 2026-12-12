@@ -206,7 +206,11 @@ const variantProblems = (variants: unknown, at: string, lookup: PaywallLookup): 
       summable = false;
       return;
     }
-    if (variant.holdout === true) {
+    if (variant.holdout === true && variant.paywall !== undefined) {
+      problems.push(
+        `${where} is a holdout and names a paywall — a holdout shows no paywall, so drop one`,
+      );
+    } else if (variant.holdout === true) {
       holdouts += 1;
     } else if (typeof variant.paywall === "string") {
       const missing = lookup(variant.paywall);

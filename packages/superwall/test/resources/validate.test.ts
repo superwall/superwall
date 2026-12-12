@@ -181,7 +181,12 @@ describe("validateResources", () => {
           }),
           audience({
             id: "broken",
-            variants: [7, { percentage: 50 }, { paywall: "annual", percentage: 1.5 }],
+            variants: [
+              7,
+              { percentage: 50 },
+              { paywall: "annual", percentage: 1.5 },
+              { holdout: true, paywall: "annual", percentage: 0 },
+            ],
           }),
         ],
       }),
@@ -205,6 +210,7 @@ describe("validateResources", () => {
         '  - audience "broken" variants[0] must be { paywall, percentage } or { holdout: true, percentage }',
         '  - audience "broken" variants[1] must name a paywall, or be a holdout (holdout: true)',
         '  - audience "broken" variants[2].percentage must be a whole number from 0 to 100, not 1.5',
+        '  - audience "broken" variants[3] is a holdout and names a paywall — a holdout shows no paywall, so drop one',
       ].join("\n"),
     ]);
   });

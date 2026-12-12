@@ -8,7 +8,7 @@ import {
   type SandboxDeployment,
   type SandboxDiff,
 } from "@/core/api/resources";
-import { currentBranch, sandboxFor } from "@/core/paywalls/project/branch";
+import { currentBranch, gitEnv, sandboxFor } from "@/core/paywalls/project/branch";
 import { gitHasNoAnswer } from "@/core/paywalls/project/git";
 import { locateSuperwallDir } from "@/core/paywalls/project/locate";
 import {
@@ -39,7 +39,7 @@ export interface DeploySeams {
 
 async function headRevision(dir: string): Promise<string | undefined> {
   try {
-    const { stdout } = await run("git", ["rev-parse", "HEAD"], { cwd: dir });
+    const { stdout } = await run("git", ["rev-parse", "HEAD"], { cwd: dir, env: gitEnv() });
     return stdout.trim() || undefined;
   } catch (error) {
     if (gitHasNoAnswer(error, [/ambiguous argument 'HEAD'/, /unknown revision/])) return undefined;
