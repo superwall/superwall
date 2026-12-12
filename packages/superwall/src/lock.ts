@@ -106,11 +106,17 @@ const readStrings = (value: unknown): Record<string, string> =>
       )
     : {};
 
+export class LockError extends Error {}
+
 const readSandboxes = (value: unknown): Record<string, SandboxLock> => {
   const sandboxes: Record<string, SandboxLock> = {};
   if (!isRecord(value)) return sandboxes;
   for (const [name, candidate] of Object.entries(value)) {
-    if (!isRecord(candidate) || typeof candidate.id !== "string") continue;
+    if (!isRecord(candidate) || typeof candidate.id !== "string") {
+      throw new LockError(
+        `superwall.lock has a damaged sandbox "${name}" — fix or remove its entry before using that branch.`,
+      );
+    }
     Object.defineProperty(sandboxes, name, {
       enumerable: true,
       writable: true,
@@ -163,7 +169,9 @@ export const readLock = (superwallDir: string): LockFile => {
   if (!fs.existsSync(file)) return emptyLock();
   try {
     return parseLock(JSON.parse(fs.readFileSync(file, "utf8"))) ?? emptyLock();
-  } catch {}
+  } catch (error) {
+    if (error instanceof LockError) throw error;
+  }
   return emptyLock();
 };
 

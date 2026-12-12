@@ -7,6 +7,7 @@ import {
   branchLock,
   currentBranch,
   isScreenOrigin,
+  LockError,
   originOf,
   parseLock,
   readBranchLock,
@@ -51,7 +52,6 @@ const sandboxedLock = {
       paywalls: { main: { ios: { paywallId: "11" } } },
       funnels: {},
     },
-    broken: { apps: { ios: "300" } },
   },
 };
 
@@ -62,7 +62,7 @@ const scratch = (lock: unknown): string => {
 };
 
 describe("lock sandboxes", () => {
-  it("reads each sandbox's apps, keys and bindings, and drops one with no id", () => {
+  it("reads each sandbox's apps, keys and bindings, and refuses one with no id", () => {
     const lock = parseLock(sandboxedLock);
     expect(lock?.sandboxes).toEqual({
       "feat/pricing": {
@@ -73,7 +73,7 @@ describe("lock sandboxes", () => {
         funnels: {},
       },
     });
-    expect(parseLock({ ...sandboxedLock, sandboxes: { broken: {} } })?.sandboxes).toBeUndefined();
+    expect(() => parseLock({ ...sandboxedLock, sandboxes: { broken: {} } })).toThrow(LockError);
   });
 
   it("on a branch with a sandbox, binds every surface to the sandbox's paywalls", () => {
@@ -95,8 +95,12 @@ describe("lock sandboxes", () => {
     expect(lock?.sandboxes?.odd?.keys).toEqual({});
   });
 
-  it("skips a sandbox entry that is not an object", () => {
-    expect(parseLock({ ...sandboxedLock, sandboxes: { bad: "x" } })?.sandboxes).toBeUndefined();
+  it("refuses a sandbox entry that is not an object, also through readLock", () => {
+    expect(() => parseLock({ ...sandboxedLock, sandboxes: { bad: "x" } })).toThrow(
+      /damaged sandbox "bad"/,
+    );
+    const damaged = scratch({ ...sandboxedLock, sandboxes: { feature: { apps: { ios: "201" } } } });
+    expect(() => readBranchLock(damaged, () => "feature")).toThrow(LockError);
   });
 
   it("never reads inherited properties as sandboxes", () => {

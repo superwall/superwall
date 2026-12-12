@@ -2,7 +2,12 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import type { CommandContext } from "@/program/command";
 import { ApiError } from "@/core/api/client";
-import { deploySandbox, getSandboxDiff, type SandboxDeployment, type SandboxDiff } from "@/core/api/resources";
+import {
+  deploySandbox,
+  getSandboxDiff,
+  type SandboxDeployment,
+  type SandboxDiff,
+} from "@/core/api/resources";
 import { currentBranch, sandboxFor } from "@/core/paywalls/project/branch";
 import { gitHasNoAnswer } from "@/core/paywalls/project/git";
 import { locateSuperwallDir } from "@/core/paywalls/project/locate";
@@ -42,7 +47,15 @@ async function headRevision(dir: string): Promise<string | undefined> {
   }
 }
 
-const KIND_ORDER = ["product", "entitlement", "paywall", "campaign", "placement", "audience", "variant"];
+const KIND_ORDER = [
+  "product",
+  "entitlement",
+  "paywall",
+  "campaign",
+  "placement",
+  "audience",
+  "variant",
+];
 
 const kindRank = (kind: string): number => {
   const index = KIND_ORDER.indexOf(kind);
@@ -53,15 +66,20 @@ export function renderDiff(diff: SandboxDiff): string[] {
   const ordered = [...diff.changes].sort((a, b) => kindRank(a.kind) - kindRank(b.kind));
   return ordered.map((change) => {
     const symbol = change.action === "create" ? "+" : change.action === "archive" ? "-" : "~";
-    const production = change.productionId === undefined ? "" : ` (production ${change.productionId})`;
+    const production =
+      change.productionId === undefined ? "" : ` (production ${change.productionId})`;
     return `${symbol} ${change.kind} ${change.id}${production}${change.summary === "" ? "" : `: ${change.summary}`}`;
   });
 }
 
-export function productionIds(diff: SandboxDiff, deployment: SandboxDeployment): Map<string, string> {
+export function productionIds(
+  diff: SandboxDiff,
+  deployment: SandboxDeployment,
+): Map<string, string> {
   const ids = new Map<string, string>();
   for (const change of diff.changes) {
-    if (change.productionId !== undefined) ids.set(`${change.kind}:${change.id}`, change.productionId);
+    if (change.productionId !== undefined)
+      ids.set(`${change.kind}:${change.id}`, change.productionId);
   }
   for (const entry of deployment.mapping) ids.set(`${entry.kind}:${entry.id}`, entry.productionId);
   return ids;
@@ -72,7 +90,11 @@ export interface LockMove {
   unmapped: string[];
 }
 
-export function moveToProduction(lock: LockFile, sandbox: SandboxState, ids: Map<string, string>): LockMove {
+export function moveToProduction(
+  lock: LockFile,
+  sandbox: SandboxState,
+  ids: Map<string, string>,
+): LockMove {
   const unmapped: string[] = [];
   let moved = 0;
 
@@ -113,11 +135,16 @@ export function moveToProduction(lock: LockFile, sandbox: SandboxState, ids: Map
       for (const [platform, binding] of Object.entries(platforms)) {
         const id = ids.get(`paywall:${binding.paywallId}`);
         if (id === undefined) {
-          unmapped.push(`${section === "paywalls" ? "paywall" : "funnel"} ${surface} (${platform})`);
+          unmapped.push(
+            `${section === "paywalls" ? "paywall" : "funnel"} ${surface} (${platform})`,
+          );
           continue;
         }
-        if (next[platform]?.paywallId !== id) moved += 1;
-        next[platform] = { paywallId: id };
+        const current = next[platform];
+        if (current?.paywallId !== id) moved += 1;
+        const pending = current?.paywallId === id ? current.sourcePending : undefined;
+        next[platform] =
+          pending === undefined ? { paywallId: id } : { paywallId: id, sourcePending: pending };
       }
       if (Object.keys(next).length > 0) lock[section][surface] = next;
     }
@@ -172,7 +199,9 @@ export async function runDeploy(
 
   if (!input.yes) {
     if (!ctx.interactive) {
-      throw new DeployError(`Deploying sandbox "${name}" changes production. Pass --yes to go ahead, or --dry-run to look.`);
+      throw new DeployError(
+        `Deploying sandbox "${name}" changes production. Pass --yes to go ahead, or --dry-run to look.`,
+      );
     }
     const confirmed = await ctx.ui.confirm({
       message: `Merge sandbox "${name}" into production (${plural(diff.changes.length, "change")})?`,
@@ -187,7 +216,11 @@ export async function runDeploy(
   const commit = await (seams.head ?? headRevision)(superwallDir);
   const deployment = await deploySandbox(ctx.api, sandbox.id, {
     revision: diff.revision,
-    ...(commit === undefined ? {} : { source: { commit, branch: (await (seams.branch ?? currentBranch)(superwallDir)) ?? name } }),
+    ...(commit === undefined
+      ? {}
+      : {
+          source: { commit, branch: (await (seams.branch ?? currentBranch)(superwallDir)) ?? name },
+        }),
   }).catch((error: unknown) => {
     if (error instanceof ApiError && (error.status === 409 || error.status === 412)) {
       throw new DeployError(
@@ -198,11 +231,22 @@ export async function runDeploy(
   });
 
   const lock = readLock(superwallDir);
-  const move = moveToProduction(lock, lock.sandboxes?.[name] ?? sandbox, productionIds(diff, deployment));
+  const move = moveToProduction(
+    lock,
+    lock.sandboxes?.[name] ?? sandbox,
+    productionIds(diff, deployment),
+  );
   writeLock(superwallDir, lock);
 
   if (ctx.json) {
-    ctx.output.data({ sandbox: name, deployed: true, commit, ...diff, moved: move.moved, unmapped: move.unmapped });
+    ctx.output.data({
+      sandbox: name,
+      deployed: true,
+      commit,
+      ...diff,
+      moved: move.moved,
+      unmapped: move.unmapped,
+    });
     return;
   }
   ctx.ui.success(

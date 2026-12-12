@@ -206,3 +206,13 @@ test("renderDiff marks creates, updates and archives", () => {
   });
   assert.deepEqual(lines, ["- campaign 1", "+ campaign 2: new"]);
 });
+
+test("moving onto the same production paywall keeps its unfinished-source marker, and drops it for a new one", () => {
+  const lock = readLock(project());
+  lock.paywalls.onboarding = { ios: { paywallId: "9001", snapshot: "abc", sourcePending: 4 } };
+  moveToProduction(lock, SANDBOX, new Map([["paywall:5001", "9001"]]));
+  assert.deepEqual(lock.paywalls.onboarding, { ios: { paywallId: "9001", sourcePending: 4 } });
+  lock.paywalls.onboarding = { ios: { paywallId: "9002", sourcePending: 4 } };
+  moveToProduction(lock, SANDBOX, new Map([["paywall:5001", "9001"]]));
+  assert.deepEqual(lock.paywalls.onboarding, { ios: { paywallId: "9001" } });
+});
