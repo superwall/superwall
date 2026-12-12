@@ -349,9 +349,9 @@ function mergeLocks(
     else delete origins[key];
   }
   if (Object.keys(origins).length > 0) merged.origins = origins;
-  const products = { ...other.products, ...own.products };
+  const products = keyed(other.products, own.products, base?.products);
   if (Object.keys(products).length > 0) merged.products = products;
-  const campaigns = byPlatform(other.campaigns, own.campaigns);
+  const campaigns = byPlatform(other.campaigns, own.campaigns, base?.campaigns);
   if (Object.keys(campaigns).length > 0) merged.campaigns = campaigns;
   const sandboxes: NonNullable<LockFile["sandboxes"]> = { ...other.sandboxes };
   const bindingsOf = (
@@ -385,10 +385,10 @@ function mergeLocks(
   };
   for (const [name, mine] of Object.entries(own.sandboxes ?? {})) {
     const theirs = Object.hasOwn(sandboxes, name) ? sandboxes[name] : undefined;
-    const baseSandbox =
-      base?.sandboxes !== undefined && Object.hasOwn(base.sandboxes, name) && base.sandboxes[name]?.id === mine.id
-        ? base.sandboxes[name]
-        : undefined;
+    const synced =
+      base?.sandboxes !== undefined && Object.hasOwn(base.sandboxes, name) ? base.sandboxes[name] : undefined;
+    const baseSandbox = synced?.id === mine.id ? synced : undefined;
+    if (baseSandbox !== undefined && (theirs === undefined || theirs.id !== mine.id)) continue;
     const value =
       theirs === undefined || theirs.id !== mine.id
         ? mine
@@ -399,8 +399,12 @@ function mergeLocks(
             keys: { ...theirs.keys, ...mine.keys },
             paywalls: bindingsOf("paywall", theirs.paywalls, mine.paywalls, baseSandbox?.paywalls),
             funnels: bindingsOf("funnel", theirs.funnels, mine.funnels, baseSandbox?.funnels),
-            ...(theirs.products || mine.products ? { products: { ...theirs.products, ...mine.products } } : {}),
-            ...(theirs.campaigns || mine.campaigns ? { campaigns: byPlatform(theirs.campaigns, mine.campaigns) } : {}),
+            ...(theirs.products || mine.products
+              ? { products: keyed(theirs.products, mine.products, baseSandbox?.products) }
+              : {}),
+            ...(theirs.campaigns || mine.campaigns
+              ? { campaigns: byPlatform(theirs.campaigns, mine.campaigns, baseSandbox?.campaigns) }
+              : {}),
           };
     Object.defineProperty(sandboxes, name, { value, enumerable: true, writable: true, configurable: true });
   }
@@ -409,16 +413,40 @@ function mergeLocks(
   return formatLock(merged);
 }
 
+const sameValue = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+const ownValue = <T>(record: Record<string, T> | undefined, key: string): T | undefined =>
+  record !== undefined && Object.hasOwn(record, key) ? record[key] : undefined;
+
+function keyed<T>(
+  theirs: Record<string, T> | undefined,
+  mine: Record<string, T> | undefined,
+  synced: Record<string, T> | undefined,
+): Record<string, T> {
+  const out: Record<string, T> = {};
+  const put = (id: string, value: T) =>
+    Object.defineProperty(out, id, { value, enumerable: true, writable: true, configurable: true });
+  for (const [id, value] of Object.entries(theirs ?? {})) put(id, value);
+  for (const [id, value] of Object.entries(mine ?? {})) {
+    const then = ownValue(synced, id);
+    if (then !== undefined && sameValue(value, then)) continue;
+    put(id, value);
+  }
+  return out;
+}
+
 function byPlatform<T>(
   theirs: Record<string, Record<string, T>> | undefined,
   mine: Record<string, Record<string, T>> | undefined,
+  synced?: Record<string, Record<string, T>>,
 ): Record<string, Record<string, T>> {
   const out: Record<string, Record<string, T>> = {};
   const put = (id: string, value: Record<string, T>) =>
     Object.defineProperty(out, id, { value, enumerable: true, writable: true, configurable: true });
   for (const [id, platforms] of Object.entries(theirs ?? {})) put(id, platforms);
   for (const [id, platforms] of Object.entries(mine ?? {})) {
-    put(id, { ...(Object.hasOwn(out, id) ? out[id] : {}), ...platforms });
+    const merged = keyed(ownValue(out, id), platforms, ownValue(synced, id));
+    if (Object.keys(merged).length > 0) put(id, merged);
   }
   return out;
 }

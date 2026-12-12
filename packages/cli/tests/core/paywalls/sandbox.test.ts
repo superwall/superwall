@@ -208,6 +208,7 @@ test("list warns when superwall.lock points at an older sandbox of the same name
   );
   const rendered = await runLine(`sandbox list --dir ${root}`, { api });
   assert.match(JSON.stringify(rendered.calls), /still points at sbx_old/);
+  assert.match(JSON.stringify(rendered.calls), /sandbox create \\"pricing\\"/);
 });
 
 test("list needs a bound project, and says when there are none", async () => {

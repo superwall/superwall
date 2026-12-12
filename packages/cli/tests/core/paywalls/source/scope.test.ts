@@ -645,3 +645,38 @@ test("a removed surface keeps a sandbox binding a teammate changed since the syn
   assert.equal(unchanged.sandboxes?.team?.paywalls.gone, undefined);
   assert.deepEqual(listReboundSurfaces(removed, base, base), []);
 });
+
+test("resources and sandboxes changed only upstream since the sync point keep upstream's values", () => {
+  const box = (id: string, apps: Record<string, string>) =>
+    ({ id, projectId: "1", apps, keys: {}, paywalls: {}, funnels: {} }) as never;
+  const base = formatLock(
+    lock({
+      products: { plus: { id: "1" } } as never,
+      campaigns: { onboarding: { ios: { id: "5" } } } as never,
+      sandboxes: { pricing: box("sbx_old", { ios: "101" }), gone: box("sbx_g", {}) },
+    }),
+  );
+  const theirs = formatLock(
+    lock({
+      products: { plus: { id: "2" } } as never,
+      campaigns: { onboarding: { ios: { id: "8" } } } as never,
+      sandboxes: { pricing: box("sbx_new", { ios: "202" }) },
+    }),
+  );
+  const result = JSON.parse(mergeLockText(theirs, base, scope, { base, application: "42" })) as LockFile;
+  assert.deepEqual(result.products, { plus: { id: "2" } });
+  assert.equal(result.campaigns?.onboarding?.ios?.id, "8");
+  assert.equal(result.sandboxes?.pricing?.id, "sbx_new");
+  assert.deepEqual(result.sandboxes?.pricing?.apps, { ios: "202" });
+  assert.equal(result.sandboxes?.gone, undefined);
+
+  const mine = lock({
+    products: { plus: { id: "3" } } as never,
+    campaigns: { onboarding: { ios: { id: "9" } } } as never,
+    sandboxes: { pricing: box("sbx_mine", { ios: "303" }) },
+  });
+  const local = JSON.parse(mergeLockText(theirs, formatLock(mine), scope, { base, application: "42" })) as LockFile;
+  assert.deepEqual(local.products, { plus: { id: "3" } });
+  assert.equal(local.campaigns?.onboarding?.ios?.id, "9");
+  assert.equal(local.sandboxes?.pricing?.id, "sbx_mine");
+});

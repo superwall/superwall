@@ -244,7 +244,7 @@ export async function runSandboxList(
         ...(entry.inLock ? [] : ["not in superwall.lock"]),
         ...(entry.stale
           ? [
-              `superwall.lock still points at ${entry.lockedId} — push and deploy use that one; \`superwall sandbox delete ${entry.name}\` then \`superwall sandbox create\` adopts this one`,
+              `superwall.lock still points at ${entry.lockedId} — push and deploy use that one; \`superwall sandbox delete "${entry.name}"\` then \`superwall sandbox create "${entry.name}"\` adopts this one`,
             ]
           : []),
       ].join(", "),
