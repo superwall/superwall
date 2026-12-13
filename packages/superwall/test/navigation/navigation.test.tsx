@@ -157,6 +157,8 @@ const pageViews = (onOutgoing: ReturnType<typeof vi.fn>) =>
 const attribute = (name: string, key: string): string | null | undefined =>
   document.querySelector(`[data-sw-route="${name}"]`)?.getAttribute(key);
 
+const layer = (name: string) => document.querySelector(`[data-sw-route="${name}"]`);
+
 const z = (name: string): number =>
   Number((document.querySelector(`[data-sw-route="${name}"]`) as HTMLElement).style.zIndex);
 
@@ -938,5 +940,105 @@ describe("reset", () => {
     mount({ Layout: Capture });
 
     expect(() => captured?.reset(["index", "nope"])).toThrow(/Unknown route "nope"/);
+  });
+});
+
+describe("PaywallRouter leaving page", () => {
+  let lifecycle: string[] = [];
+  const Tracked = ({ name }: { name: string }) => {
+    const router = useRouter();
+    const [choice, setChoice] = React.useState("default");
+    React.useEffect(() => {
+      lifecycle.push(`mount ${name}`);
+      return () => {
+        lifecycle.push(`unmount ${name}`);
+      };
+    }, [name]);
+    return (
+      <div>
+        <span data-testid={`choice-${name}`}>{choice}</span>
+        <button type="button" onClick={() => setChoice("annual")}>
+          Choose {name}
+        </button>
+        <button type="button" onClick={() => router.push("plans")}>
+          Push from {name}
+        </button>
+        <button type="button" onClick={() => router.replace("terms")}>
+          Replace from {name}
+        </button>
+        <button type="button" onClick={() => router.back()}>
+          Back from {name}
+        </button>
+      </div>
+    );
+  };
+
+  const tracked: RouteMap = {
+    index: { default: () => <Tracked name="index" /> },
+    plans: { default: () => <Tracked name="plans" /> },
+    terms: { default: () => <Tracked name="terms" /> },
+  };
+
+  beforeEach(() => {
+    lifecycle = [];
+  });
+
+  it("keeps the same instance and its state on back, then unmounts it once", () => {
+    mount({ routes: tracked, Layout: undefined });
+    tap("Push from index");
+    fireEvent.click(screen.getByText("Choose plans"));
+    const node = layer("plans");
+    lifecycle = [];
+
+    fireEvent.click(screen.getByText("Back from plans"));
+
+    expect(lifecycle).toEqual([]);
+    expect(layer("plans")).toBe(node);
+    expect(attribute("plans", "data-sw-state")).toBe("exiting");
+    expect(attribute("plans", "data-sw-phase")).toBe("leave");
+    expect(screen.getByTestId("choice-plans").textContent).toBe("annual");
+
+    settle();
+
+    expect(lifecycle).toEqual(["unmount plans"]);
+    expect(layer("plans")).toBeNull();
+  });
+
+  it("keeps the same instance and its state on replace, then unmounts it once", () => {
+    mount({ routes: tracked, Layout: undefined });
+    fireEvent.click(screen.getByText("Choose index"));
+    const node = layer("index");
+    lifecycle = [];
+
+    fireEvent.click(screen.getByText("Replace from index"));
+
+    expect(lifecycle).toEqual(["mount terms"]);
+    expect(layer("index")).toBe(node);
+    expect(attribute("index", "data-sw-state")).toBe("exiting");
+    expect(attribute("index", "data-sw-phase")).toBe("recede");
+    expect(screen.getByTestId("choice-index").textContent).toBe("annual");
+
+    settle();
+
+    expect(lifecycle).toEqual(["mount terms", "unmount index"]);
+    expect(layer("index")).toBeNull();
+  });
+
+  it("never drops the leaving layer from the DOM during the transition", () => {
+    mount({ routes: tracked, Layout: undefined });
+    tap("Push from index");
+    const node = layer("plans") as HTMLElement;
+    const removed: Node[] = [];
+    const observer = new MutationObserver((records) => {
+      for (const record of records) removed.push(...record.removedNodes);
+    });
+    observer.observe(node.parentElement as HTMLElement, { childList: true });
+
+    fireEvent.click(screen.getByText("Back from plans"));
+    observer.takeRecords().forEach((record) => removed.push(...record.removedNodes));
+
+    expect(removed).not.toContain(node);
+    observer.disconnect();
+    settle();
   });
 });
