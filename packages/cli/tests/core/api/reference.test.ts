@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import {
+  API_CACHE_FILE,
+  API_INDEX_FORMAT,
   deriveApiIndex,
   downloadApiIndex,
   findOperations,
@@ -11,6 +13,7 @@ import {
   searchOperations,
   type ApiDocsIndex,
 } from "@/core/api/reference";
+import { cache, readJson } from "@/core/state/store";
 import { restoreFetch, useFetch } from "../../helpers/fetch";
 import { clearHomes, useHome } from "../../helpers/home";
 
@@ -771,4 +774,29 @@ test("a union with an untagged, multi-valued or lone option keeps today's merged
   assert.equal(field("widened")?.variants, undefined);
   assert.equal(field("widened")?.fields?.[0]?.type, '"a" | "b" | "c"');
   assert.equal(field("single")?.variants, undefined);
+});
+
+test("a union with one untagged option renders the merged fields of every branch, with no variant list", () => {
+  const out = renderApiDocs(deriveApiIndex(entitlementSpec), "/v2/campaigns/1/audiences/2", "patch");
+  const mixed = out.split("\n").findIndex((line) => line.startsWith("  mixed?: object"));
+  assert.deepEqual(out.split("\n").slice(mixed, mixed + 3), ["  mixed?: object", '    type?: "a"', "    other?: string"]);
+});
+
+test("an index cached by an older CLI is downloaded again at once, and still answers offline", async () => {
+  useHome();
+  const { format: _format, ...old } = { ...index(), version: "old" };
+  cache().write(API_CACHE_FILE, JSON.stringify(old));
+  const offline = async (): Promise<ApiDocsIndex> => {
+    throw new Error("offline");
+  };
+  assert.equal((await resolveApiIndex({ fetchIndex: offline })).version, "old");
+  let fetches = 0;
+  const fetchIndex = async () => {
+    fetches++;
+    return { ...index(), version: "new" };
+  };
+  assert.equal((await resolveApiIndex({ fetchIndex })).version, "new");
+  assert.equal((await resolveApiIndex({ fetchIndex })).version, "new");
+  assert.equal(fetches, 1);
+  assert.equal(readJson<ApiDocsIndex>(cache(), API_CACHE_FILE)?.format, API_INDEX_FORMAT);
 });

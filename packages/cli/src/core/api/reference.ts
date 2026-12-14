@@ -34,9 +34,12 @@ export interface DocOperation {
   returns: string[];
 }
 
+export const API_INDEX_FORMAT = 2;
+
 export interface ApiDocsIndex {
   version: string;
   fetchedAt: number;
+  format?: number;
   operations: DocOperation[];
 }
 
@@ -191,7 +194,7 @@ export function deriveApiIndex(spec: Schema): ApiDocsIndex {
       });
     }
   }
-  return { version: String(spec.info?.version ?? "?"), fetchedAt: Date.now(), operations };
+  return { version: String(spec.info?.version ?? "?"), fetchedAt: Date.now(), format: API_INDEX_FORMAT, operations };
 }
 
 const DOWNLOAD_TIMEOUT_MS = 10_000;
@@ -224,7 +227,7 @@ export async function resolveApiIndex(
   opts: { refresh?: boolean; fetchIndex?: () => Promise<ApiDocsIndex> } = {},
 ): Promise<ApiDocsIndex> {
   const cached = readCached();
-  if (cached && !opts.refresh && Date.now() - cached.fetchedAt < REFRESH_TTL_MS) return cached;
+  if (cached && !opts.refresh && cached.format === API_INDEX_FORMAT && Date.now() - cached.fetchedAt < REFRESH_TTL_MS) return cached;
   inFlight ??= (opts.fetchIndex ?? downloadApiIndex)().finally(() => {
     inFlight = undefined;
   });
