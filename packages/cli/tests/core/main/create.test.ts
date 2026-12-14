@@ -512,8 +512,20 @@ test("apps create names the app by platform when the API renamed it, and has no 
   assert.deepEqual(said(last.calls, "success"), ["Added `Web` app `Acme` in `Lab` · `pk_…9876`"]);
 });
 
-test("apps create --json prints the project the app landed in", async () => {
-  const saved = { id: 1, name: "Lab", applications: [{ id: 11, name: "Acme", platform: "ios" }] };
+test("apps create --json prints the project the app landed in and names the new app beside it", async () => {
+  const app = { id: 11, name: "Acme", platform: "android" };
+  const saved = { id: 1, name: "Lab", applications: [{ id: 10, name: "Lab", platform: "ios" }, app] };
+  const { result } = await create(
+    apps,
+    { name: "Acme", platform: "android", project: "1" },
+    { "POST /v2/projects/1/applications": saved },
+    { json: true },
+  );
+  assert.deepEqual(result.json, { ...saved, application_id: "11", application: app });
+});
+
+test("apps create --json prints the project alone when it lists no new app", async () => {
+  const saved = { id: 1, name: "Lab", applications: [] };
   const { result } = await create(
     apps,
     { name: "Acme", platform: "ios", project: "1" },

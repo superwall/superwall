@@ -286,10 +286,10 @@ Everything in the dashboard, from the terminal. Commands follow the API,
 Stripe-style: `superwall <resource> <operation> [ids] [--field value]`.
 
 ```bash
-superwall apps get <app>                  # everything about one app: bundle ID, Apple team, keys
+superwall apps get <app>                  # everything about one app: bundle ID, Apple team, keys; a project id works when it has one app
 superwall apps <app>                      # the same: an id where the operation goes means get
 superwall apps update <app> --team-id <team-id>
-superwall apps create --name "My App" --platform ios --org <org-id>   # a new project in that organization
+superwall apps create --name "My App" --platform ios --org <org-id>   # a new project in that organization; --json adds application_id
 superwall entitlements create --identifier pro --app <app>
 superwall products create --identifier pro_monthly --price 9.99 --period month --entitlement pro
 superwall products update <product-id> --price 19.99   # sent as {amount: 1999, currency: USD}
