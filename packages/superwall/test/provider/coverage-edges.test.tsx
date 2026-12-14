@@ -118,6 +118,55 @@ describe("paywall interface exposure", () => {
 });
 
 describe("host attributes on the document", () => {
+  it.each([
+    ["iPhone14,2", "phone", "notch"],
+    ["iPhone15,2", "phone", "island"],
+    ["iPhone14,6", "phone", "none"],
+    ["iPhone19,4", "phone", "strip"],
+    ["iPad16,3", "tablet", undefined],
+  ] as const)(
+    "uses the preloaded %s cutout before first paint without seeding hooks",
+    async (model, idiom, cutout) => {
+      vi.stubGlobal("webkit", { messageHandlers: { paywallMessageHandler: {} } });
+      vi.stubGlobal("screen", PORTRAIT_PHONE);
+      vi.stubGlobal("__SW_DEVICE_PRELOAD__", { deviceLocale: "en_US", deviceModel: model });
+      const root = document.documentElement;
+      const read = () => {
+        const { swPlatform, swIdiom, swCutout } = root.dataset;
+        return [swPlatform, swIdiom, swCutout];
+      };
+      const first: ReturnType<typeof read>[] = [];
+      const view = renderWithProvider(
+        () => {
+          useLayoutEffect(() => {
+            first.push(read());
+          }, []);
+          return useDevice();
+        },
+        { host: { device: { deviceModel: model } } },
+      );
+      expect(first).toEqual([["ios", idiom, cutout]]);
+      expect(view.result.current.deviceModel).toBeUndefined();
+      await flush();
+      expect(read()).toEqual(first[0]);
+      expect(view.result.current.deviceModel).toBe(model);
+    },
+  );
+
+  it.each([null, {}, { deviceModel: 42 }, { deviceModel: "unknown" }])(
+    "keeps the existing native screen fallback for an unusable preload %j",
+    async (preload) => {
+      vi.stubGlobal("webkit", { messageHandlers: { paywallMessageHandler: {} } });
+      vi.stubGlobal("screen", PORTRAIT_PHONE);
+      vi.stubGlobal("__SW_DEVICE_PRELOAD__", preload);
+      renderWithProvider(() => null, { host: { device: { deviceModel: "iPhone14,2" } } });
+      expect(document.documentElement.dataset.swIdiom).toBe("phone");
+      expect(document.documentElement.dataset.swCutout).toBeUndefined();
+      await flush();
+      expect(document.documentElement.dataset.swCutout).toBe("notch");
+    },
+  );
+
   it.each([PORTRAIT_PHONE, LANDSCAPE_PHONE])(
     "reserves the iPhone safe area before first paint on a $width × $height screen",
     async (screen) => {
@@ -176,6 +225,7 @@ describe("host attributes on the document", () => {
   it("replaces the provisional floor with the actual SDK report even if the screen was misleading", async () => {
     vi.stubGlobal("webkit", { messageHandlers: { paywallMessageHandler: {} } });
     vi.stubGlobal("screen", PORTRAIT_PHONE);
+    vi.stubGlobal("__SW_DEVICE_PRELOAD__", { deviceModel: "iPhone14,2" });
     renderWithProvider(() => null, { host: { device: { deviceModel: "iPad16,3" } } });
     expect(document.documentElement.dataset.swIdiom).toBe("phone");
     await flush();

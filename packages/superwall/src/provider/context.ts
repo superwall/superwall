@@ -152,11 +152,19 @@ export const SuperwallProvider = ({
   );
 };
 
-// The iOS bridge provides the locale before it reports the device model. Use
-// the screen rather than a sheet's viewport to reserve the phone insets
-// until then. This hint only affects layout, never session variables.
+// Use the native model before the host's first reply, without putting a
+// provisional device into the session or exposing it through hooks.
 const layoutDevice = (device: SuperwallDeviceVariables): SuperwallDeviceVariables => {
   if (device.platform || idiomOf(device) || hostOf() !== "ios-sdk") return device;
+  const preload = (window as Window & { __SW_DEVICE_PRELOAD__?: { deviceModel?: unknown } })
+    .__SW_DEVICE_PRELOAD__;
+  const model = preload?.deviceModel;
+  if (typeof model === "string" && /^(iPhone|iPad)\d+,\d+$/.test(model)) {
+    return { ...device, platform: "ios", deviceModel: model };
+  }
+
+  // Older SDKs only preload locale. A sheet's viewport can be much shorter
+  // than the screen, so use the latter to reserve the unknown phone floors.
   const { width, height } = window.screen;
   const short = Math.min(width, height);
   return short > 0 && short < 500 && Math.max(width, height) >= 2 * short
