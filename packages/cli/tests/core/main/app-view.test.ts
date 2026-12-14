@@ -235,9 +235,57 @@ test("apps get with no app named picks the only one, and prints the view outside
 });
 
 test("apps get says when the app can't be found or the project has none", async () => {
-  const missing = await appsGet(["get", "9999"], {}, { ...VIEW_ROUTES, "GET /v2/paywalls?application_id=9999&limit=1": { data: [] } });
+  const missing = await appsGet(["get", "9999"], {}, {
+    ...VIEW_ROUTES,
+    "GET /v2/paywalls?application_id=9999&limit=1": { data: [] },
+    "GET /v2/projects/9999": new ApiError("GET /v2/projects/9999", 404, "not found"),
+  });
   assert.match((missing.json as { error: { message: string } }).error.message, /^No app 9999 that this account can open/);
 
   const empty = await appsGet(["get"], {}, { "GET /v2/projects": [{ id: "282", name: "test", applications: [] }] });
   assert.equal((empty.json as { error: { message: string } }).error.message, "test has no apps yet.");
+});
+
+test("apps get with a project id shows its only app", async () => {
+  const result = await appsGet(["get", "282"], {}, {
+    ...VIEW_ROUTES,
+    "GET /v2/paywalls?application_id=282&limit=1": { data: [] },
+    "GET /v2/projects/282": PROJECTS[0]!,
+  });
+  assert.deepEqual((result.json as { app: unknown; project: unknown }).app, PROJECTS[0]!.applications[0]);
+  assert.deepEqual((result.json as { project: unknown }).project, { id: "282", name: "test" });
+});
+
+test("apps get with a project id of several apps names each app instead of saying no access", async () => {
+  const project = {
+    id: "22246",
+    name: "gix",
+    applications: [
+      { id: "44617", name: "Gix", platform: "ios" },
+      { id: "62151", name: "Gix", platform: "android" },
+    ],
+  };
+  const result = await appsGet(["get", "22246"], {}, {
+    "GET /v2/projects": PROJECTS,
+    "GET /v2/paywalls?application_id=22246&limit=1": { data: [] },
+    "GET /v2/projects/22246": project,
+  });
+  assert.equal(
+    (result.json as { error: { message: string } }).error.message,
+    "22246 is a project, not an app. Its apps: 44617 (iOS), 62151 (Android). Run superwall apps get <app id> with one of them.",
+  );
+});
+
+test("apps get with a project id of no apps says the project has none yet", async () => {
+  const result = await appsGet(["get", "300"], {}, {
+    "GET /v2/projects": PROJECTS,
+    "GET /v2/paywalls?application_id=300&limit=1": { data: [] },
+    "GET /v2/projects/300": { id: "300", name: "empty", applications: [] },
+  });
+  assert.equal((result.json as { error: { message: string } }).error.message, "empty is a project with no apps yet.");
+});
+
+test("apps get with a name that matches no app never looks it up as a project", async () => {
+  const result = await appsGet(["get", "Nope"], {}, { "GET /v2/projects": PROJECTS });
+  assert.match((result.json as { error: { message: string } }).error.message, /^No app Nope that this account can open/);
 });

@@ -12,7 +12,8 @@ import {
   type SavedAppKey,
   type ServerNotifications,
 } from "@/core/api/integrations";
-import { appNotFound, findApplication } from "@/core/api/lookup";
+import type { SuperwallApi } from "@/core/api/client";
+import { appNotFound, findApplication, findProject, projectNotAnApp } from "@/core/api/lookup";
 import { orgIdOf } from "@/core/api/orgs";
 import { platformLabel, type Row } from "@/core/api/resources";
 import { describeNotificationUrl } from "@/core/app-store-connect/notification-url";
@@ -32,11 +33,24 @@ interface AppView {
 
 const quietly = <T>(work: Promise<T>): Promise<T | undefined> => work.catch(() => undefined);
 
+async function findProjectApp(api: SuperwallApi, projectId: string) {
+  const project = await findProject(api, projectId);
+  if (!project) return undefined;
+  const [app, ...others] = project.applications ?? [];
+  if (!app) throw new Error(`${project.name ?? project.id} is a project with no apps yet.`);
+  if (others.length > 0) throw projectNotAnApp(project);
+  return { project, app };
+}
+
 async function findAppView(ctx: CommandContext<"required">, ref: string | undefined): Promise<AppView> {
   const { api } = ctx;
   let found;
   if (ref) {
-    found = await apiCall(ctx, "Finding the app", () => findApplication(api, ref));
+    found = await apiCall(ctx, "Finding the app", async () => {
+      const app = await findApplication(api, ref);
+      if (app || !/^\d+$/.test(ref)) return app;
+      return findProjectApp(api, ref);
+    });
     if (!found) throw appNotFound(ref);
   } else {
     const scope = await pickScope(ctx, api, true);

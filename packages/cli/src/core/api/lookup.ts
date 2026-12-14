@@ -1,6 +1,6 @@
 import { ApiError, type SuperwallApi } from "./client";
 import { orgProjects, rememberOrg } from "./orgs";
-import { listProjects, type Application, type Project } from "./resources";
+import { listProjects, platformLabel, type Application, type Project } from "./resources";
 
 interface DashboardRef {
   orgId?: string;
@@ -132,5 +132,12 @@ export function appNotFound(ref: string): Error {
     `No app ${ref} that this account can open. ` +
       "Pass its dashboard link instead — https://app.superwall.com/<org>/<app>/… names the organization, " +
       "which finds apps that have no paywalls yet.",
+  );
+}
+
+export function projectNotAnApp(project: Project): Error {
+  const apps = (project.applications ?? []).map((app) => `${app.id} (${platformLabel(app.platform)})`);
+  return new Error(
+    `${project.id} is a project, not an app. Its apps: ${apps.join(", ")}. Run superwall apps get <app id> with one of them.`,
   );
 }
