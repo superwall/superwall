@@ -107,9 +107,18 @@ function optionsOf(raw: Schema | undefined, refs: Refs, from: ReadonlySet<string
   const { schema, seen } = resolve(raw, refs, from);
   if (!schema) return [];
   const options: Schema[] | undefined = schema.anyOf ?? schema.oneOf;
-  if (options) return options.flatMap((option) => optionsOf(option, refs, seen));
+  if (options) return options.flatMap((option) => optionsOf(option, refs, seen)).map((option) => withShared(schema, option));
   if (schema.type === "array") return optionsOf(schema.items, refs, seen);
   return [schema];
+}
+
+function withShared(parent: Schema, option: Schema): Schema {
+  if (!parent.properties || option.type === "null") return option;
+  return {
+    ...option,
+    properties: { ...parent.properties, ...option.properties },
+    required: [...new Set([...(parent.required ?? []), ...(option.required ?? [])])],
+  };
 }
 
 function tagOf(option: Schema, refs: Refs): unknown {

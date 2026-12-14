@@ -782,6 +782,49 @@ test("a union with one untagged option renders the merged fields of every branch
   assert.deepEqual(out.split("\n").slice(mixed, mixed + 3), ["  mixed?: object", '    type?: "a"', "    other?: string"]);
 });
 
+test("properties beside a tagged union are listed under every variant", () => {
+  const spec = {
+    info: { version: "1" },
+    paths: {
+      "/v2/things": {
+        post: {
+          requestBody: {
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    thing: {
+                      type: "object",
+                      required: ["id"],
+                      properties: { id: { type: "string", description: "Shared id" } },
+                      anyOf: [
+                        { type: "object", required: ["type"], properties: { type: { enum: ["a"] }, size: { type: "number" } } },
+                        { type: "object", required: ["type"], properties: { type: { const: "b" } } },
+                        { type: "null" },
+                      ],
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  };
+  const out = renderApiDocs(deriveApiIndex(spec), "/v2/things", "post").split("\n");
+  const start = out.findIndex((line) => line.startsWith("  thing?:"));
+  assert.deepEqual(out.slice(start + 1, start + 7), [
+    "    one of:",
+    '      type: "a"',
+    "        id: string  — Shared id",
+    "        size?: number",
+    '      type: "b"',
+    "        id: string  — Shared id",
+  ]);
+});
+
 test("an index cached by an older CLI is downloaded again at once, and still answers offline", async () => {
   useHome();
   const { format: _format, ...old } = { ...index(), version: "old" };
