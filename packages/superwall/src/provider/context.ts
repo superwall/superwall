@@ -22,7 +22,7 @@ import {
 } from "@superwall/runtime";
 import { simulateApplePay } from "../checkout/applePay/available";
 import { readTeleportBoot } from "../checkout/teleport/boot";
-import { teleportFor } from "../checkout/teleport/flow";
+import { configuredTeleportFor } from "../checkout/teleport/flow";
 import { documentAttributes, HOST_ATTRIBUTE_NAMES, hostAttributes } from "../document";
 import { type DevicePlatform, idiomOf, PHONE_LANDSCAPE_QUERY, platformOf } from "../device";
 import { hostOf, type SuperwallHost } from "../host";
@@ -235,7 +235,8 @@ const noSubscription = () => () => {};
 const useStudioWebHalf = (device: SuperwallDeviceVariables): boolean => {
   const session = React.useContext(SuperwallContext);
   const landscape = useMediaQuery(PHONE_LANDSCAPE_QUERY);
-  const teleporter = session !== null && hostOf() === "studio" ? teleportFor(session) : undefined;
+  const teleporter =
+    session !== null && hostOf() === "studio" ? configuredTeleportFor?.(session) : undefined;
   const onWebHalf = teleporter?.kind === "app" ? () => teleporter.inFlight() : notOnWebHalf;
   const webHalf = React.useSyncExternalStore(
     teleporter?.subscribe ?? noSubscription,

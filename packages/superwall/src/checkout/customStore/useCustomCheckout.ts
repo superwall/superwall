@@ -13,7 +13,7 @@ import { hostFor } from "../flow";
 import { hostOf } from "../../host";
 import { startLoading, stopLoading } from "../loading";
 import { bareProductIdentifier } from "../products";
-import { teleportFor } from "../teleport/flow";
+import { configuredTeleportFor } from "../teleport/flow";
 import {
   claimCustomStoreCheckout,
   CustomStoreCheckoutError,
@@ -105,8 +105,8 @@ export const useCustomCheckout = () => {
   // On a teleport page, the page's own checks leave a purchase of an open checkout to `complete`.
   const holdTeleport = React.useCallback(
     (open: boolean) => {
-      const teleporter = teleportFor(session);
-      if (teleporter.kind === "page") teleporter.holdForCustomCheckout(open);
+      const teleporter = configuredTeleportFor?.(session);
+      if (teleporter?.kind === "page") teleporter.holdForCustomCheckout(open);
     },
     [session],
   );
@@ -188,8 +188,8 @@ export const useCustomCheckout = () => {
         }
         purchaseEventsFor(session).emit("complete", { referenceName: checkout.product });
         setStatus("completed");
-        const teleporter = teleportFor(session);
-        if (teleporter.kind === "page") {
+        const teleporter = configuredTeleportFor?.(session);
+        if (teleporter?.kind === "page") {
           const productId = productOf(session.getSnapshot(), checkout.product)?.productId;
           await teleporter.completePurchase(checkout.checkoutContextId, {
             productIdentifier: `custom|${bareProductIdentifier(productId ?? checkout.product)}`,

@@ -1,6 +1,6 @@
 import * as React from "react";
 import type { SuperwallSession } from "@superwall/runtime";
-import { teleportFor } from "../checkout/teleport/flow";
+import { configuredTeleportFor } from "../checkout/teleport/flow";
 import { useSuperwallSession } from "../provider/context";
 import type { TeleportReturnResult } from "./useTeleport";
 
@@ -32,8 +32,8 @@ export const useActions = (): UseActionsResult => {
   return React.useMemo(
     () => ({
       close: () => {
-        const teleporter = teleportFor(session);
-        if (teleporter.kind === "page") return teleporter.returnToApp("closed");
+        const teleporter = configuredTeleportFor?.(session);
+        if (teleporter?.kind === "page") return teleporter.returnToApp("closed");
         session.close();
         return undefined;
       },

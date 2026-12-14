@@ -1,3 +1,4 @@
+import { teleportEnabled } from "../features";
 import { hostOf } from "../../host";
 import { createAppTeleporter } from "./app";
 import { readTeleportBoot } from "./boot";
@@ -20,3 +21,5 @@ export const teleportFor = (paywall: TeleportSession): Teleporter => {
   teleporters.set(paywall, created);
   return created;
 };
+
+export const configuredTeleportFor = teleportEnabled ? teleportFor : undefined;
