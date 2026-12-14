@@ -1,3 +1,4 @@
+import { useLayoutEffect } from "react";
 import { act, render, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createSuperwall } from "../../src/hooks";
@@ -117,6 +118,70 @@ describe("paywall interface exposure", () => {
 });
 
 describe("host attributes on the document", () => {
+  it.each([PORTRAIT_PHONE, LANDSCAPE_PHONE])(
+    "reserves the iPhone safe area before first paint on a $width × $height screen",
+    async (screen) => {
+      vi.stubGlobal("webkit", { messageHandlers: { paywallMessageHandler: {} } });
+      vi.stubGlobal("screen", screen);
+      stubViewport(SHORT_PORTRAIT_DRAWER);
+      const root = document.documentElement;
+      const read = () => [
+        root.dataset.swPlatform,
+        root.dataset.swIdiom,
+        root.dataset.swCutout,
+        root.dataset.swPresentation,
+        root.style.getPropertyValue("--sw-inset-top"),
+      ];
+      const first: ReturnType<typeof read>[] = [];
+      const view = renderWithProvider(
+        () => {
+          useLayoutEffect(() => {
+            first.push(read());
+          }, []);
+          return useDevice();
+        },
+        {
+          config: {
+            ...testConfig,
+            insets: { ios: { top: 8 } },
+            presentation: { ios: { style: "modal" } },
+          },
+          host: { device: { deviceModel: "iPhone15,2" } },
+        },
+      );
+      expect(first).toEqual([["ios", "phone", undefined, "modal", "8px"]]);
+      expect(view.result.current.deviceModel).toBeUndefined();
+      await flush();
+      expect(read()).toEqual(["ios", "phone", "island", "modal", "8px"]);
+    },
+  );
+
+  it.each([
+    [false, PORTRAIT_PHONE],
+    [true, { width: 375, height: 667 }],
+    [true, { width: 820, height: 1180 }],
+    [true, { width: 2560, height: 1080 }],
+    [true, { width: 0, height: 0 }],
+  ] as const)(
+    "does not assume a tall iPhone for bridge %s and screen %j",
+    async (bridge, screen) => {
+      if (bridge) vi.stubGlobal("webkit", { messageHandlers: { paywallMessageHandler: {} } });
+      vi.stubGlobal("screen", screen);
+      renderWithProvider(() => null);
+      expect(document.documentElement.dataset.swIdiom).toBeUndefined();
+      await flush();
+    },
+  );
+
+  it("replaces the provisional floor with the actual SDK report even if the screen was misleading", async () => {
+    vi.stubGlobal("webkit", { messageHandlers: { paywallMessageHandler: {} } });
+    vi.stubGlobal("screen", PORTRAIT_PHONE);
+    renderWithProvider(() => null, { host: { device: { deviceModel: "iPad16,3" } } });
+    expect(document.documentElement.dataset.swIdiom).toBe("phone");
+    await flush();
+    expect(document.documentElement.dataset.swIdiom).toBe("tablet");
+  });
+
   it("stamps platform, idiom and cutout from what the host reports, and clears what it doesn't", async () => {
     const view = renderWithProvider(() => null, {
       host: {

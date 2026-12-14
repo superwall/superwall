@@ -146,11 +146,22 @@ export const SuperwallProvider = ({
     SuperwallContext.Provider,
     { value },
     React.createElement(PlatformDocument, { config }),
-    React.createElement(HostAttributes),
     React.createElement(DocumentLanguage),
     React.createElement(StudioApplePay),
     React.createElement(HostStateContext.Provider, { value: ready }, children),
   );
+};
+
+// The iOS bridge provides the locale before it reports the device model. Use
+// the screen rather than a sheet's viewport to reserve the phone insets
+// until then. This hint only affects layout, never session variables.
+const layoutDevice = (device: SuperwallDeviceVariables): SuperwallDeviceVariables => {
+  if (device.platform || idiomOf(device) || hostOf() !== "ios-sdk") return device;
+  const { width, height } = window.screen;
+  const short = Math.min(width, height);
+  return short > 0 && short < 500 && Math.max(width, height) >= 2 * short
+    ? { ...device, platform: "ios", interfaceType: "iphone" }
+    : device;
 };
 
 const PlatformDocument = ({
@@ -158,7 +169,7 @@ const PlatformDocument = ({
 }: {
   config: SuperwallConfig | undefined;
 }): React.ReactElement => {
-  const { device } = useSuperwallSnapshot();
+  const device = layoutDevice(useSuperwallSnapshot().device);
   const platform = platformOf(device);
   const resolved = React.useMemo(() => configFor(config, platform), [config, platform]);
   const background = React.useMemo(() => backgroundOf(resolved?.background), [resolved]);
@@ -171,6 +182,7 @@ const PlatformDocument = ({
     React.createElement(ColorScheme, { background, keepBuiltBackground }),
     React.createElement(DocumentAttributes, { config, platform }),
     React.createElement(Insets, { insets: resolved?.insets }),
+    React.createElement(HostAttributes, { device }),
   );
 };
 
@@ -186,7 +198,7 @@ const DocumentAttributes = ({
   config: SuperwallConfig | undefined;
   platform: DevicePlatform | undefined;
 }): null => {
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     for (const [name, attribute] of Object.entries(documentAttributes(config, platform))) {
       const setting = ATTRIBUTE_SETTINGS[name];
       if (
@@ -216,7 +228,7 @@ const DocumentLanguage = (): null => {
 };
 
 const Insets = ({ insets }: { insets: SuperwallResolvedConfig["insets"] }): null => {
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     const resolved = insetsOf(insets);
     const style = document.documentElement.style;
     for (const edge of INSET_EDGES) {
@@ -246,11 +258,10 @@ const useStudioWebHalf = (device: SuperwallDeviceVariables): boolean => {
   return webHalf && !(landscape && idiomOf(device) === "phone");
 };
 
-const HostAttributes = (): null => {
-  const { device } = useSuperwallSnapshot();
+const HostAttributes = ({ device }: { device: SuperwallDeviceVariables }): null => {
   const webHalf = useStudioWebHalf(device);
 
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     const root = document.documentElement;
     const host: SuperwallHost = webHalf ? "web-teleport" : hostOf();
     const attributes = hostAttributes(device, host);
