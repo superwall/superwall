@@ -13,6 +13,13 @@ export interface DocField {
   description?: string;
   example?: unknown;
   fields?: DocField[];
+  variants?: DocVariant[];
+}
+
+export interface DocVariant {
+  tag: string;
+  description?: string;
+  fields?: DocField[];
 }
 
 export interface DocOperation {
@@ -93,6 +100,35 @@ function mergedType(schemas: Schema[], refs: Refs): string {
   return [...new Set(schemas.flatMap((schema) => typeParts(schema, refs)))].join(" | ");
 }
 
+function optionsOf(raw: Schema | undefined, refs: Refs, from: ReadonlySet<string> = new Set()): Schema[] {
+  const { schema, seen } = resolve(raw, refs, from);
+  if (!schema) return [];
+  const options: Schema[] | undefined = schema.anyOf ?? schema.oneOf;
+  if (options) return options.flatMap((option) => optionsOf(option, refs, seen));
+  if (schema.type === "array") return optionsOf(schema.items, refs, seen);
+  return [schema];
+}
+
+function tagOf(option: Schema, refs: Refs): unknown {
+  const type = resolve(option.properties?.type, refs, new Set()).schema;
+  if (type?.const !== undefined) return type.const;
+  return Array.isArray(type?.enum) && type.enum.length === 1 ? type.enum[0] : undefined;
+}
+
+function variantsOf(schemas: Schema[], refs: Refs, depth: number): DocVariant[] | undefined {
+  const options = schemas.flatMap((schema) => optionsOf(schema, refs)).filter((option) => option.type !== "null");
+  if (options.length < 2 || options.some((option) => tagOf(option, refs) === undefined)) return undefined;
+  return options.map((option) => {
+    const { type: _tag, ...properties } = option.properties;
+    const fields = fieldsOf({ ...option, properties }, refs, depth);
+    return {
+      tag: JSON.stringify(tagOf(option, refs)),
+      ...(option.description ? { description: oneLine(option.description) } : {}),
+      ...(fields?.length ? { fields } : {}),
+    };
+  });
+}
+
 function fieldsOf(schema: Schema | undefined, refs: Refs, depth = 0): DocField[] | undefined {
   const objects = objectsOf(schema, refs);
   if (!objects.length || depth >= MAX_DEPTH) return undefined;
@@ -104,6 +140,7 @@ function fieldsOf(schema: Schema | undefined, refs: Refs, depth = 0): DocField[]
     const nested = fieldsOf(schemas.length === 1 ? schemas[0] : { anyOf: schemas }, refs, depth + 1);
     const description = schemas.map((field) => resolve(field, refs, new Set()).schema?.description).find(Boolean);
     const example = schemas.map((field) => exampleOf(field, refs)).find((value) => value !== undefined);
+    const variants = variantsOf(schemas, refs, depth + 1);
     return {
       name,
       type: mergedType(schemas, refs),
@@ -111,6 +148,7 @@ function fieldsOf(schema: Schema | undefined, refs: Refs, depth = 0): DocField[]
       ...(description ? { description: oneLine(description) } : {}),
       ...(example !== undefined ? { example } : {}),
       ...(nested ? { fields: nested } : {}),
+      ...(variants ? { variants } : {}),
     };
   });
 }
@@ -285,9 +323,18 @@ function renderFields(fields: DocField[], indent = "  "): string[] {
     return [
       `${indent}${field.name}${field.required ? "" : "?"}: ${field.type}${field.description ? `  — ${field.description}` : ""}`,
       ...(field.example !== undefined ? [`${indent}  Example: ${JSON.stringify(field.example)}`] : []),
-      ...renderFields(field.fields ?? [], `${indent}  `),
+      ...(field.variants
+        ? [`${indent}  one of:`, ...field.variants.flatMap((variant) => renderVariant(variant, `${indent}    `))]
+        : renderFields(field.fields ?? [], `${indent}  `)),
     ];
   });
+}
+
+function renderVariant(variant: DocVariant, indent: string): string[] {
+  return [
+    `${indent}type: ${variant.tag}${variant.description ? `  — ${variant.description}` : ""}`,
+    ...renderFields(variant.fields ?? [], `${indent}  `),
+  ];
 }
 
 function renderOperation(op: DocOperation, commandFor?: (op: DocOperation) => string | undefined): string {
