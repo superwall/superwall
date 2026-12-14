@@ -592,7 +592,8 @@ const Router = ({
   const [settled, setSettled] = React.useState(true);
   const animated = React.useRef(top.key);
 
-  inTransition.current = !settled || animated.current !== top.key;
+  const transitioning = !settled || animated.current !== top.key;
+  inTransition.current = transitioning;
 
   React.useLayoutEffect(() => {
     if (animated.current === top.key) return;
@@ -672,7 +673,7 @@ const Router = ({
     <div ref={layers} data-sw-routes="" style={layerStyle}>
       {[
         ...entries.map((entry, index) => render(entry, stateOf(index), index + 1)),
-        exiting && !settled
+        exiting && transitioning
           ? render(
               exiting,
               "exiting",
