@@ -213,6 +213,7 @@ async function createApp(
   let project: Row & {
     name?: string;
     applications?: Array<{
+      id?: string | number;
       name?: string;
       platform?: string;
       public_api_key?: string;
@@ -235,11 +236,15 @@ async function createApp(
     throw error;
   }
 
-  if (json) return context.output.data(project);
   const created =
     project.applications?.find((app) => app.name === name && app.platform === platform) ??
     project.applications?.find((app) => app.platform === platform) ??
     project.applications?.at(-1);
+  if (json) {
+    return context.output.data(
+      created?.id === undefined ? project : { ...project, application_id: String(created.id), application: created },
+    );
+  }
   const key = created?.public_api_key ? ` · \`pk_…${created.public_api_key.slice(-4)}\`` : "";
   const projectLabel = project.name ? ` in \`${project.name}\`` : "";
   ui.success(`Added \`${platformLabel(platform)}\` app \`${name}\`${projectLabel}${key}`);
