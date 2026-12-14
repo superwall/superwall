@@ -14,7 +14,7 @@ cache.write(
   "api-reference.json",
   JSON.stringify({
     version: "test",
-    fetchedAt: Date.now(),
+    fetchedAt: Date.now(), format: 2,
     operations: [
       op("GET", "/v2/products/{id}"),
       op("PATCH", "/v2/products/{id}", {

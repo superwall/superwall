@@ -129,7 +129,7 @@ beforeEach(() => {
   mkdirSync(home, { recursive: true });
   writeFileSync(
     join(home, "api-reference.json"),
-    JSON.stringify({ version: "test", fetchedAt: Date.now(), operations: SPEC }),
+    JSON.stringify({ version: "test", fetchedAt: Date.now(), format: 2, operations: SPEC }),
   );
 });
 

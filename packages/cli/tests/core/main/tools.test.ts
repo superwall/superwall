@@ -22,7 +22,7 @@ writeFileSync(
   join(home, "api-reference.json"),
   JSON.stringify({
     version: "test",
-    fetchedAt: Date.now(),
+    fetchedAt: Date.now(), format: 2,
     operations: [
       op("GET", "/v3/users/{app_user_id}/aliases", {
         params: [

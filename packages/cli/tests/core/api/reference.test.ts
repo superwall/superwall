@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import {
+  API_CACHE_FILE,
+  API_INDEX_FORMAT,
   deriveApiIndex,
   downloadApiIndex,
   findOperations,
@@ -11,6 +13,7 @@ import {
   searchOperations,
   type ApiDocsIndex,
 } from "@/core/api/reference";
+import { cache, readJson } from "@/core/state/store";
 import { restoreFetch, useFetch } from "../../helpers/fetch";
 import { clearHomes, useHome } from "../../helpers/home";
 
@@ -347,6 +350,13 @@ test("a union body field shows the fields of every branch, required only where e
             { name: "type", type: '"infinity" | "minutes"', required: true },
             { name: "minutes", type: "integer", required: false, description: "Length of the rolling window in minutes" },
           ],
+          variants: [
+            { tag: '"infinity"' },
+            {
+              tag: '"minutes"',
+              fields: [{ name: "minutes", type: "integer", required: true, description: "Length of the rolling window in minutes" }],
+            },
+          ],
         },
       ],
     },
@@ -354,7 +364,7 @@ test("a union body field shows the fields of every branch, required only where e
   assert.deepEqual(update?.returns, ["id", "frequency_limit", "deleted"]);
   assert.match(
     renderApiDocs(deriveApiIndex(frequencySpec), "/v2/campaigns/1/audiences/2", "patch"),
-    /interval: object .*\n {6}type: "infinity" \| "minutes"\n {6}minutes\?: integer/,
+    /\n {2}frequency_limit\?: object \| null .*\n {4}occurrences: integer\n {4}interval: object .*\n {6}one of:\n {8}type: "infinity"\n {8}type: "minutes"\n {10}minutes: integer/,
   );
 });
 
@@ -602,7 +612,14 @@ test("a body field that points at a component shows that component's fields and 
         fields: [
           { name: "type", type: '"condition" | "group"', required: true },
           { name: "lhs", type: "object", required: false },
-          { name: "conditions", type: "object[]", required: false },
+          { name: "conditions", type: "object[]", required: false, variants: [{ tag: '"condition"' }, { tag: '"group"' }] },
+        ],
+        variants: [
+          { tag: '"condition"', fields: [{ name: "lhs", type: "object", required: true }] },
+          {
+            tag: '"group"',
+            fields: [{ name: "conditions", type: "object[]", required: true, variants: [{ tag: '"condition"' }, { tag: '"group"' }] }],
+          },
         ],
       },
     ],
@@ -621,4 +638,208 @@ test("a recursive or dangling component reference ends instead of looping", () =
   assert.deepEqual(field("price"), { name: "price", type: "null | integer", required: false, example: 999 });
   assert.deepEqual(field("missing"), { name: "missing", type: "any", required: false });
   assert.deepEqual(field("plain"), { name: "plain", type: "string | null", required: false });
+});
+
+const tagged = (type: string, description?: string, properties: Record<string, unknown> = {}, required: string[] = []) => ({
+  type: "object",
+  required: ["type", ...required],
+  ...(description ? { description } : {}),
+  properties: { type: { type: "string", enum: [type] }, ...properties },
+});
+
+const entitlementSpec = {
+  components: {
+    schemas: {
+      RuleConditions: {
+        type: "object",
+        required: ["operator", "conditions"],
+        properties: {
+          operator: { type: "string", enum: ["and", "or"] },
+          conditions: { type: "array", items: { $ref: "#/components/schemas/RuleCondition" } },
+          entitlements: {
+            type: "object",
+            required: ["type", "rule"],
+            description: "Entitlement gate",
+            properties: {
+              type: { type: "string", enum: ["entitlement"] },
+              rule: {
+                description: "Which users pass",
+                anyOf: [
+                  tagged("no_active_entitlements", "Unsubscribed users only"),
+                  tagged("always_true", "Every user"),
+                  tagged(
+                    "entitlement_conditions",
+                    "Named entitlements in a status",
+                    {
+                      conditions: {
+                        type: "array",
+                        items: tagged("entitlement_condition", undefined, { identifier: { type: "string" } }, ["identifier"]),
+                      },
+                    },
+                    ["conditions"],
+                  ),
+                  { type: "object", properties: { type: { const: "any_in_trial" } } },
+                ],
+              },
+            },
+          },
+        },
+      },
+      RuleCondition: {
+        anyOf: [
+          tagged("condition", "A comparison", { lhs: { type: "object", properties: { value: { type: "string" } } } }, ["lhs"]),
+          tagged("group", "Nested conditions", { conditions: { type: "array", items: { $ref: "#/components/schemas/RuleCondition" } } }, ["conditions"]),
+        ],
+      },
+    },
+  },
+  paths: {
+    "/v2/campaigns/{id}/audiences/{audience_id}": {
+      patch: {
+        requestBody: {
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                properties: {
+                  rule_conditions: { anyOf: [{ $ref: "#/components/schemas/RuleConditions" }], description: "Structured targeting rule." },
+                  mixed: { anyOf: [tagged("a"), { type: "object", properties: { other: { type: "string" } } }] },
+                  widened: { anyOf: [tagged("a"), { type: "object", properties: { type: { type: "string", enum: ["b", "c"] } } }] },
+                  single: { anyOf: [tagged("only"), { type: "null" }] },
+                },
+              },
+            },
+          },
+        },
+        responses: { "200": {} },
+      },
+    },
+  },
+};
+
+test("a union whose options each carry one type value lists every variant, even where the depth limit stops its fields", () => {
+  const out = renderApiDocs(deriveApiIndex(entitlementSpec), "/v2/campaigns/1/audiences/2", "patch");
+  assert.ok(
+    out.includes(
+      [
+        "    entitlements?: object  — Entitlement gate",
+        '      type: "entitlement"',
+        "      rule: object  — Which users pass",
+        "        one of:",
+        '          type: "no_active_entitlements"  — Unsubscribed users only',
+        '          type: "always_true"  — Every user',
+        '          type: "entitlement_conditions"  — Named entitlements in a status',
+        '          type: "any_in_trial"',
+        "  mixed?: object",
+      ].join("\n"),
+    ),
+    out,
+  );
+});
+
+test("a variant shows its own fields, and a recursive group of variants ends at the depth limit", () => {
+  const out = renderApiDocs(deriveApiIndex(entitlementSpec), "/v2/campaigns/1/audiences/2", "patch");
+  assert.ok(
+    out.includes(
+      [
+        "    conditions: object[]",
+        "      one of:",
+        '        type: "condition"  — A comparison',
+        "          lhs: object",
+        '        type: "group"  — Nested conditions',
+        "          conditions: object[]",
+        "            one of:",
+        '              type: "condition"  — A comparison',
+        '              type: "group"  — Nested conditions',
+        "    entitlements?: object",
+      ].join("\n"),
+    ),
+    out,
+  );
+  const [ruleConditions] = deriveApiIndex(entitlementSpec).operations[0]?.body ?? [];
+  const conditions = ruleConditions?.fields?.find((field) => field.name === "conditions");
+  assert.deepEqual(conditions?.fields?.map((field) => field.name), ["type", "lhs", "conditions"]);
+  assert.deepEqual(conditions?.variants?.[0], {
+    tag: '"condition"',
+    description: "A comparison",
+    fields: [{ name: "lhs", type: "object", required: true }],
+  });
+});
+
+test("a union with an untagged, multi-valued or lone option keeps today's merged fields", () => {
+  const body = deriveApiIndex(entitlementSpec).operations[0]?.body ?? [];
+  const field = (name: string) => body.find((entry) => entry.name === name);
+  assert.equal(field("mixed")?.variants, undefined);
+  assert.deepEqual(field("mixed")?.fields?.map((entry) => entry.name), ["type", "other"]);
+  assert.equal(field("widened")?.variants, undefined);
+  assert.equal(field("widened")?.fields?.[0]?.type, '"a" | "b" | "c"');
+  assert.equal(field("single")?.variants, undefined);
+});
+
+test("a union with one untagged option renders the merged fields of every branch, with no variant list", () => {
+  const out = renderApiDocs(deriveApiIndex(entitlementSpec), "/v2/campaigns/1/audiences/2", "patch");
+  const mixed = out.split("\n").findIndex((line) => line.startsWith("  mixed?: object"));
+  assert.deepEqual(out.split("\n").slice(mixed, mixed + 3), ["  mixed?: object", '    type?: "a"', "    other?: string"]);
+});
+
+test("properties beside a tagged union are listed under every variant", () => {
+  const spec = {
+    info: { version: "1" },
+    paths: {
+      "/v2/things": {
+        post: {
+          requestBody: {
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    thing: {
+                      type: "object",
+                      required: ["id"],
+                      properties: { id: { type: "string", description: "Shared id" } },
+                      anyOf: [
+                        { type: "object", required: ["type"], properties: { type: { enum: ["a"] }, size: { type: "number" } } },
+                        { type: "object", required: ["type"], properties: { type: { const: "b" } } },
+                        { type: "null" },
+                      ],
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  };
+  const out = renderApiDocs(deriveApiIndex(spec), "/v2/things", "post").split("\n");
+  const start = out.findIndex((line) => line.startsWith("  thing?:"));
+  assert.deepEqual(out.slice(start + 1, start + 7), [
+    "    one of:",
+    '      type: "a"',
+    "        id: string  — Shared id",
+    "        size?: number",
+    '      type: "b"',
+    "        id: string  — Shared id",
+  ]);
+});
+
+test("an index cached by an older CLI is downloaded again at once, and still answers offline", async () => {
+  useHome();
+  const { format: _format, ...old } = { ...index(), version: "old" };
+  cache().write(API_CACHE_FILE, JSON.stringify(old));
+  const offline = async (): Promise<ApiDocsIndex> => {
+    throw new Error("offline");
+  };
+  assert.equal((await resolveApiIndex({ fetchIndex: offline })).version, "old");
+  let fetches = 0;
+  const fetchIndex = async () => {
+    fetches++;
+    return { ...index(), version: "new" };
+  };
+  assert.equal((await resolveApiIndex({ fetchIndex })).version, "new");
+  assert.equal((await resolveApiIndex({ fetchIndex })).version, "new");
+  assert.equal(fetches, 1);
+  assert.equal(readJson<ApiDocsIndex>(cache(), API_CACHE_FILE)?.format, API_INDEX_FORMAT);
 });

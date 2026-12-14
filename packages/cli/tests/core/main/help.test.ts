@@ -72,7 +72,7 @@ const widgets = defineResource({
 
 beforeEach(() => {
   const home = useHome();
-  fs.writeFileSync(path.join(home, "api-reference.json"), JSON.stringify({ version: "test", fetchedAt: Date.now(), operations: SPEC }));
+  fs.writeFileSync(path.join(home, "api-reference.json"), JSON.stringify({ version: "test", fetchedAt: Date.now(), format: 2, operations: SPEC }));
 });
 
 afterEach(() => {
