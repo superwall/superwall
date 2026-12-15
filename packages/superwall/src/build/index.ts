@@ -190,7 +190,7 @@ export const buildSnapshot = async (
         (value) => {
           collected = value;
         },
-        (file) => media.report().optimized.find((asset) => asset.optimized === file)?.source,
+        media.sourceOf,
       ),
       viteSingleFile({ useRecommendedBuildConfig: false, removeViteModuleLoader: true }),
     ],

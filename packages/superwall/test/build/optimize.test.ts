@@ -7,6 +7,7 @@ import sharp from "sharp";
 import { build } from "vite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  CACHE_TTL_MS,
   IMAGE_LIMIT,
   IMAGE_MAX_EDGE,
   VIDEO_LIMIT,
@@ -17,6 +18,7 @@ import {
   type MediaOptions,
   type MediaPlugin,
 } from "../../src/build/optimize";
+import { collectAssets, type CollectedAssets } from "../../src/build/assets";
 
 let root: string;
 let cacheDir: string;
@@ -219,6 +221,34 @@ describe("image optimization", () => {
     expect(await resolveWith(again, "./assets/hero.jpg")).toBe(first);
     expect(loads).toBe(0);
     expect(again.report().optimized).toHaveLength(1);
+  });
+
+  it("drops cache entries no build used for 30 days and refreshes the ones it uses", async () => {
+    write("assets/hero.jpg", await noise(2400, 1600).jpeg({ quality: 100 }).toBuffer());
+    write(
+      "assets/tight.jpg",
+      await noise(900, 900).jpeg({ quality: 80, mozjpeg: true }).toBuffer(),
+    );
+    const hero = await resolveWith(plugin(), "./assets/hero.jpg");
+    await resolveWith(plugin(), "./assets/tight.jpg");
+    const target = String(hero);
+    const [keep] = fs.readdirSync(cacheDir).filter((name) => name.endsWith(".keep"));
+    const marker = path.join(cacheDir, String(keep));
+    const stale = path.join(cacheDir, "stale.mp4");
+    fs.writeFileSync(stale, "old");
+    const now = Date.now() + 20 * 24 * 60 * 60 * 1000;
+    const old = new Date(now - CACHE_TTL_MS - 1000);
+    for (const file of [stale, target, marker]) fs.utimesSync(file, old, old);
+    fs.utimesSync(target, new Date(now - 1000), new Date(now - 1000));
+    fs.utimesSync(marker, new Date(now - 1000), new Date(now - 1000));
+
+    const media = plugin({ now: () => now });
+    expect(await resolveWith(media, "./assets/hero.jpg")).toBe(hero);
+    await resolveWith(media, "./assets/tight.jpg");
+
+    expect(fs.existsSync(stale)).toBe(false);
+    expect(Math.round(fs.statSync(target).mtimeMs)).toBe(now);
+    expect(Math.round(fs.statSync(marker).mtimeMs)).toBe(now);
   });
 
   it("warns and ships the original when sharp isn't installed", async () => {
@@ -518,5 +548,48 @@ describe("media alias", () => {
     expect(css.match(new RegExp(images[0]!.fileName.replace("assets/", ""), "g"))).toHaveLength(2);
     expect(output.output.filter((item) => item.fileName.endsWith(".png"))).toHaveLength(1);
     expect(media.report().optimized).toHaveLength(1);
+  }, 30_000);
+
+  it("names the original, not the cached copy, as an import from outside the project", async () => {
+    const project = path.join(fs.realpathSync(root), "project");
+    write("outside/hero.jpg", await noise(2400, 1600).jpeg({ quality: 100 }).toBuffer());
+    const entry = write("project/app/main.js", 'export { default } from "../../outside/hero.jpg";');
+    const media = optimizeMedia({
+      root: project,
+      cacheDir: path.join(project, ".superwall/media"),
+    });
+    let collected: CollectedAssets | undefined;
+
+    await build({
+      configFile: false,
+      root: project,
+      logLevel: "silent",
+      plugins: [
+        media,
+        collectAssets(
+          project,
+          project,
+          {
+            kind: "paywall",
+            id: "x",
+            dir: project,
+            configFile: "",
+            routes: [],
+            messages: [],
+            diagnostics: [],
+          },
+          undefined,
+          (value) => {
+            collected = value;
+          },
+          media.sourceOf,
+        ),
+      ],
+      build: { write: false, assetsInlineLimit: 0, rollupOptions: { input: entry } },
+    });
+
+    expect(media.report().optimized).toHaveLength(1);
+    expect(collected?.assets[0]?.source).toBe(path.join(fs.realpathSync(root), "outside/hero.jpg"));
+    expect(collected?.externalSources).toEqual(["../outside/hero.jpg"]);
   }, 30_000);
 });

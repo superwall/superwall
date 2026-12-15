@@ -222,7 +222,10 @@ export const collectAssets = (
       routes,
       misplaced:
         assetBaseUrl === undefined ? undefined : misplacedAssets(assets, superwallDir, surface),
-      externalSources: externalSources(this.getModuleIds(), superwallDir),
+      externalSources: externalSources(
+        [...this.getModuleIds()].map((id) => sourceOf(id.replace(/\?.*$/, "")) ?? id),
+        superwallDir,
+      ),
     });
   },
 });

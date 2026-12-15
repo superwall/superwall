@@ -10,6 +10,7 @@ export const VIDEO_LIMIT = 1024 * 1024;
 export const IMAGE_MAX_EDGE = 2048;
 export const VIDEO_MAX_EDGE = 1920;
 export const MIN_SAVING = 0.1;
+export const CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 const IMAGE_TYPES = new Set([".jpg", ".jpeg", ".png", ".webp", ".avif"]);
 const VIDEO_TYPES = new Set([".mp4", ".mov", ".m4v", ".webm"]);
@@ -38,9 +39,13 @@ export type MediaOptions = {
   cacheDir: string;
   ffmpeg?: string;
   loadSharp?: () => Promise<Sharp>;
+  now?: () => number;
 };
 
-export type MediaPlugin = Plugin & { report: () => MediaReport };
+export type MediaPlugin = Plugin & {
+  report: () => MediaReport;
+  sourceOf: (file: string) => string | undefined;
+};
 
 type AliasResolver = (
   this: { resolve: Resolve },
@@ -176,6 +181,20 @@ const writeAtomic = (target: string, data: Buffer): void => {
   fs.renameSync(pending, target);
 };
 
+const pruneCache = (cacheDir: string, cutoff: number): void => {
+  if (!fs.existsSync(cacheDir)) return;
+  for (const name of fs.readdirSync(cacheDir)) {
+    const file = path.join(cacheDir, name);
+    const stat = fs.statSync(file, { throwIfNoEntry: false });
+    if (stat?.isFile() && stat.mtimeMs < cutoff) fs.rmSync(file, { force: true });
+  }
+};
+
+const touch = (file: string, at: number): void => {
+  const time = new Date(at);
+  fs.utimesSync(file, time, time);
+};
+
 const mediaKind = (extension: string): "image" | "video" | undefined => {
   if (IMAGE_TYPES.has(extension)) return "image";
   if (VIDEO_TYPES.has(extension)) return "video";
@@ -197,6 +216,8 @@ export const optimizeMedia = (options: MediaOptions): MediaPlugin => {
   const warnings: string[] = [];
   const label = (file: string): string =>
     path.relative(options.root, file).split(path.sep).join("/");
+  const now = options.now ?? Date.now;
+  let pruned = false;
 
   const optimizeFile = async (file: string): Promise<string | undefined> => {
     const before = fs.statSync(file, { throwIfNoEntry: false })?.size;
@@ -217,9 +238,17 @@ export const optimizeMedia = (options: MediaOptions): MediaPlugin => {
     const key = createHash("sha256").update(ENCODER_SETTINGS[kind]).update(bytes).digest("hex");
     const target = path.join(options.cacheDir, `${key}${extension}`);
     const keep = path.join(options.cacheDir, `${key}.keep`);
-    if (fs.existsSync(keep)) return undefined;
+    if (!pruned) {
+      pruned = true;
+      pruneCache(options.cacheDir, now() - CACHE_TTL_MS);
+    }
+    if (fs.existsSync(keep)) {
+      touch(keep, now());
+      return undefined;
+    }
 
-    if (!fs.existsSync(target)) {
+    if (fs.existsSync(target)) touch(target, now());
+    else {
       fs.mkdirSync(options.cacheDir, { recursive: true });
       let encoded: Buffer;
       try {
@@ -271,6 +300,7 @@ export const optimizeMedia = (options: MediaOptions): MediaPlugin => {
     configResolved(config: ResolvedConfig) {
       aliases = config.resolve.alias.filter((entry) => entry.customResolver !== resolver);
     },
+    sourceOf: (file) => optimized.find((asset) => asset.optimized === file)?.source,
     report: () => ({
       optimized: optimized.toSorted((a, b) => a.source.localeCompare(b.source)),
       warnings: warnings.toSorted(),
