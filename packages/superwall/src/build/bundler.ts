@@ -1,5 +1,6 @@
 import * as fs from "node:fs";
 import { createRequire } from "node:module";
+import type { Rollup } from "vite";
 
 const HANGING_ROLLUP_VERSIONS = new Set(["4.64.0", "4.64.1"]);
 
@@ -36,4 +37,11 @@ export const assertBundlerBuilds = (
       `Pin the version superwall ships with by adding "overrides": { "rollup": "${pinned()}" } ` +
       `to your package.json ("pnpm": { "overrides": { "rollup": "${pinned()}" } } on pnpm), then reinstall.`,
   );
+};
+
+const DEPENDENCY_PATH = /[\\/]node_modules[\\/]/;
+
+export const onRollupWarning: Rollup.WarningHandlerWithDefault = (warning, warn) => {
+  if (warning.code === "INVALID_ANNOTATION" && DEPENDENCY_PATH.test(warning.id ?? "")) return;
+  warn(warning);
 };

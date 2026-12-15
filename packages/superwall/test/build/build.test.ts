@@ -699,3 +699,41 @@ describe("oversized media", () => {
     expect(built.bytes).toBeLessThan(fs.statSync(photo).size);
   }, 120_000);
 });
+
+const MISPLACED_ANNOTATION =
+  /node_modules[\\/].*contains an annotation that Rollup cannot interpret/s;
+
+const printedBy = async (build: () => Promise<unknown>): Promise<string> => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  try {
+    await build();
+    return warn.mock.calls.flat().map(String).join("\n");
+  } finally {
+    warn.mockRestore();
+  }
+};
+
+describe("Rollup warnings from dependencies", () => {
+  it("would print a misplaced annotation from a dependency without the filter", async () => {
+    const actual = await vi.importActual<typeof import("vite")>("vite");
+    vi.mocked(viteBuild).mockImplementationOnce((config = {}) =>
+      actual.build({
+        ...config,
+        build: {
+          ...config.build,
+          rollupOptions: { ...config.build?.rollupOptions, onwarn: undefined },
+        },
+      }),
+    );
+
+    expect(await printedBy(() => buildSnapshot(project(), surface("basic")))).toMatch(
+      MISPLACED_ANNOTATION,
+    );
+  }, 120_000);
+
+  it("prints none of them in a real build", async () => {
+    expect(await printedBy(() => buildSnapshot(project(), surface("basic")))).not.toMatch(
+      MISPLACED_ANNOTATION,
+    );
+  }, 120_000);
+});
