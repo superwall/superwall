@@ -140,6 +140,7 @@ describe("PaywallToasts", () => {
     const sheets = createPurchaseSheetStore(() => ({
       platform: "iOS",
       web: true,
+      checkout: "applePay",
       place: { where: "app", teleported: false },
       paymentDomains: { stripe: "not_configured" },
     }));
@@ -148,6 +149,7 @@ describe("PaywallToasts", () => {
     await act(async () => {
       void delegate.purchase({ reference: "annual", productId: "test:price_1", variables: {} });
     });
+    expect(sheets.getSnapshot()?.kind).toBe("applePay");
     expect(await screen.findByText(/no Stripe keys/)).toBeTruthy();
     await act(async () => sheets.settle("completed"));
   });
