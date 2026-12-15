@@ -650,4 +650,48 @@ describe("media alias", () => {
     expect(collected?.misplaced).toContain("components/hero.jpg");
     expect(collected?.misplaced).not.toContain("assets/hero.jpg\n");
   }, 30_000);
+  it("tags an optimized asset with the locale of the file it came from", async () => {
+    const project = path.join(fs.realpathSync(root), "project");
+    write("project/assets/de/hero.jpg", await noise(2400, 1600).jpeg({ quality: 100 }).toBuffer());
+    const entry = write("project/app/main.js", 'export { default } from "../assets/de/hero.jpg";');
+    const media = optimizeMedia({
+      root: project,
+      cacheDir: path.join(project, ".superwall/media"),
+    });
+    let collected: CollectedAssets | undefined;
+
+    await build({
+      configFile: false,
+      root: project,
+      logLevel: "silent",
+      plugins: [
+        media,
+        collectAssets(
+          project,
+          project,
+          {
+            kind: "paywall",
+            id: "x",
+            dir: project,
+            configFile: "",
+            routes: [],
+            messages: [],
+            diagnostics: [],
+          },
+          "https://cdn.test/1",
+          ["de", "en"],
+          (value) => {
+            collected = value;
+          },
+          media.sourcesOf,
+        ),
+      ],
+      build: { write: false, assetsInlineLimit: 0, rollupOptions: { input: entry } },
+    });
+
+    expect(media.report().optimized).toHaveLength(1);
+    expect(collected?.routes["*"]).toEqual([
+      expect.objectContaining({ as: "image", locale: "de" }),
+    ]);
+  }, 30_000);
 });

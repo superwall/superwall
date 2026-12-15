@@ -196,9 +196,11 @@ export const collectAssets = (
       };
       assets.push(asset);
       for (const original of originals) bySource.set(original, asset);
-      const tags = new Set(
-        originals.map((original) => assetLocale(original, superwallDir, locales)),
-      );
+      const origins = originals.flatMap((original) => {
+        const sources = sourcesOf(original);
+        return sources.length === 0 ? [original] : sources;
+      });
+      const tags = new Set(origins.map((from) => assetLocale(from, superwallDir, locales)));
       const [tag] = tags;
       if (tags.size === 1 && tag !== undefined) localeOf.set(asset.fileName, tag);
     }
