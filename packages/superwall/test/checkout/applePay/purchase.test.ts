@@ -219,11 +219,44 @@ describe("createApplePay", () => {
         total: { label: "Premium", amount: 0 },
         applePay: {
           recurringPaymentRequest: expect.objectContaining({
-            trialBilling: expect.objectContaining({ label: "7-Day Free Trial", amount: 0 }),
+            trialBilling: expect.objectContaining({
+              label: "1-Week Free Trial",
+              amount: 0,
+              recurringPaymentIntervalUnit: "day",
+              recurringPaymentIntervalCount: 7,
+            }),
           }),
         },
       }),
     );
+  });
+
+  it("shows a paid intro offer as a plain price line with no trial line", async () => {
+    const { controller, stripe } = makeController();
+    await controller.prepare(
+      quote({
+        subscriptionDetails: {
+          amount: 19900,
+          amountDueNow: 14900,
+          currency: "usd",
+          interval: "year",
+          intervalCount: 1,
+          trialPeriodDays: 365,
+          productName: "Premium",
+        },
+      }),
+    );
+    const request = vi.mocked(stripe.paymentRequest).mock.calls[0]?.[0];
+    expect(request).toMatchObject({
+      total: { label: "Premium", amount: 14900 },
+      displayItems: [{ label: "1-Year Intro Offer", amount: 14900 }],
+      applePay: {
+        recurringPaymentRequest: {
+          regularBilling: { amount: 19900, recurringPaymentIntervalUnit: "year" },
+        },
+      },
+    });
+    expect(request?.applePay?.recurringPaymentRequest).not.toHaveProperty("trialBilling");
   });
 
   it("reports unavailable when the device cannot pay, so the caller can fall back", async () => {

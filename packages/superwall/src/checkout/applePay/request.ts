@@ -39,29 +39,40 @@ const recurringAmountOf = (details: SubscriptionDetails): number =>
     ? details.discountedAmount
     : details.amount;
 
-const trialLabelOf = (trialDays: number, isFree: boolean): string => {
-  const period = `${trialDays}-Day`;
-  return isFree ? `${period} Free Trial` : `${period} Intro Offer`;
+const PERIODS: ReadonlyArray<{ days: number; name: string }> = [
+  { days: 365, name: "Year" },
+  { days: 30, name: "Month" },
+  { days: 7, name: "Week" },
+];
+
+const introPeriodOf = (trialDays: number): string => {
+  const period = PERIODS.find(({ days }) => trialDays % days === 0);
+  return period ? `${trialDays / period.days}-${period.name}` : `${trialDays}-Day`;
 };
+
+const hasTrial = (
+  details: SubscriptionDetails,
+): details is SubscriptionDetails & {
+  trialPeriodDays: number;
+} => typeof details.trialPeriodDays === "number" && details.trialPeriodDays > 0;
 
 /**
  * The `applePay` option for Stripe's PaymentRequest.
  *
- * Trials and intro offers are modelled the way Apple's own recurring demo does
- * it (https://applepaydemo.apple.com): one `recurringPaymentRequest` whose
- * `trialBilling` line ends on the trial end date and whose `regularBilling`
- * line starts on that same date. A zero-amount trial line is what makes the
- * sheet present the purchase as a free trial rather than as a payment due on
- * a future date; a paid intro offer puts the intro price on that line.
+ * A free trial is a zero-amount `trialBilling` line whose interval spans the
+ * whole trial, so the sheet shows one free period. A paid intro offer has no
+ * `trialBilling` line: its price is a plain display item (see
+ * `buildApplePayLineItems`). Either way `regularBilling` starts when the trial
+ * or intro ends. `dueNow` is the amount the sheet charges now.
  */
 export const buildApplePayConfig = (
   details: SubscriptionDetails,
   managementURL: string,
+  dueNow: number,
   now: Date = new Date(),
 ): ApplePayOption => {
   const label = details.productName || "Subscribe";
   const { unit, count } = toApplePayInterval(details);
-  const trialDays = details.trialPeriodDays;
 
   const regularBilling = {
     label,
@@ -70,7 +81,7 @@ export const buildApplePayConfig = (
     recurringPaymentIntervalCount: count,
   };
 
-  if (!trialDays || trialDays <= 0) {
+  if (!hasTrial(details)) {
     return {
       recurringPaymentRequest: {
         paymentDescription: paymentDescriptionOf(details),
@@ -80,34 +91,44 @@ export const buildApplePayConfig = (
     };
   }
 
+  const trialDays = details.trialPeriodDays;
   const trialEndDate = new Date(now.getTime() + trialDays * DAY_MS);
-  const trialAmount = details.amountDueNow ?? 0;
 
   return {
     recurringPaymentRequest: {
       paymentDescription: paymentDescriptionOf(details),
       managementURL,
-      trialBilling: {
-        label: trialLabelOf(trialDays, trialAmount === 0),
-        amount: trialAmount,
-        recurringPaymentEndDate: trialEndDate,
-      },
+      ...(dueNow === 0
+        ? {
+            trialBilling: {
+              label: `${introPeriodOf(trialDays)} Free Trial`,
+              amount: 0,
+              recurringPaymentIntervalUnit: "day" as const,
+              recurringPaymentIntervalCount: trialDays,
+              recurringPaymentEndDate: trialEndDate,
+            },
+          }
+        : {}),
       regularBilling: { ...regularBilling, recurringPaymentStartDate: trialEndDate },
     },
   };
 };
 
 /**
- * Line items that explain the sheet total when a promotion code is applied:
- * the product at full price and the code as a negative amount. Nothing when
- * there is nothing to explain — no code, or a trial session, where the total
- * is the trial amount and the discount lands on a later invoice.
+ * Line items that explain the sheet total. A paid intro offer is one line with
+ * its price and period. A promotion code without a trial is the product at full
+ * price and the code as a negative amount. Nothing otherwise: no code, or a
+ * free trial, where the discount lands on a later invoice.
  */
 export const buildApplePayLineItems = (
   details: SubscriptionDetails,
+  dueNow: number,
 ): ApplePayLineItem[] | undefined => {
-  const { amount, discountedAmount, discount, trialPeriodDays } = details;
-  if (trialPeriodDays && trialPeriodDays > 0) return undefined;
+  if (hasTrial(details)) {
+    if (dueNow === 0) return undefined;
+    return [{ label: `${introPeriodOf(details.trialPeriodDays)} Intro Offer`, amount: dueNow }];
+  }
+  const { amount, discountedAmount, discount } = details;
   if (!discount?.code || typeof discountedAmount !== "number") return undefined;
   if (discountedAmount >= amount) return undefined;
 
