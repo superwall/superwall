@@ -2,15 +2,29 @@ import { ROUTE_ASSETS_ID } from "../document";
 
 const ASSET_KINDS = ["image", "video", "audio", "font"] as const;
 
-export type RouteAsset = { url: string; as: (typeof ASSET_KINDS)[number] };
+export type RouteAsset = { url: string; as: (typeof ASSET_KINDS)[number]; locale?: string };
 
 export const readRouteAsset = (value: unknown): RouteAsset | undefined => {
   if (typeof value !== "object" || value === null || !("url" in value) || !("as" in value)) {
     return undefined;
   }
   const kind = ASSET_KINDS.find((candidate) => candidate === value.as);
-  return typeof value.url === "string" && kind ? { url: value.url, as: kind } : undefined;
+  if (typeof value.url !== "string" || !kind) return undefined;
+  const locale = "locale" in value ? value.locale : undefined;
+  return typeof locale === "string"
+    ? { url: value.url, as: kind, locale }
+    : { url: value.url, as: kind };
 };
+
+export const assetsForLocale = (
+  assets: readonly RouteAsset[],
+  locale: string | undefined,
+): RouteAsset[] =>
+  assets.filter(
+    (asset) =>
+      asset.locale === undefined ||
+      (locale !== undefined && asset.locale.toLowerCase() === locale.toLowerCase()),
+  );
 
 export const readRouteAssets = (): Record<string, RouteAsset[]> => {
   const source = document.getElementById(ROUTE_ASSETS_ID)?.textContent;
