@@ -292,8 +292,8 @@ describe("image optimization", () => {
   });
 
   it("warns that a large GIF isn't optimized and suggests a format that is", async () => {
-    const file = write("assets/loop.gif", await noise(900, 900).gif().toBuffer());
-    write("assets/tiny.gif", await noise(8, 8).gif().toBuffer());
+    const file = write("assets/loop.gif", Buffer.alloc(IMAGE_LIMIT + 1, 7));
+    write("assets/tiny.gif", Buffer.alloc(IMAGE_LIMIT, 7));
     const media = plugin();
 
     expect(await resolveWith(media, "./assets/loop.gif")).toEqual({ id: file });
