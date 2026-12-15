@@ -107,6 +107,24 @@ describe("misplacedAssets", () => {
     ).toBeUndefined();
   });
 
+  it("judges an optimized copy by the file it was made from", () => {
+    const cached = "/app/superwall/.superwall/media/abc.png";
+    expect(
+      misplacedAssets(
+        [{ ...asset(cached), source: "/app/superwall/assets/hero.png" }],
+        superwallDir,
+        pro,
+      ),
+    ).toBeUndefined();
+    expect(
+      misplacedAssets(
+        [{ ...asset(cached), source: "/app/superwall/paywalls/pro/app/hero.png" }],
+        superwallDir,
+        pro,
+      ),
+    ).toContain("  paywalls/pro/app/hero.png\n");
+  });
+
   it("names a single stray in the singular", () => {
     expect(misplacedAssets([asset("/app/superwall/paywalls/pro/app/hero.png")], superwallDir, pro))
       .toBe(`This file is hosted as an asset, so it has to live in an assets/ directory:

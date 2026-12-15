@@ -12,6 +12,7 @@ export interface BuildAsset {
   bytes: number;
   mime: string;
   path: string;
+  source?: string;
 }
 
 export function requireAssets(built: BuiltSnapshot): BuildAsset[] {
@@ -34,7 +35,7 @@ interface SyncedAssets {
 export class AssetSyncError extends Error {}
 
 const assetName = (asset: BuildAsset): string =>
-  asset.path.split(/[\\/]/).pop() || asset.fileName;
+  (asset.source ?? asset.path).split(/[\\/]/).pop() || asset.fileName;
 
 export function uploadFailure(
   asset: BuildAsset,

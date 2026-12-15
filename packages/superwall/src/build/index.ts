@@ -27,6 +27,7 @@ import {
 import { assertBundlerBuilds } from "./bundler";
 import { entrySource, type EntrySourceOptions } from "./entry";
 import { missingMessageWarnings } from "./messages";
+import { optimizeMedia, type OptimizedAsset } from "./optimize";
 import { prerenderTeleportPages, type TeleportPage } from "./prerender";
 import {
   inlineProductsOf,
@@ -44,6 +45,7 @@ import type { DiscoveredSurface, Project } from "../discover";
 import { renderDocument, withModuleScriptsLast, withTeleportPages } from "../document";
 
 export * from "./assets";
+export type { OptimizedAsset } from "./optimize";
 export * from "./products";
 export { entrySource, type EntrySourceOptions } from "./entry";
 export * from "./prerender";
@@ -65,6 +67,7 @@ export type BuiltSnapshot = {
   config: SuperwallConfig;
   assets: SnapshotAsset[];
   assetBytes: number;
+  optimized: OptimizedAsset[];
   externalSources: string[];
   teleportRoute: string | undefined;
   teleportPages: TeleportPage[];
@@ -141,7 +144,12 @@ export const buildSnapshot = async (
 
   let collected: CollectedAssets = { assets: [], routes: {}, externalSources: [] };
 
+  const media = optimizeMedia({
+    root: project.superwallDir,
+    cacheDir: path.join(project.superwallDir, ".superwall/media"),
+  });
   const plugins = [
+    media,
     react(),
     ...(platform === undefined ? [] : [resolveConfigProducts(surface.configFile, products)]),
   ];
@@ -174,9 +182,16 @@ export const buildSnapshot = async (
     ...shared,
     plugins: [
       ...plugins,
-      collectAssets(entryDir, project.superwallDir, surface, assetBaseUrl, (value) => {
-        collected = value;
-      }),
+      collectAssets(
+        entryDir,
+        project.superwallDir,
+        surface,
+        assetBaseUrl,
+        (value) => {
+          collected = value;
+        },
+        (file) => media.report().optimized.find((asset) => asset.optimized === file)?.source,
+      ),
       viteSingleFile({ useRecommendedBuildConfig: false, removeViteModuleLoader: true }),
     ],
     build: {
@@ -195,6 +210,7 @@ export const buildSnapshot = async (
   });
 
   if (collected.misplaced !== undefined) throw new Error(collected.misplaced);
+  const optimized = media.report();
 
   const route = teleportOf(config.teleport)?.route;
   const prerendered =
@@ -235,9 +251,10 @@ export const buildSnapshot = async (
     locales,
     assets: collected.assets,
     assetBytes: collected.assets.reduce((total, asset) => total + asset.bytes, 0),
+    optimized: optimized.optimized,
     externalSources: collected.externalSources,
     teleportRoute: route,
     teleportPages: prerendered.pages,
-    warnings: [...messageWarnings, ...prerendered.warnings],
+    warnings: [...messageWarnings, ...optimized.warnings, ...prerendered.warnings],
   };
 };

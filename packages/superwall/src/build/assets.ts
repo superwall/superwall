@@ -11,6 +11,7 @@ export type SnapshotAsset = {
   bytes: number;
   mime: string;
   path: string;
+  source?: string;
 };
 
 export type RouteAsset = {
@@ -112,15 +113,18 @@ const inside = (parent: string, file: string): boolean => {
   return relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative);
 };
 
+const origin = (asset: SnapshotAsset): string => asset.source ?? asset.path;
+
 export const misplacedAssets = (
   assets: readonly SnapshotAsset[],
   superwallDir: string,
   surface: DiscoveredSurface,
 ): string | undefined => {
   const strays = assets.filter((asset) => {
-    if (asset.path.split(path.sep).includes("node_modules")) return false;
-    if (!inside(superwallDir, asset.path)) return false;
-    const segments = path.relative(superwallDir, asset.path).split(path.sep);
+    const file = origin(asset);
+    if (file.split(path.sep).includes("node_modules")) return false;
+    if (!inside(superwallDir, file)) return false;
+    const segments = path.relative(superwallDir, file).split(path.sep);
     return !segments.slice(0, -1).includes(ASSETS_DIR);
   });
   if (strays.length === 0) return undefined;
@@ -132,7 +136,7 @@ export const misplacedAssets = (
       one ? "it has" : "they have"
     } to live in an assets/ directory:`,
     ...strays.map(
-      (asset) => `  ${path.relative(superwallDir, asset.path).split(path.sep).join("/")}`,
+      (asset) => `  ${path.relative(superwallDir, origin(asset)).split(path.sep).join("/")}`,
     ),
     `Move ${one ? "it" : "them"} to assets/ (shared by every surface) or ${here}/assets/.`,
   ].join("\n");
@@ -144,6 +148,7 @@ export const collectAssets = (
   surface: DiscoveredSurface,
   assetBaseUrl: string | undefined,
   onCollected: (collected: CollectedAssets) => void,
+  sourceOf: (file: string) => string | undefined = () => undefined,
 ): Plugin => ({
   name: "superwall:route-assets",
   generateBundle(_options, bundle) {
@@ -154,12 +159,15 @@ export const collectAssets = (
       if (output.type !== "asset") continue;
       const originals = output.originalFileNames.map((name) => path.resolve(root, name));
       const bytes = bufferOf(output.source);
+      const file = originals[0] ?? output.fileName;
+      const source = sourceOf(file);
       const asset: SnapshotAsset = {
         fileName: output.fileName,
         sha256: sha256(bytes),
         bytes: bytes.byteLength,
         mime: mimeFor(output.fileName),
-        path: originals[0] ?? output.fileName,
+        path: file,
+        ...(source === undefined ? {} : { source }),
       };
       assets.push(asset);
       for (const original of originals) bySource.set(original, asset);

@@ -240,6 +240,15 @@ test("an upload failure names the file the developer wrote, not its content hash
   assert.match(uploadFailure(hero, { status: 500 }).message, /asset store returned HTTP 500/);
 });
 
+test("an upload failure for an optimized copy names the file it was made from", () => {
+  const hero = asset("aaa", {
+    path: "/project/superwall/.superwall/media/9f86d081884c7d65.jpg",
+    source: "/project/superwall/assets/hero.jpg",
+  });
+
+  assert.match(uploadFailure(hero, { status: 500 }).message, /Couldn't upload hero\.jpg/);
+});
+
 test("an unreachable asset store says so, and says what to do", () => {
   const hero = asset("aaa", { path: "/project/superwall/assets/hero.mp4" });
   const message = uploadFailure(hero, undefined).message;
