@@ -174,7 +174,7 @@ export const buildSnapshot = async (
     ...shared,
     plugins: [
       ...plugins,
-      collectAssets(entryDir, project.superwallDir, surface, assetBaseUrl, (value) => {
+      collectAssets(entryDir, project.superwallDir, surface, assetBaseUrl, locales, (value) => {
         collected = value;
       }),
       viteSingleFile({ useRecommendedBuildConfig: false, removeViteModuleLoader: true }),

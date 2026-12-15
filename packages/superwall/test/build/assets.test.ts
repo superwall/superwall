@@ -6,6 +6,7 @@ import {
   ASSET_EXTENSIONS,
   alwaysHosted,
   assetFileName,
+  assetLocale,
   collectAssets,
   injectRouteAssets,
   mimeFor,
@@ -156,11 +157,27 @@ type Bundle = Parameters<
   Extract<ReturnType<typeof collectAssets>["generateBundle"], (...args: never[]) => unknown>
 >[1];
 
-const runCollect = (assetBaseUrl: string | undefined, graph: Record<string, string[]>) => {
+const imageAsset = (fileName: string, ...originals: string[]): Bundle[string] => ({
+  type: "asset",
+  fileName,
+  source: new Uint8Array([fileName.length]),
+  originalFileNames: originals,
+  name: undefined,
+  names: [],
+  originalFileName: null,
+  needsCodeReference: false,
+});
+
+const runCollect = (
+  assetBaseUrl: string | undefined,
+  graph: Record<string, string[]>,
+  locales: readonly string[] = [],
+  extra: Bundle = {},
+) => {
   const root = "/app/superwall/.superwall/entries/paywall/pro";
   const pro = surface("/app/superwall/paywalls/pro");
   let collected: CollectedAssets | undefined;
-  const plugin = collectAssets(root, "/app/superwall", pro, assetBaseUrl, (value) => {
+  const plugin = collectAssets(root, "/app/superwall", pro, assetBaseUrl, locales, (value) => {
     collected = value;
   });
   const bundle: Bundle = {
@@ -194,6 +211,7 @@ const runCollect = (assetBaseUrl: string | undefined, graph: Record<string, stri
       originalFileName: null,
       needsCodeReference: false,
     },
+    ...extra,
   };
   const context = {
     getModuleInfo: (id: string) => {
@@ -243,6 +261,114 @@ describe("collectAssets", () => {
     const collected = runCollect(undefined, { [index]: ["/app/superwall/assets/hero.png"] });
     expect(collected.routes).toEqual({ index: [], plans: [] });
     expect(collected.misplaced).toBeUndefined();
+  });
+});
+
+describe("assetLocale", () => {
+  const dir = "/app/superwall";
+  const locales = ["de", "en", "pt-BR"];
+
+  it("reads a locale from the folder an asset sits in under assets/", () => {
+    expect(assetLocale(`${dir}/assets/de/1.jpg`, dir, locales)).toBe("de");
+    expect(assetLocale(`${dir}/paywalls/pro/assets/pager/pt-br/1.jpg`, dir, locales)).toBe("pt-BR");
+  });
+
+  it("reads a locale from a suffix on the file name", () => {
+    expect(assetLocale(`${dir}/assets/pager/1.de.jpg`, dir, locales)).toBe("de");
+    expect(assetLocale(`${dir}/assets/hero@2x.PT-BR.png`, dir, locales)).toBe("pt-BR");
+  });
+
+  it("prefers the file's own suffix over the folder, and the innermost folder over outer ones", () => {
+    expect(assetLocale(`${dir}/assets/de/1.en.jpg`, dir, locales)).toBe("en");
+    expect(assetLocale(`${dir}/assets/de/en/1.jpg`, dir, locales)).toBe("en");
+  });
+
+  it("tags nothing a catalog locale does not name", () => {
+    expect(assetLocale(`${dir}/assets/fr/1.jpg`, dir, locales)).toBeUndefined();
+    expect(assetLocale(`${dir}/assets/pager/1.jpg`, dir, locales)).toBeUndefined();
+    expect(assetLocale(`${dir}/assets/hero.v2.png`, dir, locales)).toBeUndefined();
+  });
+
+  it("leaves a file named after a locale untagged, like a language picker's flag", () => {
+    expect(assetLocale(`${dir}/assets/flags/de.png`, dir, locales)).toBeUndefined();
+  });
+
+  it("ignores folders above assets/, so a surface named like a locale is not a tag", () => {
+    expect(assetLocale(`${dir}/paywalls/de/assets/1.jpg`, dir, locales)).toBeUndefined();
+  });
+
+  it("tags nothing outside the project, in node_modules, or without catalogs", () => {
+    expect(assetLocale("/elsewhere/assets/de/1.jpg", dir, locales)).toBeUndefined();
+    expect(assetLocale(`${dir}/node_modules/kit/assets/de/1.jpg`, dir, locales)).toBeUndefined();
+    expect(assetLocale(`${dir}/assets/de/1.jpg`, dir, [])).toBeUndefined();
+  });
+});
+
+describe("collectAssets with locale catalogs", () => {
+  const index = "/app/superwall/paywalls/pro/app/index.tsx";
+
+  it("tags each locale's image with its locale and leaves the rest untagged", () => {
+    const collected = runCollect(
+      "https://cdn",
+      {
+        [index]: [
+          "/app/superwall/assets/hero.png",
+          "/app/superwall/assets/pager/de/1.jpg",
+          "/app/superwall/assets/pager/1.en.jpg",
+        ],
+      },
+      ["de", "en"],
+      {
+        "de-1.jpg": imageAsset("de-1.jpg", "../../../../assets/pager/de/1.jpg"),
+        "en-1.jpg": imageAsset("en-1.jpg", "../../../../assets/pager/1.en.jpg"),
+      },
+    );
+
+    expect(collected.routes["index"]).toEqual([
+      { url: "https://cdn/hero.png", as: "image" },
+      { url: "https://cdn/de-1.jpg", as: "image", locale: "de" },
+      { url: "https://cdn/en-1.jpg", as: "image", locale: "en" },
+    ]);
+  });
+
+  it("tags an unattributed asset in the shared list too", () => {
+    const collected = runCollect("https://cdn", { [index]: [] }, ["de"], {
+      "de-1.jpg": imageAsset("de-1.jpg", "../../../../assets/de/1.jpg"),
+    });
+
+    expect(collected.routes["*"]).toContainEqual({
+      url: "https://cdn/de-1.jpg",
+      as: "image",
+      locale: "de",
+    });
+  });
+
+  it("leaves one file shared by two locales untagged, so neither locale misses it", () => {
+    const collected = runCollect("https://cdn", { [index]: [] }, ["de", "en"], {
+      "same.jpg": imageAsset(
+        "same.jpg",
+        "../../../../assets/de/1.jpg",
+        "../../../../assets/en/1.jpg",
+      ),
+    });
+
+    expect(collected.routes["*"]).toContainEqual({ url: "https://cdn/same.jpg", as: "image" });
+  });
+
+  it("keeps the tag when every source of a deduplicated file names the same locale", () => {
+    const collected = runCollect("https://cdn", { [index]: [] }, ["de"], {
+      "same.jpg": imageAsset(
+        "same.jpg",
+        "../../../../assets/de/1.jpg",
+        "../../../../assets/de/2.jpg",
+      ),
+    });
+
+    expect(collected.routes["*"]).toContainEqual({
+      url: "https://cdn/same.jpg",
+      as: "image",
+      locale: "de",
+    });
   });
 });
 

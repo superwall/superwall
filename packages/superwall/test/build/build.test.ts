@@ -38,7 +38,9 @@ const byName = (assets: readonly SnapshotAsset[], base: string): SnapshotAsset =
   return found;
 };
 
-const routeAssets = (html: string): Record<string, { url: string; as: string }[]> => {
+const routeAssets = (
+  html: string,
+): Record<string, { url: string; as: string; locale?: string }[]> => {
   const match = /<script type="application\/json" id="sw-route-assets">(.*?)<\/script>/s.exec(html);
   return match?.[1] ? JSON.parse(match[1]) : {};
 };
@@ -191,6 +193,27 @@ describe("hosted assets", () => {
     expect(built.snapshotId).toBe(createHash("sha256").update(built.html).digest("hex"));
     expect(built.bytes).toBe(Buffer.byteLength(built.html));
   });
+});
+
+describe("assets scoped to a locale", () => {
+  it("tags each image with the catalog locale its folder or suffix names, and nothing else", async () => {
+    const built = await buildSnapshot(project(), surface("localized"), { assetBaseUrl: BASE });
+    const url = (relative: string) => {
+      const found = built.assets.find((asset) => asset.path.endsWith(relative));
+      if (!found) throw new Error(`no emitted asset for ${relative}`);
+      return `${BASE}/${found.fileName}`;
+    };
+
+    expect(built.locales).toEqual(["de", "en"]);
+    expect(routeAssets(built.html)["index"]).toEqual(
+      expect.arrayContaining([
+        { url: url("assets/de/pager.jpg"), as: "image", locale: "de" },
+        { url: url("assets/pager.en.jpg"), as: "image", locale: "en" },
+        { url: url("assets/pager/pager.jpg"), as: "image" },
+      ]),
+    );
+    expect(routeAssets(built.html)["index"]).toHaveLength(3);
+  }, 120_000);
 });
 
 describe("the assets/ convention", () => {
