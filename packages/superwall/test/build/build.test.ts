@@ -35,8 +35,8 @@ const PHOTOS = ["oversized/assets/photo.jpg", "oversized-stray/components/photo.
 beforeAll(async () => {
   const photo = await sharp({
     create: {
-      width: 2600,
-      height: 1800,
+      width: 3200,
+      height: 2000,
       channels: 3,
       background: { r: 90, g: 140, b: 200 },
       noise: { type: "gaussian", mean: 128, sigma: 30 },
@@ -699,6 +699,20 @@ describe("oversized media", () => {
         after: asset?.bytes,
       },
     ]);
+    expect(built.warnings).toEqual([]);
+  }, 120_000);
+
+  it("hosts the original bytes untouched when optimization is turned off", async () => {
+    const built = await buildSnapshot(project(), surface("oversized"), {
+      assetBaseUrl: BASE,
+      optimize: false,
+    });
+    const [asset] = built.assets;
+
+    expect(built.assets).toHaveLength(1);
+    expect(asset?.path).toBe(photo);
+    expect(asset?.sha256).toBe(sha256(photo));
+    expect(built.optimized).toEqual([]);
     expect(built.warnings).toEqual([]);
   }, 120_000);
 

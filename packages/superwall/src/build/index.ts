@@ -79,6 +79,7 @@ export type BuildOptions = {
   platform?: string;
   catalogue?: ProductCatalogue;
   stores?: ProductStores;
+  optimize?: boolean;
 };
 
 export const titleCase = (id: string): string =>
@@ -144,12 +145,15 @@ export const buildSnapshot = async (
 
   let collected: CollectedAssets = { assets: [], routes: {}, externalSources: [] };
 
-  const media = optimizeMedia({
-    root: project.superwallDir,
-    cacheDir: path.join(project.superwallDir, ".superwall/media"),
-  });
+  const media =
+    options.optimize === false
+      ? undefined
+      : optimizeMedia({
+          root: project.superwallDir,
+          cacheDir: path.join(project.superwallDir, ".superwall/media"),
+        });
   const plugins = [
-    media,
+    ...(media === undefined ? [] : [media]),
     react(),
     ...(platform === undefined ? [] : [resolveConfigProducts(surface.configFile, products)]),
   ];
@@ -191,7 +195,7 @@ export const buildSnapshot = async (
         (value) => {
           collected = value;
         },
-        media.sourcesOf,
+        media?.sourcesOf,
       ),
       viteSingleFile({ useRecommendedBuildConfig: false, removeViteModuleLoader: true }),
     ],
@@ -212,7 +216,7 @@ export const buildSnapshot = async (
   });
 
   if (collected.misplaced !== undefined) throw new Error(collected.misplaced);
-  const optimized = media.report();
+  const optimized = media?.report() ?? { optimized: [], warnings: [] };
 
   const route = teleportOf(config.teleport)?.route;
   const prerendered =

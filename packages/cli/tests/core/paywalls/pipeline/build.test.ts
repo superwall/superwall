@@ -131,8 +131,8 @@ test("writes one platform-neutral document per surface by default, inlining ever
   assert.deepEqual(
     calls.map((call) => call.options),
     [
-      { platform: undefined, assetBaseUrl: undefined },
-      { platform: undefined, assetBaseUrl: undefined },
+      { platform: undefined, assetBaseUrl: undefined, optimize: true },
+      { platform: undefined, assetBaseUrl: undefined, optimize: true },
     ],
   );
   const file = path.join(project.superwallDir, ".superwall", "build", "paywall", "plus-upgrade", "index.html");
@@ -384,3 +384,29 @@ test("planning keeps undeclared surfaces on every requested platform", () => {
   );
   assert.deepEqual(planSurfaceBuilds([], ["ios"], {}), []);
 });
+
+for (const [skipOptimize, optimize] of [[true, false], [undefined, true]] as const) {
+  test(`build asks the framework to optimize media ${optimize ? "by default" : "unless --skip-optimize"}`, async () => {
+    const project = scaffold(["pro"]);
+    const out = fs.mkdtempSync(path.join(os.tmpdir(), "superwall-build-out-"));
+    dirs.push(out);
+    const base = frameworkFor(project, []);
+    const asked: Array<boolean | undefined> = [];
+    const { context } = contextFor();
+
+    await runBuildPipeline(context, {
+      dir: project.root,
+      out,
+      skipOptimize,
+      load: async () => ({
+        ...base,
+        buildSnapshot: async (...args) => {
+          asked.push(args[2]?.optimize);
+          return base.buildSnapshot(...args);
+        },
+      }),
+    });
+
+    assert.deepEqual(asked, [optimize]);
+  });
+}

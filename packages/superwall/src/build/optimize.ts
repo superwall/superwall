@@ -7,7 +7,7 @@ import type { Alias, Plugin, ResolvedConfig } from "vite";
 
 export const IMAGE_LIMIT = 150 * 1024;
 export const VIDEO_LIMIT = 1024 * 1024;
-export const IMAGE_MAX_EDGE = 2048;
+export const IMAGE_MAX_EDGE = 2880;
 export const VIDEO_MAX_EDGE = 1920;
 export const MIN_SAVING = 0.1;
 export const CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -16,8 +16,8 @@ const IMAGE_TYPES = new Set([".jpg", ".jpeg", ".png", ".webp", ".avif"]);
 const VIDEO_TYPES = new Set([".mp4", ".mov", ".m4v", ".webm"]);
 
 const ENCODER_SETTINGS = {
-  image: `image:v1:${IMAGE_MAX_EDGE}:jpeg80:png-palette90-effort3:webp80:avif55`,
-  video: `video:v1:${VIDEO_MAX_EDGE}:x264-crf26-aac128:vp9-crf34-opus96`,
+  image: `image:v2:${IMAGE_MAX_EDGE}:lanczos3:jpeg85-444:png-lossless:webp85-smart:avif65-444`,
+  video: `video:v2:${VIDEO_MAX_EDGE}:lanczos:x264-crf20-aac160:vp9-crf28-opus128`,
 };
 
 export type Sharp = typeof sharp;
@@ -97,32 +97,47 @@ const encodeImage = (encoder: Sharp, input: Buffer, extension: string): Promise<
     withoutEnlargement: true,
   });
   if (extension === ".png") {
-    return image.png({ palette: true, quality: 90, effort: 3, compressionLevel: 9 }).toBuffer();
+    return image.png({ compressionLevel: 9, adaptiveFiltering: true }).toBuffer();
   }
-  if (extension === ".webp") return image.webp({ quality: 80 }).toBuffer();
-  if (extension === ".avif") return image.avif({ quality: 55 }).toBuffer();
-  return image.jpeg({ quality: 80, mozjpeg: true }).toBuffer();
+  if (extension === ".webp") return image.webp({ quality: 85, smartSubsample: true }).toBuffer();
+  if (extension === ".avif") {
+    return image.avif({ quality: 65, chromaSubsampling: "4:4:4" }).toBuffer();
+  }
+  return image.jpeg({ quality: 85, mozjpeg: true, chromaSubsampling: "4:4:4" }).toBuffer();
 };
 
 export const videoArguments = (input: string, output: string, extension: string): string[] => {
   const scale =
     `scale='min(iw,${VIDEO_MAX_EDGE})':'min(ih,${VIDEO_MAX_EDGE})'` +
-    ":force_original_aspect_ratio=decrease:force_divisible_by=2";
+    ":force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos";
   const codecs =
     extension === ".webm"
-      ? ["-c:v", "libvpx-vp9", "-crf", "34", "-b:v", "0", "-row-mt", "1", "-c:a", "libopus"]
+      ? [
+          "-c:v",
+          "libvpx-vp9",
+          "-crf",
+          "28",
+          "-b:v",
+          "0",
+          "-row-mt",
+          "1",
+          "-c:a",
+          "libopus",
+          "-b:a",
+          "128k",
+        ]
       : [
           "-c:v",
           "libx264",
           "-preset",
           "slow",
           "-crf",
-          "26",
+          "20",
           "-pix_fmt",
           "yuv420p",
           "-c:a",
           "aac",
-        ].concat(["-b:a", "128k", "-movflags", "+faststart"]);
+        ].concat(["-b:a", "160k", "-movflags", "+faststart"]);
   return [
     "-hide_banner",
     "-loglevel",

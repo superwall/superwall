@@ -92,6 +92,7 @@ export interface PushOptions {
   overwriteSource?: boolean;
   existing?: boolean;
   source?: boolean;
+  skipOptimize?: boolean;
   load?: (dir: string) => Promise<Framework>;
 }
 
@@ -296,6 +297,7 @@ async function prepare(
     source: CollectedFiles;
     frameworkVersion: string;
     overwriteSource: boolean;
+    optimize: boolean;
   },
 ): Promise<{ prepared: Prepared[]; multi: boolean; unbound: UnboundTarget[] }> {
   const { framework, project } = input;
@@ -358,6 +360,7 @@ async function prepare(
         platform: target.platform,
         catalogue: catalogueOf(target)?.variables,
         stores: catalogueOf(target)?.stores,
+        optimize: input.optimize,
       }),
     );
 
@@ -601,6 +604,7 @@ export async function runPushPipeline(context: PushContext, options: PushOptions
     source,
     frameworkVersion: installed,
     overwriteSource: options.overwriteSource === true,
+    optimize: options.skipOptimize !== true,
   });
   for (const target of unbound) {
     ui.step(
@@ -786,6 +790,7 @@ interface PushInput {
     overwriteSource: boolean;
     existing: boolean;
     source: boolean;
+    skipOptimize: boolean;
   };
 }
 
@@ -803,6 +808,7 @@ export async function runPush(ctx: CommandContext, { args, flags }: PushInput, p
       overwriteSource: flags.overwriteSource,
       existing: flags.existing,
       source: flags.source,
+      skipOptimize: flags.skipOptimize,
     },
   );
 }

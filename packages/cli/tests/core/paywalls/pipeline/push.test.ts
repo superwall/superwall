@@ -2161,6 +2161,28 @@ test("push prints no optimization line when nothing needed shrinking", async () 
   assert.ok(!JSON.stringify(calls).includes("Optimized"));
 });
 
+for (const [skipOptimize, optimize] of [[true, false], [undefined, true]] as const) {
+  test(`push asks the framework to optimize media ${optimize ? "by default" : "unless --skip-optimize"}`, async () => {
+    const project = scaffold();
+    const fake = await fakeApi();
+    const asked: Array<boolean | undefined> = [];
+
+    await runPushPipeline(contextFor(fake.api), {
+      promote: false,
+      skipOptimize,
+      load: async () =>
+        frameworkFor(project, {
+          buildSnapshot: async (_project, _surface, options) => {
+            asked.push(options?.optimize);
+            return built();
+          },
+        }),
+    });
+
+    assert.deepEqual(asked, [optimize]);
+  });
+}
+
 test("push sends no teleport_pages for a build without them", async () => {
   const project = scaffold();
   const fake = await fakeApi();

@@ -101,6 +101,7 @@ export interface BuildOptions {
   platform?: string;
   catalogue?: Record<string, Record<string, unknown>>;
   stores?: Record<string, readonly string[]>;
+  optimize?: boolean;
 }
 
 interface PreviewServerHandle {

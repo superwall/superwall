@@ -158,7 +158,7 @@ describe("image optimization", () => {
   ])(
     "keeps the %s format and its channels",
     async (extension, encode, channels) => {
-      const source = await encode(await smooth(2400, 1200, channels)).toBuffer();
+      const source = await encode(await smooth(3200, 1600, channels)).toBuffer();
       write(`assets/art.${extension}`, source);
       const media = plugin();
 
