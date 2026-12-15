@@ -44,7 +44,7 @@ export type MediaOptions = {
 
 export type MediaPlugin = Plugin & {
   report: () => MediaReport;
-  sourceOf: (file: string) => string | undefined;
+  sourcesOf: (file: string) => string[];
 };
 
 type AliasResolver = (
@@ -300,7 +300,11 @@ export const optimizeMedia = (options: MediaOptions): MediaPlugin => {
     configResolved(config: ResolvedConfig) {
       aliases = config.resolve.alias.filter((entry) => entry.customResolver !== resolver);
     },
-    sourceOf: (file) => optimized.find((asset) => asset.optimized === file)?.source,
+    sourcesOf: (file) => [
+      ...new Set(
+        optimized.filter((asset) => asset.optimized === file).map((asset) => asset.source),
+      ),
+    ],
     report: () => ({
       optimized: optimized.toSorted((a, b) => a.source.localeCompare(b.source)),
       warnings: warnings.toSorted(),

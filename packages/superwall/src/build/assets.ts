@@ -148,7 +148,7 @@ export const collectAssets = (
   surface: DiscoveredSurface,
   assetBaseUrl: string | undefined,
   onCollected: (collected: CollectedAssets) => void,
-  sourceOf: (file: string) => string | undefined = () => undefined,
+  sourcesOf: (file: string) => string[] = () => [],
 ): Plugin => ({
   name: "superwall:route-assets",
   generateBundle(_options, bundle) {
@@ -160,7 +160,7 @@ export const collectAssets = (
       const originals = output.originalFileNames.map((name) => path.resolve(root, name));
       const bytes = bufferOf(output.source);
       const file = originals[0] ?? output.fileName;
-      const source = sourceOf(file);
+      const [source] = sourcesOf(file);
       const asset: SnapshotAsset = {
         fileName: output.fileName,
         sha256: sha256(bytes),
@@ -221,9 +221,23 @@ export const collectAssets = (
       assets,
       routes,
       misplaced:
-        assetBaseUrl === undefined ? undefined : misplacedAssets(assets, superwallDir, surface),
+        assetBaseUrl === undefined
+          ? undefined
+          : misplacedAssets(
+              assets.flatMap((asset) => {
+                const sources = sourcesOf(asset.path);
+                return sources.length === 0
+                  ? [asset]
+                  : sources.map((source) => ({ ...asset, source }));
+              }),
+              superwallDir,
+              surface,
+            ),
       externalSources: externalSources(
-        [...this.getModuleIds()].map((id) => sourceOf(id.replace(/\?.*$/, "")) ?? id),
+        [...this.getModuleIds()].flatMap((id) => {
+          const sources = sourcesOf(id.replace(/\?.*$/, ""));
+          return sources.length === 0 ? [id] : sources;
+        }),
         superwallDir,
       ),
     });

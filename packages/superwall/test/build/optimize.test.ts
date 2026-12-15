@@ -582,7 +582,7 @@ describe("media alias", () => {
           (value) => {
             collected = value;
           },
-          media.sourceOf,
+          media.sourcesOf,
         ),
       ],
       build: { write: false, assetsInlineLimit: 0, rollupOptions: { input: entry } },
@@ -591,5 +591,61 @@ describe("media alias", () => {
     expect(media.report().optimized).toHaveLength(1);
     expect(collected?.assets[0]?.source).toBe(path.join(fs.realpathSync(root), "outside/hero.jpg"));
     expect(collected?.externalSources).toEqual(["../outside/hero.jpg"]);
+  }, 30_000);
+
+  it("keeps every origin of identical files that share one optimized copy", async () => {
+    const project = path.join(fs.realpathSync(root), "project");
+    const bytes = await noise(2400, 1600).jpeg({ quality: 100 }).toBuffer();
+    write("project/assets/hero.jpg", bytes);
+    write("project/components/hero.jpg", bytes);
+    write("outside/hero.jpg", bytes);
+    const entry = write(
+      "project/app/main.js",
+      [
+        'import a from "../assets/hero.jpg";',
+        'import b from "../components/hero.jpg";',
+        'import c from "../../outside/hero.jpg";',
+        "export default [a, b, c];",
+      ].join("\n"),
+    );
+    const media = optimizeMedia({
+      root: project,
+      cacheDir: path.join(project, ".superwall/media"),
+    });
+    let collected: CollectedAssets | undefined;
+
+    await build({
+      configFile: false,
+      root: project,
+      logLevel: "silent",
+      plugins: [
+        media,
+        collectAssets(
+          project,
+          project,
+          {
+            kind: "paywall",
+            id: "x",
+            dir: project,
+            configFile: "",
+            routes: [],
+            messages: [],
+            diagnostics: [],
+          },
+          "https://cdn.test/1",
+          (value) => {
+            collected = value;
+          },
+          media.sourcesOf,
+        ),
+      ],
+      build: { write: false, assetsInlineLimit: 0, rollupOptions: { input: entry } },
+    });
+
+    expect(collected?.assets).toHaveLength(1);
+    expect(media.sourcesOf(collected!.assets[0]!.path)).toHaveLength(3);
+    expect(collected?.externalSources).toEqual(["../outside/hero.jpg"]);
+    expect(collected?.misplaced).toContain("components/hero.jpg");
+    expect(collected?.misplaced).not.toContain("assets/hero.jpg\n");
   }, 30_000);
 });
