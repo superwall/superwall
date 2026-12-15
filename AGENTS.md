@@ -202,8 +202,10 @@ The stack, bottom to top — each layer depends only on the one below it:
     surface config loading (`load.ts`), message merging (`messages.ts`,
     re-exported through `src/internal.ts`)
   - `src/checkout/` — `superwall/checkout`: web checkout (Stripe). The build
-    mounts it only when `config.checkout` is `sheet` or `applePay`
-    (`build/index.ts`), so a store-only paywall carries none of it. One
+    mounts the payment UI for `sheet`, `applePay`, `elements` and Teleport.
+    Snapshot builds use `checkout/features.ts` to drop unconfigured Teleport
+    and payment UI code. Keep hosted checkout available even for a store-only
+    config because the SDK can replace a product at runtime. One
     directory per part; the root holds only the entry, the shared vocabulary
     and the orchestrator, and there is no `services/`, `utils/` or
     `constants.ts` drawer — a tunable lives in the module it tunes:

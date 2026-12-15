@@ -38,7 +38,7 @@ import { useAutoPrefetch } from "../checkout/hooks/useAutoPrefetch";
 import { useIdentityRefresh } from "../checkout/hooks/useIdentityRefresh";
 import { checkoutModeFor } from "../checkout/host/sdk";
 import { prepaidCardsFromFragment } from "../checkout/teleport/boot";
-import { teleportFor } from "../checkout/teleport/flow";
+import { configuredTeleportFor } from "../checkout/teleport/flow";
 import { flowQuery } from "../checkout/teleport/teleporter";
 import { QueryStoreContext } from "../navigation/query";
 import type { CheckoutMode, PurchaseOutcome } from "../checkout/types";
@@ -217,7 +217,7 @@ export const usePurchase = <
     ): Promise<PurchaseResult<TVariables>> => {
       const reference = referenceOf(input);
       const product = session.getSnapshot().productsByReference[reference];
-      const teleporter = teleportFor(session);
+      const teleporter = configuredTeleportFor?.(session);
       const { postPurchase, stripeMetadata, prepaidCards } = purchaseOptions;
       clearWebFailure(session);
       dismissStoreFailure(session, session.getSnapshot().lastPurchaseFailure);
@@ -225,7 +225,7 @@ export const usePurchase = <
         product &&
         (sessionsFor(session).isStripeProduct(reference) ||
           isCustomStoreProductIdentifier(product.productId)) &&
-        teleporter.kind === "app" &&
+        teleporter?.kind === "app" &&
         teleporter.available()
       ) {
         const events = purchaseEventsFor(session);
@@ -275,11 +275,11 @@ export const usePurchase = <
         return { status: "failed", product: settledProduct, failure: unknown };
       }
       if (webMode && product && sessionsFor(session).isStripeProduct(reference)) {
-        if (teleporter.kind === "page" && !(await teleporter.whenUnsettled())) {
+        if (teleporter?.kind === "page" && !(await teleporter.whenUnsettled())) {
           return { status: "abandoned", product };
         }
         const rule =
-          prepaidCards ?? (teleporter.kind === "page" ? prepaidCardsFromFragment() : undefined);
+          prepaidCards ?? (teleporter?.kind === "page" ? prepaidCardsFromFragment() : undefined);
         const outcome = await purchaseOnWeb(
           session,
           reference,
@@ -298,13 +298,13 @@ export const usePurchase = <
         isCustomStoreProductIdentifier(product.productId) &&
         (hostOf() === "web-paywall" || hostOf() === "web-sdk" || hostOf() === "web-teleport")
       ) {
-        if (teleporter.kind === "page" && !(await teleporter.whenUnsettled())) {
+        if (teleporter?.kind === "page" && !(await teleporter.whenUnsettled())) {
           return { status: "abandoned", product };
         }
         const status = await purchaseCustomStoreOnWeb(session, reference, { postPurchase });
         return { status, product };
       }
-      if (teleporter.kind === "page" && product) {
+      if (teleporter?.kind === "page" && product) {
         console.warn(
           `A teleport page sells only Stripe and custom store products, so "${reference}" can't be bought here.`,
         );
@@ -321,7 +321,7 @@ export const usePurchase = <
               () => session.purchase(input, purchaseOptions),
               attempt,
             );
-      if (teleporter.kind === "page" || !teleporter.inFlight()) {
+      if (teleporter?.kind === "page" || !teleporter?.inFlight()) {
         return store() as Promise<PurchaseResult<TVariables>>;
       }
       return teleporter.handOff(reference, store, attempt) as Promise<PurchaseResult<TVariables>>;
