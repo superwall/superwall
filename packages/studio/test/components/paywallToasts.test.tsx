@@ -1,4 +1,12 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { HostDelegate } from "@superwall/host";
@@ -24,14 +32,8 @@ afterEach(async () => {
   });
 });
 
-const hookSheets = createPurchaseSheetStore();
-
 const mount = () => {
-  const delegate: HostDelegate = createStudioDelegate(
-    undefined,
-    undefined,
-    createPurchaseSheetStore(),
-  );
+  const delegate: HostDelegate = createStudioDelegate();
   render(<PaywallToasts surfaceKey="a/pro" />);
   return delegate;
 };
@@ -73,9 +75,29 @@ describe("PaywallToasts", () => {
     expect(screen.queryByText(/haptic/i)).toBeNull();
   });
 
+  it.each(["factory", "hook"])(
+    "settles a purchase without a sheet store via the %s",
+    async (kind) => {
+      const delegate =
+        kind === "factory"
+          ? createStudioDelegate()
+          : renderHook(() => useStudioDelegate()).result.current;
+      render(<PaywallToasts surfaceKey="a/pro" />);
+      let outcome: string | undefined;
+      await act(async () => {
+        void Promise.resolve(delegate.purchase(product)).then((result) => {
+          outcome = result;
+        });
+      });
+      fireEvent.click(await screen.findByRole("button", { name: "Complete" }));
+      await settle();
+      expect(outcome).toBe("completed");
+    },
+  );
+
   it("opens a purchase in the pane's sheet store instead of a toast", async () => {
     const sheets = createPurchaseSheetStore();
-    const delegate = createStudioDelegate(undefined, undefined, sheets);
+    const delegate = createStudioDelegate(undefined, undefined, undefined, sheets);
     render(<PaywallToasts surfaceKey="a/pro" />);
     let outcome: string | undefined;
     await act(async () => {
@@ -94,7 +116,7 @@ describe("PaywallToasts", () => {
 
   it("tells you when a purchase is abandoned or fails, and leaves a completed one to its alert", async () => {
     const sheets = createPurchaseSheetStore();
-    const delegate = createStudioDelegate(undefined, undefined, sheets);
+    const delegate = createStudioDelegate(undefined, undefined, undefined, sheets);
     render(<PaywallToasts surfaceKey="a/pro" />);
     const settle = async (outcome: "completed" | "abandoned" | "failed") => {
       await act(async () => {
@@ -121,7 +143,7 @@ describe("PaywallToasts", () => {
       place: { where: "app", teleported: false },
       paymentDomains: { stripe: "not_configured" },
     }));
-    const delegate = createStudioDelegate(undefined, undefined, sheets);
+    const delegate = createStudioDelegate(undefined, undefined, undefined, sheets);
     render(<PaywallToasts surfaceKey="a/pro" />);
     await act(async () => {
       void delegate.purchase({ reference: "annual", productId: "test:price_1", variables: {} });
@@ -137,7 +159,7 @@ describe("PaywallToasts", () => {
       place: { where: "app", teleported: false },
       paymentDomains: { stripe: "not_configured" },
     }));
-    const delegate = createStudioDelegate(undefined, undefined, sheets);
+    const delegate = createStudioDelegate(undefined, undefined, undefined, sheets);
     render(<PaywallToasts surfaceKey="a/pro" />);
     let warnedOnTop = false;
     const buy = async (choice: string) => {
@@ -275,7 +297,7 @@ describe("a scheduled trial reminder", () => {
       screenWidth: 412,
       app: { name: "Pulse" },
     };
-    const delegate = createStudioDelegate(() => target, undefined, createPurchaseSheetStore());
+    const delegate = createStudioDelegate(() => target);
     render(<PaywallToasts surfaceKey="a/pro" />);
     await act(async () => {
       delegate.event({ ...reminder, subtitle: undefined });
@@ -325,7 +347,7 @@ describe("a scheduled trial reminder", () => {
   it("follows the target a hook-made delegate is given on each render", async () => {
     let delegate: HostDelegate | undefined;
     const Probe = ({ target }: { target?: ReminderTarget }) => {
-      delegate = useStudioDelegate(target, undefined, hookSheets);
+      delegate = useStudioDelegate(target);
       return null;
     };
     const { rerender } = render(<Probe />);
@@ -367,12 +389,7 @@ describe("the events that get their own icon", () => {
 
   it("hands an attribute change to whoever keeps the written attributes", async () => {
     const written = vi.fn();
-    const delegate = createStudioDelegate(
-      undefined,
-      undefined,
-      createPurchaseSheetStore(),
-      written,
-    );
+    const delegate = createStudioDelegate(undefined, undefined, written);
     render(<PaywallToasts surfaceKey="a/pro" />);
 
     await act(async () => {
@@ -396,7 +413,7 @@ describe("the events that get their own icon", () => {
     const second = vi.fn();
     let delegate: HostDelegate | undefined;
     const Probe = ({ onWrite }: { onWrite: (attributes: Record<string, unknown>) => void }) => {
-      delegate = useStudioDelegate(undefined, undefined, hookSheets, onWrite);
+      delegate = useStudioDelegate(undefined, undefined, onWrite);
       return null;
     };
     const { rerender } = render(<Probe onWrite={first} />);
@@ -469,7 +486,7 @@ describe("PaywallToasts teleports", () => {
 
   it("says the shopper is back in the app once they go back from the first web route", async () => {
     const tracker = createTeleportTracker();
-    const delegate = createStudioDelegate(undefined, tracker, createPurchaseSheetStore());
+    const delegate = createStudioDelegate(undefined, tracker);
     render(<PaywallToasts surfaceKey="a/pro" />);
     await act(async () => {
       delegate.event(teleport);
@@ -488,7 +505,7 @@ describe("PaywallToasts teleports", () => {
 
   it("says a teleported purchase was abandoned when the shopper goes back without buying", async () => {
     const tracker = createTeleportTracker();
-    const delegate = createStudioDelegate(undefined, tracker, createPurchaseSheetStore());
+    const delegate = createStudioDelegate(undefined, tracker);
     render(<PaywallToasts surfaceKey="a/pro" />);
     await act(async () => {
       delegate.event({ ...teleport, url: "http://localhost:5173/?sw_nav=plan&sw_ref=annual" });
@@ -508,7 +525,7 @@ describe("PaywallToasts teleports", () => {
       web: false,
       place: tracker.getSnapshot(),
     }));
-    const delegate = createStudioDelegate(undefined, tracker, sheets);
+    const delegate = createStudioDelegate(undefined, tracker, undefined, sheets);
     render(<PaywallToasts surfaceKey="a/pro" />);
     await act(async () => {
       delegate.event({ ...teleport, url: "http://localhost:5173/?sw_nav=plan&sw_ref=annual" });
@@ -529,11 +546,7 @@ describe("PaywallToasts teleports", () => {
   });
 
   it("says nothing was abandoned after a route teleport that tapped no product", async () => {
-    const delegate = createStudioDelegate(
-      undefined,
-      createTeleportTracker(),
-      createPurchaseSheetStore(),
-    );
+    const delegate = createStudioDelegate(undefined, createTeleportTracker());
     render(<PaywallToasts surfaceKey="a/pro" />);
     await act(async () => {
       delegate.event({ ...teleport, url: "not a url" });
@@ -559,7 +572,7 @@ describe("PaywallToasts teleports", () => {
     const tracker = createTeleportTracker();
     let delegate: HostDelegate | undefined;
     const Probe = () => {
-      delegate = useStudioDelegate(undefined, tracker, hookSheets);
+      delegate = useStudioDelegate(undefined, tracker);
       return null;
     };
     render(<Probe />);
@@ -576,7 +589,7 @@ describe("PaywallToasts purchase sheets", () => {
     const sheets = createPurchaseSheetStore();
     let delegate: HostDelegate | undefined;
     const Probe = () => {
-      delegate = useStudioDelegate(undefined, undefined, sheets);
+      delegate = useStudioDelegate(undefined, undefined, undefined, sheets);
       return null;
     };
     render(<Probe />);
