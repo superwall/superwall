@@ -39,7 +39,8 @@ describe("checkoutFor", () => {
   it("shows Apple Pay on a web surface only when the paywall pays with Apple Pay", () => {
     expect(checkoutFor(BARE_STRIPE, on({ web: true, checkout: "applePay" }))).toBe("applePay");
     expect(checkoutFor(STRIPE, on({ web: true, checkout: "sheet" }))).toBe("embedded");
-    expect(checkoutFor(STRIPE, on({ web: true }))).toBe("embedded");
+    expect(checkoutFor(STRIPE, on({ web: true }))).toBe("hosted");
+    expect(checkoutFor(STRIPE, on({ web: true, checkout: "external" }))).toBe("hosted");
   });
 
   it("falls back to Stripe's sheet when Apple Pay is switched off in the variables", () => {
@@ -60,8 +61,10 @@ describe("checkoutFor", () => {
     expect(checkoutFor(STRIPE, on({ checkout: "sheet", applePayOff: true }))).toBe("hosted");
   });
 
-  it("shows Stripe's sheet for a Stripe purchase on Android", () => {
-    expect(checkoutFor(STRIPE, on({ platform: "Android" }))).toBe("embedded");
+  it("keeps hosted checkout on Android unless in-paywall checkout is configured", () => {
+    expect(checkoutFor(STRIPE, on({ platform: "Android" }))).toBe("hosted");
+    expect(checkoutFor(STRIPE, on({ platform: "Android", checkout: "external" }))).toBe("hosted");
+    expect(checkoutFor(STRIPE, on({ platform: "Android", checkout: "sheet" }))).toBe("embedded");
     expect(checkoutFor(STRIPE, on({ platform: "Android", web: true, checkout: "applePay" }))).toBe(
       "embedded",
     );
@@ -306,6 +309,25 @@ describe("createPurchaseSheetStore", () => {
     expect(store.getWarnings()).toEqual([]);
     void store.open(product(STRIPE));
     expect(store.getWarnings()).toEqual([]);
+  });
+
+  it("repeats the hosted checkout warning on a new preview after suppressing duplicates", () => {
+    const store = createPurchaseSheetStore(() =>
+      on({
+        web: true,
+        paymentDomains: {
+          stripe: "configured",
+          domains: [{ domain: "preview.test", livemode: false, ready: false }],
+        },
+      }),
+    );
+    store.open(product(STRIPE));
+    expect(store.getWarnings()).toEqual([expect.stringMatching(/hosted page/)]);
+    store.open(product(STRIPE));
+    expect(store.getWarnings()).toEqual([]);
+    store.reset();
+    store.open(product(STRIPE));
+    expect(store.getWarnings()).toEqual([expect.stringMatching(/hosted page/)]);
   });
 
   it("warns again once the payment domain setting changes", () => {

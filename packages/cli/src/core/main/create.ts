@@ -238,14 +238,15 @@ async function createApp(
 
   const created =
     project.applications?.find((app) => app.name === name && app.platform === platform) ??
-    project.applications?.find((app) => app.platform === platform) ??
-    project.applications?.at(-1);
+    project.applications?.find((app) => app.platform === platform);
   if (json) {
     return context.output.data(
       created?.id === undefined ? project : { ...project, application_id: String(created.id), application: created },
     );
   }
-  const key = created?.public_api_key ? ` · \`pk_…${created.public_api_key.slice(-4)}\`` : "";
+  const only = project.applications?.length === 1 ? project.applications[0] : undefined;
+  const publicKey = created?.public_api_key ?? (only?.platform === undefined ? only?.public_api_key : undefined);
+  const key = publicKey ? ` · \`pk_…${publicKey.slice(-4)}\`` : "";
   const projectLabel = project.name ? ` in \`${project.name}\`` : "";
   ui.success(`Added \`${platformLabel(platform)}\` app \`${name}\`${projectLabel}${key}`);
 }

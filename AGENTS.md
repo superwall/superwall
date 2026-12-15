@@ -620,8 +620,10 @@ state, delegate })` answers the handshake, streams variables as a patch, and
     `src/lib/surfaces.ts` is the studio's own domain (`StudioSurface`,
     `StudioSource`) that either host fills in; everything else in `lib/` is
     studio-internal.
-  - **Purchases open pay sheets.** `createStudioDelegate().purchase`
-    asks the pane's sheet store (`src/lib/purchaseSheet.ts`, one per pane,
+  - **Purchases open pay sheets.** Both Studio delegates keep the attribute
+    callback in position three and accept the pane's sheet store in position
+    four. Without a store, purchasing uses the existing outcome toast.
+    The Studio editor passes the pane's sheet store (`src/lib/purchaseSheet.ts`, one per pane,
     shaped like `TeleportTracker`), and `DeviceFrame` draws its open sheet
     above the page and below the device chrome. `sheetFor` is the one pure
     picker over `checkoutFor`, which follows the framework's
@@ -635,10 +637,11 @@ state, delegate })` answers the handshake, streams variables as a patch, and
     (`StudioSurface.checkout`, read from the payload's settings by
     `lib/project.ts`) is `sheet`, and on a web surface Apple Pay only with
     `checkout: "applePay"`; with `isApplePayAvailable` switched off
-    (`applePayOn` in `lib/host.ts`: on by default for iOS, off for Android,
-    the same value the Variables switch shows and the paywall's
-    `useApplePay()` hears) or on Android it is `embedded`, which the toast
-    answers too; any other
+    (`applePayOn` in `lib/host.ts`) or on Android, an in-paywall Stripe
+    checkout is `embedded`. Default and explicit external checkout on web
+    and Android use `hosted` outside Teleport. Both use the outcome toast.
+    Turning off Introductory offer removes the trial from the displayed
+    quote while preserving the original host product. Any other
     id is the App Store on iOS and Google Play on Android. A teleport's
     Safari is drawn by `preview/SafariBar.tsx` (Safari's iPhone bar measured
     from the iOS 27.2 simulator), and `DeviceFrame` plays iOS's app switch, captured from the

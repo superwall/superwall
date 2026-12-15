@@ -877,6 +877,40 @@ describe("SurfaceEditor's smaller states", () => {
     expect(frame.getAttribute("height")).toBe("874");
   });
 
+  it.each([true, false])(
+    "quotes the store purchase with introductory eligibility %s",
+    async (eligible) => {
+      renderEditor(
+        <SurfaceEditor
+          source={source}
+          surface={live}
+          samples={{ products: { pro_5999_year: { price: "$59.99", trialPeriodDays: 7 } } }}
+        />,
+      );
+      const frame = preview();
+      const host = hostOf(frame);
+      host.ping();
+      const trial = screen.getByRole("switch", { name: "Introductory offer" });
+      expect(trial.getAttribute("aria-checked")).toBe("true");
+      if (!eligible) fireEvent.click(trial);
+      const events = [
+        { event_name: "purchase", product: "annual", product_identifier: "pro_5999_year" },
+      ];
+      await act(async () => {
+        window.dispatchEvent(
+          new MessageEvent("message", {
+            data: JSON.stringify({ version: 1, direction: "from_paywall", payload: { events } }),
+            source: frame.contentWindow,
+          }),
+        );
+      });
+      const sheet = within(await screen.findByTestId("purchase-sheet"));
+      expect(sheet.getByText("$59.99")).toBeDefined();
+      expect(sheet.queryByText("1-week free trial") !== null).toBe(eligible);
+      expect(sheet.queryByText(/^Starting (?!today)/) !== null).toBe(eligible);
+    },
+  );
+
   it("opens a purchase as a sheet in the pane and answers the paywall from it", async () => {
     const stripe: StudioSurface = {
       ...live,
