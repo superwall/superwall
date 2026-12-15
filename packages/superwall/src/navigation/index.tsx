@@ -21,7 +21,7 @@ import {
   TRANSITION_CAP,
   TRANSITION_MS,
 } from "./animation";
-import { readRouteAssets, warmAssets, whenIdle } from "./assets";
+import { assetsForLocale, readRouteAssets, warmAssets, whenIdle } from "./assets";
 import { whileEntering } from "./replay";
 import { createQueryStore, QueryStoreContext, type QueryHistory, type QueryStore } from "./query";
 import type { StyleWithVariables } from "../css";
@@ -569,18 +569,26 @@ const Router = ({
 
   const warmed = React.useRef<Set<string>>(new Set());
   const opened = React.useRef(entries.map((entry) => entry.name));
+  const [routeAssets] = React.useState(readRouteAssets);
+  const hostArrived = useHostStateArrived();
+  const locale = React.useSyncExternalStore(
+    session.subscribe,
+    () => session.getSnapshot().locale,
+    () => session.getSnapshot().locale,
+  );
+  const warmLocale = hostArrived ? locale : undefined;
   React.useEffect(() => {
-    const map = readRouteAssets();
-    const openedAssets = opened.current.flatMap((route) => map[route] ?? []);
+    const pick = (route: string) => assetsForLocale(routeAssets[route] ?? [], warmLocale);
+    const openedAssets = opened.current.flatMap(pick);
     if (readTeleportBoot() !== undefined) {
       warmAssets(openedAssets, warmed.current);
       return;
     }
-    warmAssets([...(map["*"] ?? []), ...openedAssets], warmed.current);
+    warmAssets([...pick("*"), ...openedAssets], warmed.current);
     return whenIdle(() => {
-      for (const list of Object.values(map)) warmAssets(list, warmed.current);
+      for (const route of Object.keys(routeAssets)) warmAssets(pick(route), warmed.current);
     });
-  }, []);
+  }, [routeAssets, warmLocale]);
 
   const transitionOf = (entry: StackEntry): Transition =>
     entry.transition ?? routes[entry.name]?.transition ?? fallback;
