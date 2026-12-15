@@ -705,7 +705,7 @@ describe("oversized media", () => {
   it("hosts the original bytes untouched when optimization is turned off", async () => {
     const built = await buildSnapshot(project(), surface("oversized"), {
       assetBaseUrl: BASE,
-      optimize: false,
+      optimizeAssets: false,
     });
     const [asset] = built.assets;
 

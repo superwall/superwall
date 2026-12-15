@@ -52,7 +52,7 @@ export interface BuildInput {
   ids?: readonly string[];
   platforms?: readonly string[];
   out?: string;
-  skipOptimize?: boolean;
+  skipAssetOptimization?: boolean;
   load?: (dir: string) => Promise<Framework>;
 }
 
@@ -154,7 +154,7 @@ export async function runBuildPipeline(context: BuildContext, options: BuildInpu
       const built = await framework.buildSnapshot(project, surface, {
         platform,
         assetBaseUrl: boundAssetBaseUrl(project, surface, platform),
-        optimize: options.skipOptimize !== true,
+        optimizeAssets: options.skipAssetOptimization !== true,
       });
       const file = outputFile(out, surface, platform);
       fs.mkdirSync(path.dirname(file), { recursive: true });

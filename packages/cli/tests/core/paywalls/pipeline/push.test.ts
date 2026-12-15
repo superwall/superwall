@@ -2161,25 +2161,25 @@ test("push prints no optimization line when nothing needed shrinking", async () 
   assert.ok(!JSON.stringify(calls).includes("Optimized"));
 });
 
-for (const [skipOptimize, optimize] of [[true, false], [undefined, true]] as const) {
-  test(`push asks the framework to optimize media ${optimize ? "by default" : "unless --skip-optimize"}`, async () => {
+for (const [skipAssetOptimization, optimizeAssets] of [[true, false], [undefined, true]] as const) {
+  test(`push asks the framework to optimize media ${optimizeAssets ? "by default" : "unless --skip-asset-optimization"}`, async () => {
     const project = scaffold();
     const fake = await fakeApi();
     const asked: Array<boolean | undefined> = [];
 
     await runPushPipeline(contextFor(fake.api), {
       promote: false,
-      skipOptimize,
+      skipAssetOptimization,
       load: async () =>
         frameworkFor(project, {
           buildSnapshot: async (_project, _surface, options) => {
-            asked.push(options?.optimize);
+            asked.push(options?.optimizeAssets);
             return built();
           },
         }),
     });
 
-    assert.deepEqual(asked, [optimize]);
+    assert.deepEqual(asked, [optimizeAssets]);
   });
 }
 

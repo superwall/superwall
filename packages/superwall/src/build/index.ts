@@ -79,7 +79,7 @@ export type BuildOptions = {
   platform?: string;
   catalogue?: ProductCatalogue;
   stores?: ProductStores;
-  optimize?: boolean;
+  optimizeAssets?: boolean;
 };
 
 export const titleCase = (id: string): string =>
@@ -146,7 +146,7 @@ export const buildSnapshot = async (
   let collected: CollectedAssets = { assets: [], routes: {}, externalSources: [] };
 
   const media =
-    options.optimize === false
+    options.optimizeAssets === false
       ? undefined
       : optimizeMedia({
           root: project.superwallDir,
