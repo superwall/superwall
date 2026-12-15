@@ -5,6 +5,7 @@ import { MessageChannel } from "node:worker_threads";
 import { JSDOM, VirtualConsole } from "jsdom";
 import { build as viteBuild, type InlineConfig, type Rollup } from "vite";
 import { assetFileName } from "./assets";
+import { onRollupWarning } from "./bundler";
 import { PRERENDER_GLOBAL, entrySource, type EntrySourceOptions } from "./entry";
 import { isStripeProductIdentifier } from "../checkout/products";
 import { NO_PRODUCT, isTeleportPageReference, teleportPageKey } from "../checkout/teleport/pages";
@@ -184,6 +185,7 @@ export const prerenderTeleportPages = async ({
           assetsDir: "",
           rollupOptions: {
             input: file,
+            onwarn: onRollupWarning,
             output: { format: "iife", inlineDynamicImports: true, assetFileNames: assetFileName },
           },
         },

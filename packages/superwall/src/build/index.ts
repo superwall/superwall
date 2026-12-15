@@ -24,7 +24,7 @@ import {
   type CollectedAssets,
   type SnapshotAsset,
 } from "./assets";
-import { assertBundlerBuilds } from "./bundler";
+import { assertBundlerBuilds, onRollupWarning } from "./bundler";
 import { entrySource, type EntrySourceOptions } from "./entry";
 import { missingMessageWarnings } from "./messages";
 import { prerenderTeleportPages, type TeleportPage } from "./prerender";
@@ -186,6 +186,7 @@ export const buildSnapshot = async (
       assetsDir: "",
       cssCodeSplit: false,
       rollupOptions: {
+        onwarn: onRollupWarning,
         output: {
           inlineDynamicImports: true,
           assetFileNames: assetFileName,

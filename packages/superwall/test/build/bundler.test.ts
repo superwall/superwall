@@ -1,9 +1,10 @@
 // @vitest-environment node
 import * as fs from "node:fs";
 import * as os from "node:os";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   assertBundlerBuilds,
+  onRollupWarning,
   pinnedRollupVersion,
   viteRollupVersion,
 } from "../../src/build/bundler";
@@ -42,5 +43,46 @@ describe("bundler guard", () => {
   it("reads the Rollup that Vite itself resolves", () => {
     expect(viteRollupVersion()).toMatch(/^\d+\.\d+\.\d+/);
     expect(viteRollupVersion("file:///nowhere/at/all.js")).toBeUndefined();
+  });
+});
+
+const annotation = (id: string | undefined) => ({
+  code: "INVALID_ANNOTATION",
+  message: "contains an annotation that Rollup cannot interpret",
+  id,
+});
+
+describe("onRollupWarning", () => {
+  it("drops misplaced annotation comments inside dependencies", () => {
+    const warn = vi.fn();
+    for (const id of [
+      "/project/node_modules/.bun/zod@4.6.7/node_modules/zod/v4/core/util.js",
+      "C:\\project\\node_modules\\zod\\v4\\core\\regexes.js",
+    ]) {
+      onRollupWarning(annotation(id), warn);
+    }
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("keeps misplaced annotation comments in the project's own files", () => {
+    const warn = vi.fn();
+    const own = annotation("/project/paywalls/minimal/index.tsx");
+    const unknown = annotation(undefined);
+    const lookalike = annotation("/project/my_node_modules_notes/index.ts");
+    onRollupWarning(own, warn);
+    onRollupWarning(unknown, warn);
+    onRollupWarning(lookalike, warn);
+    expect(warn.mock.calls).toEqual([[own], [unknown], [lookalike]]);
+  });
+
+  it("passes every other warning through, from dependencies too", () => {
+    const warn = vi.fn();
+    const circular = {
+      code: "CIRCULAR_DEPENDENCY",
+      message: "Circular dependency",
+      id: "/project/node_modules/some-lib/index.js",
+    };
+    onRollupWarning(circular, warn);
+    expect(warn).toHaveBeenCalledWith(circular);
   });
 });
