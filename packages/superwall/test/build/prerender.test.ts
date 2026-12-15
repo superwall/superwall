@@ -4,7 +4,7 @@ import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { JSDOM, VirtualConsole } from "jsdom";
 import { TextDecoder, TextEncoder } from "node:util";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import {
   buildSnapshot,
   MAX_TELEPORT_PAGES,
@@ -123,10 +123,21 @@ describe("the document names its pages", () => {
 
 describe("pre-rendering the teleport route", () => {
   let built: BuiltSnapshot;
+  let printed: string;
 
   beforeAll(async () => {
-    built = await buildSnapshot(project(), surface("teleport"), { platform: "ios", catalogue });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      built = await buildSnapshot(project(), surface("teleport"), { platform: "ios", catalogue });
+      printed = warn.mock.calls.flat().map(String).join("\n");
+    } finally {
+      warn.mockRestore();
+    }
   }, 120_000);
+
+  it("prints no misplaced annotation from a dependency in either build", () => {
+    expect(printed).not.toContain("contains an annotation that Rollup cannot interpret");
+  });
 
   it("renders a page per locale, Stripe product or none, and trial, and nothing for a store product", () => {
     expect(built.warnings).toEqual([]);
