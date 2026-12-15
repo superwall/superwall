@@ -1,7 +1,8 @@
 import { act, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useTranslation } from "../../src/hooks/useTranslation";
 import { PaywallRouter, type Entry, type RouteMap } from "../../src/navigation/index";
-import { createWrapper } from "../helpers";
+import { createWrapper, flush, testConfig, type WrapperProps } from "../helpers";
 
 const BASE = "https://user-content.test/user-content/hl/42";
 const hero = `${BASE}/aaaa.png`;
@@ -65,6 +66,12 @@ const teleportTo = (route: string) => {
     id: "tp_1",
     route,
   };
+};
+
+const inNativeHost = () => {
+  const host = window as typeof window & { webkit?: unknown };
+  host.webkit = { messageHandlers: { paywallMessageHandler: { postMessage: () => undefined } } };
+  return () => delete host.webkit;
 };
 
 const idle = () => act(() => vi.advanceTimersByTime(500));
@@ -268,5 +275,106 @@ describe("a route-asset payload that is not a map", () => {
     mount();
     expect(images).toEqual([]);
     expect(preloaded()).toEqual([]);
+  });
+});
+
+describe("assets that belong to a locale", () => {
+  const pagerEn = `${BASE}/en.jpg`;
+  const pagerDe = `${BASE}/de.jpg`;
+  const pagerFr = `${BASE}/fr.jpg`;
+  const offerDe = `${BASE}/offer-de.jpg`;
+  const offerFr = `${BASE}/offer-fr.jpg`;
+  const LOCALIZED = {
+    index: [
+      { url: hero, as: "image" },
+      { url: pagerEn, as: "image", locale: "en" },
+      { url: pagerDe, as: "image", locale: "de" },
+      { url: pagerFr, as: "image", locale: "fr" },
+    ],
+    offer: [
+      { url: offerDe, as: "image", locale: "de" },
+      { url: offerFr, as: "image", locale: "fr" },
+    ],
+  };
+  const config = {
+    ...testConfig,
+    localization: {
+      defaultLocale: "en",
+      messages: { en: {}, de: {}, fr: {} },
+    },
+  };
+
+  let switchLocale: ((locale: string | undefined) => void) | undefined;
+  const LocaleSwitch = () => {
+    switchLocale = useTranslation().setLocale;
+    return null;
+  };
+
+  const mountIn = (props: WrapperProps) => {
+    const Wrapper = createWrapper({ config, ...props });
+    return render(
+      <Wrapper>
+        <LocaleSwitch />
+        <PaywallRouter routes={routes} />
+      </Wrapper>,
+    );
+  };
+
+  it("warms the active locale's assets and untagged ones, never another locale's", async () => {
+    trackImages();
+    withMap(LOCALIZED);
+    mountIn({});
+    await flush();
+    idle();
+
+    expect(images).toEqual([hero, pagerEn]);
+  });
+
+  it("waits for the native host's state, then warms the device locale's assets", async () => {
+    const leave = inNativeHost();
+    try {
+      trackImages();
+      withMap(LOCALIZED);
+      mountIn({ host: { device: { deviceLocale: "de_DE", deviceLanguageCode: "de" } } });
+
+      expect(images).toEqual([hero]);
+
+      await flush();
+      idle();
+
+      expect(images).toEqual([hero, pagerDe, offerDe]);
+    } finally {
+      leave();
+    }
+  });
+
+  it("warms the new locale's assets after setLocale", async () => {
+    trackImages();
+    withMap(LOCALIZED);
+    mountIn({});
+    await flush();
+    idle();
+
+    act(() => switchLocale?.("fr"));
+
+    expect(images).toEqual([hero, pagerEn, pagerFr]);
+
+    idle();
+
+    expect(images).toEqual([hero, pagerEn, pagerFr, offerFr]);
+  });
+
+  it("warms a locale-tagged asset only once across locale switches", async () => {
+    trackImages();
+    withMap(LOCALIZED);
+    mountIn({});
+    await flush();
+    act(() => switchLocale?.("de"));
+    act(() => switchLocale?.("en"));
+    act(() => switchLocale?.("de"));
+    idle();
+
+    expect(images.filter((url) => url === pagerDe)).toHaveLength(1);
+    expect(images.filter((url) => url === pagerEn)).toHaveLength(1);
   });
 });

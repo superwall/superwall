@@ -17,6 +17,7 @@ export type SnapshotAsset = {
 export type RouteAsset = {
   url: string;
   as: "image" | "video" | "audio" | "font";
+  locale?: string;
 };
 
 export type RouteAssets = Record<string, RouteAsset[]>;
@@ -142,11 +143,34 @@ export const misplacedAssets = (
   ].join("\n");
 };
 
+export const assetLocale = (
+  file: string,
+  superwallDir: string,
+  locales: readonly string[],
+): string | undefined => {
+  if (locales.length === 0 || !inside(superwallDir, file)) return undefined;
+  const segments = path.relative(superwallDir, file).split(path.sep);
+  if (segments.includes("node_modules")) return undefined;
+  const folders = segments.slice(0, -1);
+  const stem = path.basename(file, path.extname(file));
+  const dot = stem.lastIndexOf(".");
+  const candidates = [
+    ...(dot > 0 ? [stem.slice(dot + 1)] : []),
+    ...folders.slice(folders.lastIndexOf(ASSETS_DIR) + 1).toReversed(),
+  ];
+  for (const candidate of candidates) {
+    const match = locales.find((locale) => locale.toLowerCase() === candidate.toLowerCase());
+    if (match !== undefined) return match;
+  }
+  return undefined;
+};
+
 export const collectAssets = (
   root: string,
   superwallDir: string,
   surface: DiscoveredSurface,
   assetBaseUrl: string | undefined,
+  locales: readonly string[],
   onCollected: (collected: CollectedAssets) => void,
   sourcesOf: (file: string) => string[] = () => [],
 ): Plugin => ({
@@ -154,6 +178,7 @@ export const collectAssets = (
   generateBundle(_options, bundle) {
     const bySource = new Map<string, SnapshotAsset>();
     const assets: SnapshotAsset[] = [];
+    const localeOf = new Map<string, string>();
 
     for (const output of Object.values(bundle)) {
       if (output.type !== "asset") continue;
@@ -171,6 +196,11 @@ export const collectAssets = (
       };
       assets.push(asset);
       for (const original of originals) bySource.set(original, asset);
+      const tags = new Set(
+        originals.map((original) => assetLocale(original, superwallDir, locales)),
+      );
+      const [tag] = tags;
+      if (tags.size === 1 && tag !== undefined) localeOf.set(asset.fileName, tag);
     }
 
     const reachable = (entry: string): SnapshotAsset[] => {
@@ -196,7 +226,9 @@ export const collectAssets = (
     const entry = (asset: SnapshotAsset): RouteAsset | undefined => {
       const as = preloadAs(asset.mime);
       if (as === undefined || assetBaseUrl === undefined) return undefined;
-      return { url: `${assetBaseUrl}/${asset.fileName}`, as };
+      const url = `${assetBaseUrl}/${asset.fileName}`;
+      const locale = localeOf.get(asset.fileName);
+      return locale === undefined ? { url, as } : { url, as, locale };
     };
 
     for (const route of surface.routes) {

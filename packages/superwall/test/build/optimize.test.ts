@@ -579,6 +579,7 @@ describe("media alias", () => {
             diagnostics: [],
           },
           undefined,
+          [],
           (value) => {
             collected = value;
           },
@@ -633,6 +634,7 @@ describe("media alias", () => {
             diagnostics: [],
           },
           "https://cdn.test/1",
+          [],
           (value) => {
             collected = value;
           },

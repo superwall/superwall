@@ -187,6 +187,7 @@ export const buildSnapshot = async (
         project.superwallDir,
         surface,
         assetBaseUrl,
+        locales,
         (value) => {
           collected = value;
         },
