@@ -203,3 +203,114 @@ describe("buildApplePayLineItems labels", () => {
     ).toEqual({ label: "Subscribe", amount: 499 });
   });
 });
+
+const OFFER_LENGTHS: ReadonlyArray<{ days: number; period: string }> = [
+  { days: 3, period: "3-Day" },
+  { days: 7, period: "1-Week" },
+  { days: 14, period: "2-Week" },
+  { days: 28, period: "4-Week" },
+  { days: 30, period: "1-Month" },
+  { days: 31, period: "31-Day" },
+  { days: 45, period: "45-Day" },
+  { days: 90, period: "3-Month" },
+  { days: 365, period: "1-Year" },
+  { days: 366, period: "366-Day" },
+  { days: 730, period: "2-Year" },
+];
+
+const yearly: SubscriptionDetails = { ...monthly, amount: 19900, interval: "year" };
+
+describe.each(OFFER_LENGTHS)("a $days-day offer", ({ days, period }) => {
+  const trialEnd = new Date(NOW.getTime() + days * 24 * 60 * 60 * 1000);
+
+  it(`shows a paid intro as one "${period} Intro Offer" price with no trial line`, () => {
+    const details = { ...yearly, trialPeriodDays: days, amountDueNow: 14900 };
+    const config = buildApplePayConfig(details, MANAGE, 14900, NOW);
+    expect(config.recurringPaymentRequest).not.toHaveProperty("trialBilling");
+    expect(config.recurringPaymentRequest?.regularBilling).toMatchObject({
+      amount: 19900,
+      recurringPaymentIntervalUnit: "year",
+      recurringPaymentIntervalCount: 1,
+      recurringPaymentStartDate: trialEnd,
+    });
+    expect(buildApplePayLineItems(details, 14900)).toEqual([
+      { label: `${period} Intro Offer`, amount: 14900 },
+    ]);
+  });
+
+  it(`shows a free trial as one "${period} Free Trial" period ending when billing starts`, () => {
+    const details = { ...yearly, trialPeriodDays: days, amountDueNow: 0 };
+    const config = buildApplePayConfig(details, MANAGE, 0, NOW);
+    expect(config.recurringPaymentRequest?.trialBilling).toEqual({
+      label: `${period} Free Trial`,
+      amount: 0,
+      recurringPaymentIntervalUnit: "day",
+      recurringPaymentIntervalCount: days,
+      recurringPaymentEndDate: trialEnd,
+    });
+    expect(config.recurringPaymentRequest?.regularBilling.recurringPaymentStartDate).toEqual(
+      trialEnd,
+    );
+    expect(buildApplePayLineItems(details, 0)).toBeUndefined();
+  });
+});
+
+describe("intro offers against the regular interval", () => {
+  it("labels a 7-day paid intro on a weekly plan as one week, billed weekly in days", () => {
+    const details: SubscriptionDetails = {
+      ...monthly,
+      interval: "week",
+      trialPeriodDays: 7,
+      amountDueNow: 99,
+    };
+    expect(buildApplePayLineItems(details, 99)).toEqual([
+      { label: "1-Week Intro Offer", amount: 99 },
+    ]);
+    expect(
+      buildApplePayConfig(details, MANAGE, 99, NOW).recurringPaymentRequest?.regularBilling,
+    ).toMatchObject({ recurringPaymentIntervalUnit: "day", recurringPaymentIntervalCount: 7 });
+  });
+
+  it("labels a 30-day paid intro on a monthly plan as one month", () => {
+    expect(
+      buildApplePayLineItems({ ...monthly, trialPeriodDays: 30, amountDueNow: 99 }, 99),
+    ).toEqual([{ label: "1-Month Intro Offer", amount: 99 }]);
+  });
+
+  it("starts regular billing exactly 365 days on when the intro spans a leap day", () => {
+    const leapStart = new Date("2027-12-15T00:00:00.000Z");
+    const config = buildApplePayConfig(
+      { ...yearly, trialPeriodDays: 365, amountDueNow: 14900 },
+      MANAGE,
+      14900,
+      leapStart,
+    );
+    expect(config.recurringPaymentRequest?.regularBilling.recurringPaymentStartDate).toEqual(
+      new Date("2028-12-14T00:00:00.000Z"),
+    );
+  });
+
+  it("keeps a forever coupon on the regular line after a paid intro", () => {
+    const config = buildApplePayConfig(
+      {
+        ...yearly,
+        trialPeriodDays: 365,
+        amountDueNow: 14900,
+        discountedAmount: 15900,
+        discount: { ...discount, duration: "forever" },
+      },
+      MANAGE,
+      14900,
+      NOW,
+    );
+    expect(config.recurringPaymentRequest?.regularBilling.amount).toBe(15900);
+  });
+
+  it("treats a zero-day trial as no trial", () => {
+    const details = { ...monthly, trialPeriodDays: 0 };
+    expect(
+      buildApplePayConfig(details, MANAGE, 499, NOW).recurringPaymentRequest,
+    ).not.toHaveProperty("trialBilling");
+    expect(buildApplePayLineItems(details, 499)).toBeUndefined();
+  });
+});
