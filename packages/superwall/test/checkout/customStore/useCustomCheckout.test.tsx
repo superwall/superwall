@@ -289,6 +289,24 @@ describe("useCustomCheckout", () => {
     ]);
   });
 
+  it("reports a checkout's end once when the page abandons it twice", async () => {
+    routes({ "checkout/custom-store/session": [session] });
+    const { hook, outgoing } = await render();
+    const checkout = await hook().create("monthly", { surface: "store_sheet" });
+    hook().abandon(checkout);
+    hook().abandon(checkout);
+    await flush();
+
+    expect(
+      outgoing.flatMap((message) =>
+        message.event_name === "custom_placement" ? [[message.name, message.params.surface]] : [],
+      ),
+    ).toEqual([
+      ["sw_purchase_start", "store_sheet"],
+      ["sw_purchase_abandon", "store_sheet"],
+    ]);
+  });
+
   it("reports each step of the checkout in its status", async () => {
     // Holds each request open, so every step renders before the next.
     const held: ((answer: unknown) => void)[] = [];

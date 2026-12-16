@@ -94,22 +94,32 @@ const takeAbandonFollowUp = (session: object): string | undefined => {
   return Date.now() - abandon.at <= ABANDON_WINDOW_MS ? `${abandon.productId}_abandon` : undefined;
 };
 
+type ClickSnapshot = { tagged?: string; text?: string };
+
+const snapshotClick = (clicked: Element | undefined): ClickSnapshot => {
+  const tagged = clicked?.closest("[data-surface]")?.getAttribute("data-surface")?.trim();
+  const button = clicked?.closest(BUTTON_SELECTOR);
+  return { tagged: tagged || undefined, text: button ? textOf(button) : undefined };
+};
+
+const resolveFrom = (session: object, explicit: string | undefined, click: ClickSnapshot) => {
+  const trimmed = explicit?.trim();
+  if (trimmed) return { surface: trimmed, surfaceSource: "explicit" } as const;
+  if (click.tagged !== undefined)
+    return { surface: click.tagged, surfaceSource: "data_attribute" } as const;
+  const followUp = takeAbandonFollowUp(session);
+  if (followUp !== undefined)
+    return { surface: followUp, surfaceSource: "abandon_follow_up" } as const;
+  if (click.text !== undefined)
+    return { surface: click.text, surfaceSource: "button_text" } as const;
+  return { surface: currentRoute(session), surfaceSource: "route" } as const;
+};
+
 export const resolveSurface = (
   session: object,
   explicit?: string,
   clicked: Element | undefined = recentClick(),
-): ResolvedSurface => {
-  const trimmed = explicit?.trim();
-  if (trimmed) return { surface: trimmed, surfaceSource: "explicit" };
-  const tagged = clicked?.closest("[data-surface]")?.getAttribute("data-surface")?.trim();
-  if (tagged) return { surface: tagged, surfaceSource: "data_attribute" };
-  const followUp = takeAbandonFollowUp(session);
-  if (followUp !== undefined) return { surface: followUp, surfaceSource: "abandon_follow_up" };
-  const button = clicked?.closest(BUTTON_SELECTOR);
-  const text = button ? textOf(button) : undefined;
-  if (text !== undefined) return { surface: text, surfaceSource: "button_text" };
-  return { surface: currentRoute(session), surfaceSource: "route" };
-};
+): ResolvedSurface => resolveFrom(session, explicit, snapshotClick(clicked));
 
 export const applySurface = (attempt: PurchaseAttempt, resolved: ResolvedSurface) => {
   attempt.surface = resolved.surface;
@@ -117,8 +127,8 @@ export const applySurface = (attempt: PurchaseAttempt, resolved: ResolvedSurface
 };
 
 export const captureSurface = (session: object, explicit?: string) => {
-  const clicked = recentClick();
-  return (): ResolvedSurface => resolveSurface(session, explicit, clicked);
+  const click = snapshotClick(recentClick());
+  return (): ResolvedSurface => resolveFrom(session, explicit, click);
 };
 
 export const stampSurface = (session: object, attempt: PurchaseAttempt, explicit?: string) =>
@@ -191,24 +201,36 @@ export const trackPurchaseSurfaces = (session: SurfaceSession): (() => void) => 
     );
   };
 
-  const post = (
-    event: keyof typeof PURCHASE_PLACEMENTS,
+  const paramsOf = (
     lead: PurchaseAttempt,
     payload: PurchaseEventPayload["start"],
     reason?: string,
-  ) => {
+  ): Record<string, unknown> => {
     if (lead.surface === undefined) stampSurface(session, lead);
-    session.customPlacement(PURCHASE_PLACEMENTS[event], {
+    return {
       surface: lead.surface,
       surface_source: lead.surfaceSource,
       product_id: productIdOf(payload),
       route: currentRoute(session),
       ...(lead.checkout === undefined ? {} : { checkout: lead.checkout }),
       ...(reason === undefined ? {} : { reason }),
-    });
+    };
+  };
+
+  const post = (
+    event: keyof typeof PURCHASE_PLACEMENTS,
+    lead: PurchaseAttempt,
+    payload: PurchaseEventPayload["start"],
+    reason?: string,
+  ) => session.customPlacement(PURCHASE_PLACEMENTS[event], paramsOf(lead, payload, reason));
+
+  const pendingStarts = new Set<() => void>();
+  const flushStarts = () => {
+    for (const report of pendingStarts) report();
   };
 
   const settle = (event: "complete" | "abandon") => (payload: PurchaseEventPayload["start"]) => {
+    flushStarts();
     const lead = attemptFor(event, payload.referenceName, payload.attempt);
     const state = stateOf(lead);
     if (state.ended) return;
@@ -222,15 +244,23 @@ export const trackPurchaseSurfaces = (session: SurfaceSession): (() => void) => 
 
   const unsubscribers = [
     events.on("start", (payload) => {
-      const lead = attemptFor("start", payload.referenceName, payload.attempt);
-      const state = stateOf(lead);
-      if (state.started) return;
-      state.started = true;
-      post("start", lead, payload);
+      const own = attemptFor("start", payload.referenceName, payload.attempt);
+      const params = stateOf(own).started ? undefined : paramsOf(own, payload);
+      const report = () => {
+        if (!pendingStarts.delete(report) || params === undefined) return;
+        const lead = payload.attempt === undefined ? own : leadOf(payload.attempt);
+        const state = stateOf(lead);
+        if (state.started) return;
+        state.started = true;
+        session.customPlacement(PURCHASE_PLACEMENTS.start, params);
+      };
+      pendingStarts.add(report);
+      queueMicrotask(report);
     }),
     events.on("complete", settle("complete")),
     events.on("abandon", settle("abandon")),
     events.on("failure", (payload) => {
+      flushStarts();
       const lead = attemptFor("failure", payload.referenceName, payload.attempt);
       if (stateOf(lead).ended) return;
       const seen = failures.get(lead) ?? new WeakSet<object>();
@@ -242,6 +272,7 @@ export const trackPurchaseSurfaces = (session: SurfaceSession): (() => void) => 
   ];
 
   return () => {
+    flushStarts();
     for (const unsubscribe of unsubscribers) unsubscribe();
   };
 };

@@ -96,7 +96,6 @@ const NAVIGATION_DELAY_MS = 250;
 
 const attempted = (checkout: CustomCheckout) => {
   const attempt = attempts.get(checkout.checkoutContextId);
-  attempts.delete(checkout.checkoutContextId);
   return { referenceName: checkout.product, ...(attempt === undefined ? {} : { attempt }) };
 };
 

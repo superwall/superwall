@@ -6,6 +6,7 @@ import { usePurchase } from "../../src/hooks";
 import { purchaseEventsFor, joinAttempt, type PurchaseAttempt } from "../../src/checkout/events";
 import {
   ABANDON_WINDOW_MS,
+  captureSurface,
   checkoutOfMode,
   CLICK_WINDOW_MS,
   continueAttempt,
@@ -304,6 +305,28 @@ describe("trackPurchaseSurfaces", () => {
     ]);
   });
 
+  it("starts a teleport once when a second call joins it right after its own start", async () => {
+    const session = fakeSession();
+    const stop = trackPurchaseSurfaces(session);
+    const lead: PurchaseAttempt = { surface: "first", surfaceSource: "explicit" };
+    const joiner: PurchaseAttempt = { surface: "second", surfaceSource: "explicit" };
+    const events = purchaseEventsFor(session);
+    events.emit("start", { referenceName: "primary", attempt: lead });
+    await Promise.resolve();
+    events.emit("start", { referenceName: "primary", attempt: joiner });
+    joinAttempt(lead, joiner);
+    await Promise.resolve();
+    events.emit("complete", { referenceName: "primary", attempt: joiner });
+    stop();
+
+    expect(
+      session.customPlacement.mock.calls.map(([name, params]) => [name, params?.surface]),
+    ).toEqual([
+      ["sw_purchase_start", "first"],
+      ["sw_purchase_complete", "first"],
+    ]);
+  });
+
   it("reports a hand-off under the tapped button's surface, starting nothing new", () => {
     const session = fakeSession();
     const stop = trackPurchaseSurfaces(session);
@@ -423,6 +446,23 @@ describe("trackPurchaseSurfaces", () => {
     purchaseEventsFor(session).emit("start", { referenceName: "primary", attempt: {} });
 
     expect(session.customPlacement).not.toHaveBeenCalled();
+  });
+});
+
+describe("captureSurface", () => {
+  it("keeps the button's text from when it was captured", () => {
+    click('<button id="b">Start trial</button>', "#b");
+    const surface = captureSurface({});
+    document.querySelector("#b")!.textContent = "Processing…";
+    expect(surface()).toEqual({ surface: "Start trial", surfaceSource: "button_text" });
+  });
+
+  it("ignores a click made after capture when there was none before", () => {
+    const session = {};
+    recordRoute(session, "plans");
+    const surface = captureSurface(session);
+    click('<button id="b" data-surface="later">Later</button>', "#b");
+    expect(surface()).toEqual({ surface: "plans", surfaceSource: "route" });
   });
 });
 
