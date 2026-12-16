@@ -7,8 +7,10 @@ import { purchaseEventsFor, joinAttempt, type PurchaseAttempt } from "../../src/
 import {
   captureOrigin,
   checkoutOfMode,
+  branchAttempt,
+  cancelOrigin,
   CLICK_WINDOW_MS,
-  continueAttempt,
+  markAbandon,
   currentRoute,
   recordRoute,
   resolveOrigin,
@@ -300,7 +302,13 @@ describe("trackPurchaseOrigins", () => {
     ]);
   });
 
-  it("reports a hand-off under the tapped button's origin, starting nothing new", () => {
+  const placementsWith = (session: ReturnType<typeof fakeSession>, ...keys: string[]) =>
+    session.customPlacement.mock.calls.map(([name, params]) => [
+      name,
+      ...keys.map((key) => params?.[key]),
+    ]);
+
+  it("ends the teleport and starts a hand-off of its own, opened by the teleport's button", async () => {
     const session = fakeSession();
     const stop = trackPurchaseOrigins(session);
     const teleport: PurchaseAttempt = {
@@ -311,44 +319,78 @@ describe("trackPurchaseOrigins", () => {
     const handed: PurchaseAttempt = { origin: "Monthly", originSource: "button_text" };
     const events = purchaseEventsFor(session);
     events.emit("start", { referenceName: "primary", attempt: teleport });
-    continueAttempt(teleport, handed, "teleport_hand_off");
+    await Promise.resolve();
+    branchAttempt(teleport, handed, "teleport_hand_off", "handed_off");
     events.emit("start", { referenceName: "primary", attempt: handed });
     joinAttempt(teleport, handed);
+    await Promise.resolve();
     events.emit("complete", { referenceName: "primary", attempt: handed });
     stop();
 
-    expect(teleport).toMatchObject({
-      origin: "Monthly",
-      originSource: "button_text",
-      checkout: "teleport_hand_off",
-    });
-    expect(
-      session.customPlacement.mock.calls.map(([name, params]) => [
-        name,
-        params?.origin,
-        params?.checkout,
-      ]),
-    ).toEqual([
-      ["sw_purchase_start", "hero", "teleport"],
-      ["sw_purchase_complete", "Monthly", "teleport_hand_off"],
+    expect(placementsWith(session, "origin", "checkout", "opened_by", "abandon_reason")).toEqual([
+      ["sw_purchase_start", "hero", "teleport", undefined, undefined],
+      ["sw_purchase_abandon", "hero", "teleport", undefined, "handed_off"],
+      ["sw_purchase_start", "Monthly", "teleport_hand_off", "hero", undefined],
+      ["sw_purchase_complete", "Monthly", "teleport_hand_off", "hero", undefined],
     ]);
   });
 
-  it("gives a hand-off with no origin of its own the teleport's", () => {
-    const teleport: PurchaseAttempt = { origin: "hero", originSource: "data_attribute" };
-    const handed: PurchaseAttempt = {};
-    continueAttempt(teleport, handed, "teleport_hand_off");
+  it("closes the teleport only once, and not at all if it already ended", async () => {
+    const session = fakeSession();
+    const stop = trackPurchaseOrigins(session);
+    const teleport: PurchaseAttempt = { origin: "hero", checkout: "teleport" };
+    const events = purchaseEventsFor(session);
+    events.emit("start", { referenceName: "primary", attempt: teleport });
+    events.emit("abandon", { referenceName: "primary", attempt: teleport });
+    const late: PurchaseAttempt = { origin: "sw_teleport_pay_in_app", originSource: "framework" };
+    branchAttempt(teleport, late, "teleport_in_app_fallback", "paid_in_app");
+    events.emit("start", { referenceName: "primary", attempt: late });
+    await Promise.resolve();
+    stop();
+
+    expect(placementsWith(session, "origin")).toEqual([
+      ["sw_purchase_start", "hero"],
+      ["sw_purchase_abandon", "hero"],
+      ["sw_purchase_start", "sw_teleport_pay_in_app"],
+    ]);
+  });
+
+  it("leaves a branch with no teleport attempt as its own purchase, opened by nothing", () => {
+    const handed: PurchaseAttempt = { origin: "Monthly", originSource: "button_text" };
+    branchAttempt(undefined, handed, "teleport_hand_off", "handed_off");
     expect(handed).toEqual({
-      origin: "hero",
-      originSource: "data_attribute",
+      origin: "Monthly",
+      originSource: "button_text",
       checkout: "teleport_hand_off",
+      separate: true,
     });
   });
 
-  it("leaves a hand-off with no teleport attempt as its own purchase", () => {
-    const handed: PurchaseAttempt = { origin: "Monthly", originSource: "button_text" };
-    continueAttempt(undefined, handed, "teleport_hand_off");
-    expect(handed).toEqual({ origin: "Monthly", originSource: "button_text" });
+  it("reports the waiting screen's Cancel under its own origin with the reason", () => {
+    const session = fakeSession();
+    const stop = trackPurchaseOrigins(session);
+    const teleport: PurchaseAttempt = { origin: "hero", originSource: "data_attribute" };
+    const events = purchaseEventsFor(session);
+    events.emit("start", { referenceName: "primary", attempt: teleport });
+    cancelOrigin(teleport);
+    events.emit("abandon", { referenceName: "primary", attempt: teleport });
+    stop();
+
+    expect(
+      placementsWith(session, "origin", "origin_source", "opened_by", "abandon_reason"),
+    ).toEqual([
+      ["sw_purchase_start", "hero", "data_attribute", undefined, undefined],
+      ["sw_purchase_abandon", "sw_teleport_cancel", "framework", "hero", "cancel"],
+    ]);
+  });
+
+  it("keeps the first abandon reason and ignores a missing attempt", () => {
+    const attempt: PurchaseAttempt = {};
+    markAbandon(undefined, "expired");
+    cancelOrigin(undefined);
+    markAbandon(attempt, "returned_unpaid");
+    markAbandon(attempt, "expired");
+    expect(attempt).toEqual({ abandonReason: "returned_unpaid" });
   });
 
   it("reports each distinct failure, then the completion that follows it", () => {

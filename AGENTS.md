@@ -265,9 +265,12 @@ The stack, bottom to top — each layer depends only on the one below it:
       `sw_purchase_complete`, `sw_purchase_abandon` or `sw_purchase_fail`
       (one per distinct failure), each with `origin`, `origin_source`,
       `product_id`, `route` (the name `navigation` records beside
-      `page_view`), `checkout` and, on a failure, `reason`. They are keyed by
-      the lead attempt, so a joined teleport reports once, and prefixed `sw_`
-      so a customer's own campaign trigger can't match one. Each entry point
+      `page_view`), `checkout`, `opened_by` when a purchase came off a
+      teleport, `abandon_reason` on a teleport's abandon and, on a failure,
+      `reason`. They are keyed by the lead attempt, so a joined teleport
+      reports once, unless an attempt is `separate` (its own purchase, joined
+      only so the teleport's callbacks see it), and prefixed `sw_` so a
+      customer's own campaign trigger can't match one. Each entry point
       stamps `origin` and `checkout` on the attempt it starts:
       `purchase(product, { origin })`, `<PurchaseButton origin>`,
       `<StripeCheckout origin>` and
@@ -277,13 +280,38 @@ The stack, bottom to top — each layer depends only on the one below it:
       second (a capture-phase listener), the clicked button's text or
       `aria-label`, then the route; nothing guesses an abandon follow-up,
       since a win-back offer's own product already tells it apart. The
-      framework's own purchases carry fixed ones (`express_checkout`). A
-      teleport's in-app fallback (the waiting screen's pay-in-app button)
-      keeps the teleport's origin with `checkout: teleport_in_app_fallback`;
-      a store purchase tapped while a teleport waits joins it
-      (`continueAttempt`) and reports the tapped button's origin with
-      `checkout: teleport_hand_off`, so the teleport's end names the button
-      that converted. Submission is reported by
+      waiting screen's Pay in app and a store purchase tapped while a
+      teleport waits are purchases of their own (`branchAttempt`): the
+      tracker ends the teleport with an abandon first (`close`), then
+      reports the new purchase's start and end with `opened_by` set to the
+      teleport's origin. Cancel rewrites the teleport's own origin
+      (`cancelOrigin`); Continue reopens the same purchase and changes
+      nothing. Every path, as the docs list it (`—` is absent):
+
+      | Path                                             | `origin`                     | `checkout`                 | `opened_by`       | `abandon_reason`  |
+      | ------------------------------------------------ | ---------------------------- | -------------------------- | ----------------- | ----------------- |
+      | Store product (`purchase()`)                     | resolved                     | `store`                    | —                 | —                 |
+      | Custom store product through `purchase()`        | no placements                |                            |                   |                   |
+      | Stripe sheet                                     | resolved                     | `sheet`                    | —                 | —                 |
+      | Apple Pay                                        | resolved                     | `apple_pay`                | —                 | —                 |
+      | Hosted checkout                                  | resolved                     | `hosted`                   | —                 | —                 |
+      | `<StripeCheckout>` form submit                   | resolved, button before form | `elements`                 | —                 | —                 |
+      | Express wallet in `<StripeCheckout>`             | `express_checkout`           | `elements`                 | —                 | —                 |
+      | `useCustomCheckout()`                            | resolved                     | `custom_store`             | —                 | —                 |
+      | Teleport (start, complete, fail)                 | resolved                     | `teleport`                 | —                 | —                 |
+      | Waiting screen Continue                          | the teleport's               | `teleport`                 | —                 | —                 |
+      | Waiting screen Cancel                            | `sw_teleport_cancel`         | `teleport`                 | teleport's origin | `cancel`          |
+      | Back unpaid after the grace                      | the teleport's               | `teleport`                 | —                 | `returned_unpaid` |
+      | Teleport expired or timed out                    | the teleport's               | `teleport`                 | —                 | `expired`         |
+      | Replaced by another route's teleport             | the teleport's               | `teleport`                 | —                 | `replaced`        |
+      | Trial offer changed and couldn't move            | the teleport's               | `teleport`                 | —                 | `offer_changed`   |
+      | Pay in app: the teleport's abandon               | the teleport's               | `teleport`                 | —                 | `paid_in_app`     |
+      | Pay in app: its own purchase                     | `sw_teleport_pay_in_app`     | `teleport_in_app_fallback` | teleport's origin | —                 |
+      | Buy button while waiting: the teleport's abandon | the teleport's               | `teleport`                 | —                 | `handed_off`      |
+      | Buy button while waiting: its own purchase       | tapped button's              | `teleport_hand_off`        | teleport's origin | —                 |
+      | Studio: back to the app or paywall closed        | the teleport's               | `teleport`                 | —                 | `returned_unpaid` |
+
+      Submission is reported by
       the sheet or wallet the purchase opened, never matched by product. A teleport page's `returnToApp()` after a failed
       payment adds `reason=failed` to the return link, and leaves the app the
       failure and any `returnToApp({ data })` in the teleport's session
@@ -294,6 +322,7 @@ The stack, bottom to top — each layer depends only on the one below it:
       trip's is ignored): the page's failure wins over the backend's, and `data` shows
       as `useTeleport().data` and `onReturnData`. A teleport that has
       completed refuses the write, so nothing is left after a purchase.
+
     - `session/` is where a checkout session comes from: `index.ts`
       (`createCheckoutSessions` — asks the backend, dedupes in-flight requests,
       applies a promotion code to what it creates), `cache.ts` (its own cache,

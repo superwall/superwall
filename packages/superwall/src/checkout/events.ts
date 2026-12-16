@@ -1,6 +1,10 @@
 import type { CheckoutFailure } from "./failure";
-import type { SuperwallProduct, SuperwallPurchaseFailure } from "@superwall/runtime";
-import type { PurchaseCheckout, PurchaseOriginSource } from "./origin";
+import type {
+  SuperwallProduct,
+  SuperwallPurchaseFailure,
+  SuperwallPurchaseResult,
+} from "@superwall/runtime";
+import type { AbandonReason, PurchaseCheckout, PurchaseOriginSource } from "./origin";
 import type { EmbeddedCheckoutSession, PaymentSession } from "./types";
 
 export type CheckoutEventType =
@@ -63,6 +67,10 @@ export type PurchaseAttempt = {
   origin?: string;
   originSource?: PurchaseOriginSource;
   checkout?: PurchaseCheckout;
+  openedBy?: string;
+  abandonReason?: AbandonReason;
+  separate?: boolean;
+  closes?: PurchaseAttempt;
 };
 
 export const leadOf = (attempt: PurchaseAttempt): PurchaseAttempt => attempt.lead ?? attempt;
@@ -179,4 +187,19 @@ export const subscribeWebFailure = (paywall: object, listener: () => void) => {
   return () => {
     listeners.delete(listener);
   };
+};
+
+export const emitStoreResult = (
+  paywall: object,
+  result: SuperwallPurchaseResult,
+  attempt: PurchaseAttempt,
+) => {
+  const events = purchaseEventsFor(paywall);
+  const { product } = result;
+  const referenceName = product.reference;
+  if (result.status === "completed") events.emit("complete", { referenceName, attempt, product });
+  else if (result.status === "abandoned")
+    events.emit("abandon", { referenceName, attempt, product });
+  else
+    events.emit("failure", { referenceName, attempt, product, failure: { reason: result.reason } });
 };

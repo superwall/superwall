@@ -37,7 +37,6 @@ export type TeleportEvent = "open" | "return" | "cancel" | "complete" | "data";
 export type HandedOff = {
   reference: string;
   result: Promise<{ status: PurchaseOutcome }>;
-  reported?: boolean;
 };
 
 export type TeleportOutcome = PurchaseOutcome | HandedOff;

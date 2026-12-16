@@ -24,6 +24,7 @@ import {
 } from "../checkout/flow";
 import { unknownFailure, type CheckoutFailure } from "../checkout/failure";
 import {
+  emitStoreResult,
   purchaseEventsFor,
   leadOf,
   reportWebFailure,
@@ -165,21 +166,6 @@ const reportStorePurchase = (
   });
 };
 
-const emitStoreResult = (
-  paywall: object,
-  result: SuperwallPurchaseResult,
-  attempt: PurchaseAttempt,
-) => {
-  const events = purchaseEventsFor(paywall);
-  const { product } = result;
-  const referenceName = product.reference;
-  if (result.status === "completed") events.emit("complete", { referenceName, attempt, product });
-  else if (result.status === "abandoned")
-    events.emit("abandon", { referenceName, attempt, product });
-  else
-    events.emit("failure", { referenceName, attempt, product, failure: { reason: result.reason } });
-};
-
 /**
  * Buy a product. Store products go to the native SDK; a Stripe product is
  * always bought on the web. With `checkout: "sheet"` it opens Stripe's
@@ -255,7 +241,6 @@ export const usePurchase = <
           const result = (await outcome.result) as SuperwallPurchaseResult<
             SuperwallProduct<TVariables>
           >;
-          if (!outcome.reported && first) emitStoreResult(session, result, lead);
           const sold = session.getSnapshot().productsByReference[outcome.reference];
           return { ...result, product: sold ?? product } as PurchaseResult<TVariables>;
         }
