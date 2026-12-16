@@ -309,16 +309,21 @@ export const createApplePay = (options: ApplePayOptions): ApplePay => {
       }
 
       const details = quote.subscriptionDetails;
-      const displayItems = buildApplePayLineItems(details);
+      const dueNow = totalAmountOf(quote);
+      const displayItems = buildApplePayLineItems(details, dueNow);
       const paymentRequest = stripe.paymentRequest({
         country: (quote.stripeAccountCountryCode || "US").toUpperCase(),
         currency: details.currency.toLowerCase(),
-        total: { label: details.productName || "Subscribe", amount: totalAmountOf(quote) },
+        total: { label: details.productName || "Subscribe", amount: dueNow },
         ...(displayItems ? { displayItems } : {}),
         requestPayerName: true,
         requestPayerEmail: true,
         disableWallets: ["googlePay", "link", "browserCard"],
-        applePay: buildApplePayConfig(details, quote.managementUrl || defaultManagementUrl()),
+        applePay: buildApplePayConfig(
+          details,
+          quote.managementUrl || defaultManagementUrl(),
+          dueNow,
+        ),
       });
 
       const ready: Prepared = {
