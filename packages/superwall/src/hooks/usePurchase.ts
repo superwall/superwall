@@ -37,6 +37,7 @@ import { useAttributionRefresh } from "../checkout/hooks/useAttributionRefresh";
 import { useAutoPrefetch } from "../checkout/hooks/useAutoPrefetch";
 import { useIdentityRefresh } from "../checkout/hooks/useIdentityRefresh";
 import { checkoutModeFor } from "../checkout/host/sdk";
+import { stampSurface } from "../checkout/surface";
 import { prepaidCardsFromFragment } from "../checkout/teleport/boot";
 import { configuredTeleportFor } from "../checkout/teleport/flow";
 import { flowQuery } from "../checkout/teleport/teleporter";
@@ -113,7 +114,16 @@ export type UsePurchaseOptions<TProduct extends SuperwallProduct = SuperwallProd
  * purchase, beside any passed to `usePurchase`.
  */
 export type PurchaseOptions<TProduct extends SuperwallProduct = SuperwallProduct> =
-  SuperwallPurchaseOptions & PurchaseCallbacks<TProduct>;
+  SuperwallPurchaseOptions &
+    PurchaseCallbacks<TProduct> & {
+      /**
+       * Where on the paywall the purchase started, such as `"hero_cta"`, sent as `surface`
+       * on the `sw_purchase_*` placements. Defaults to the clicked element's nearest
+       * `data-surface`, then `<productId>_abandon` within two minutes of an abandoned
+       * purchase, then the clicked button's text, then the route's name.
+       */
+      surface?: string;
+    };
 
 export type PurchaseResult<TVariables extends SuperwallProductVariables> =
   | SuperwallPurchaseResult<SuperwallProduct<TVariables>>
@@ -229,6 +239,7 @@ export const usePurchase = <
         teleporter.available()
       ) {
         const events = purchaseEventsFor(session);
+        attempt.checkout = "teleport";
         events.emit("start", { referenceName: reference, attempt });
         const outcome = await teleporter.begin({
           productReference: reference,
@@ -311,6 +322,8 @@ export const usePurchase = <
         return { status: "failed", product };
       }
       const bought = product ?? (typeof input === "string" ? undefined : input);
+      attempt.checkout =
+        bought && isCustomStoreProductIdentifier(bought.productId) ? "custom_store" : "store";
       const store = () =>
         bought && isCustomStoreProductIdentifier(bought.productId)
           ? session.purchase(input, purchaseOptions)
@@ -334,10 +347,11 @@ export const usePurchase = <
       input: ProductReference | SuperwallProduct<TVariables>,
       withCallbacks?: PurchaseOptions<SuperwallProduct<TVariables>>,
     ): Promise<PurchaseResult<TVariables>> => {
-      const { onStart, onSubmit, onComplete, onAbandon, onFailure, ...purchaseOptions } =
+      const { onStart, onSubmit, onComplete, onAbandon, onFailure, surface, ...purchaseOptions } =
         withCallbacks ?? {};
       const own = { onStart, onSubmit, onComplete, onAbandon, onFailure };
       const attempt: PurchaseAttempt = {};
+      stampSurface(session, attempt, surface);
       const stop = listenToPurchases(session, () => own, attempt);
       try {
         return await buy(input, purchaseOptions, attempt);

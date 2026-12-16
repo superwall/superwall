@@ -1,4 +1,4 @@
-import type { SuperwallProduct } from "@superwall/runtime";
+import { productIdFor, type SuperwallConfig, type SuperwallProduct } from "@superwall/runtime";
 import {
   leadOf,
   purchaseEventsFor,
@@ -22,6 +22,7 @@ export type PurchaseCheckout =
   | "hosted"
   | "elements"
   | "teleport"
+  | "teleport_in_app_fallback"
   | "custom_store";
 
 export type ResolvedSurface = { surface: string; surfaceSource: PurchaseSurfaceSource };
@@ -41,6 +42,7 @@ const FALLBACK_ROUTE = "paywall";
 type SurfaceSession = {
   getSnapshot: () => {
     productsByReference: Readonly<Record<string, Pick<SuperwallProduct, "productId"> | undefined>>;
+    config?: Pick<SuperwallConfig, "products">;
   };
   customPlacement: (name: string, params?: Record<string, unknown>) => void;
 };
@@ -91,10 +93,13 @@ const takeAbandonFollowUp = (session: object): string | undefined => {
   return Date.now() - abandon.at <= ABANDON_WINDOW_MS ? `${abandon.productId}_abandon` : undefined;
 };
 
-export const resolveSurface = (session: object, explicit?: string): ResolvedSurface => {
+export const resolveSurface = (
+  session: object,
+  explicit?: string,
+  clicked: Element | undefined = recentClick(),
+): ResolvedSurface => {
   const trimmed = explicit?.trim();
   if (trimmed) return { surface: trimmed, surfaceSource: "explicit" };
-  const clicked = recentClick();
   const tagged = clicked?.closest("[data-surface]")?.getAttribute("data-surface")?.trim();
   if (tagged) return { surface: tagged, surfaceSource: "data_attribute" };
   const followUp = takeAbandonFollowUp(session);
@@ -105,24 +110,59 @@ export const resolveSurface = (session: object, explicit?: string): ResolvedSurf
   return { surface: currentRoute(session), surfaceSource: "route" };
 };
 
-export const stampSurface = (
-  session: object,
-  attempt: PurchaseAttempt,
-  explicit?: string,
-  source?: PurchaseSurfaceSource,
-) => {
-  const { surface, surfaceSource } = resolveSurface(session, explicit);
-  attempt.surface = surface;
-  attempt.surfaceSource = explicit?.trim() && source !== undefined ? source : surfaceSource;
+export const applySurface = (attempt: PurchaseAttempt, resolved: ResolvedSurface) => {
+  attempt.surface = resolved.surface;
+  attempt.surfaceSource = resolved.surfaceSource;
+};
+
+export const captureSurface = (session: object, explicit?: string) => {
+  const clicked = recentClick();
+  return (): ResolvedSurface => resolveSurface(session, explicit, clicked);
+};
+
+export const stampSurface = (session: object, attempt: PurchaseAttempt, explicit?: string) =>
+  applySurface(attempt, resolveSurface(session, explicit));
+
+export const FRAMEWORK_SURFACES = {
+  express: "express_checkout",
+} as const;
+
+export const checkoutOfMode = (mode: string): PurchaseCheckout => {
+  if (mode === "applePay") return "apple_pay";
+  if (mode === "external") return "hosted";
+  return "sheet";
 };
 
 type Tracked = { started?: boolean; ended?: boolean };
+
+const tracked = new WeakMap<PurchaseAttempt, Tracked>();
+
+const stateOf = (lead: PurchaseAttempt): Tracked => {
+  const existing = tracked.get(lead);
+  if (existing !== undefined) return existing;
+  const created: Tracked = {};
+  tracked.set(lead, created);
+  return created;
+};
+
+export const continueAttempt = (
+  from: PurchaseAttempt | undefined,
+  to: PurchaseAttempt,
+  checkout: PurchaseCheckout,
+) => {
+  if (from === undefined) return;
+  const lead = leadOf(from);
+  lead.checkout = checkout;
+  if (lead.surface !== undefined) to.surface = lead.surface;
+  if (lead.surfaceSource !== undefined) to.surfaceSource = lead.surfaceSource;
+  to.checkout = checkout;
+  tracked.set(to, stateOf(lead));
+};
 
 export const trackPurchaseSurfaces = (session: SurfaceSession): (() => void) => {
   installClickCapture();
   const events = purchaseEventsFor(session);
   const unattributed = new Map<string, PurchaseAttempt>();
-  const tracked = new WeakMap<PurchaseAttempt, Tracked>();
   const failures = new WeakMap<PurchaseAttempt, WeakSet<object>>();
 
   const attemptFor = (event: PurchaseEvent, referenceName: string, given?: PurchaseAttempt) => {
@@ -134,10 +174,16 @@ export const trackPurchaseSurfaces = (session: SurfaceSession): (() => void) => 
     return fresh;
   };
 
-  const productIdOf = ({ referenceName, product }: PurchaseEventPayload["start"]) =>
-    product?.productId ??
-    session.getSnapshot().productsByReference[referenceName]?.productId ??
-    referenceName;
+  const productIdOf = ({ referenceName, product }: PurchaseEventPayload["start"]) => {
+    const snapshot = session.getSnapshot();
+    const slot = snapshot.config?.products?.[referenceName];
+    return (
+      product?.productId ??
+      snapshot.productsByReference[referenceName]?.productId ??
+      (slot === undefined ? undefined : productIdFor(slot)) ??
+      referenceName
+    );
+  };
 
   const post = (
     event: keyof typeof PURCHASE_PLACEMENTS,
@@ -154,14 +200,6 @@ export const trackPurchaseSurfaces = (session: SurfaceSession): (() => void) => 
       ...(lead.checkout === undefined ? {} : { checkout: lead.checkout }),
       ...(reason === undefined ? {} : { reason }),
     });
-  };
-
-  const stateOf = (lead: PurchaseAttempt): Tracked => {
-    const existing = tracked.get(lead);
-    if (existing !== undefined) return existing;
-    const created: Tracked = {};
-    tracked.set(lead, created);
-    return created;
   };
 
   const settle = (event: "complete" | "abandon") => (payload: PurchaseEventPayload["start"]) => {

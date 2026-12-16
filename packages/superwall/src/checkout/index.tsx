@@ -44,6 +44,7 @@ export type {
 export { useCheckout } from "./form/useCheckout";
 export type {
   CheckoutAmounts,
+  CheckoutSubmitOptions,
   CheckoutSubmitResult,
   CheckoutUnavailableReason,
   UseCheckoutResult,
@@ -53,6 +54,7 @@ export { PurchaseButton } from "./form/PurchaseButton";
 export { useCustomCheckout } from "./customStore/useCustomCheckout";
 export type {
   CompleteOptions,
+  CreateOptions,
   CustomCheckout,
   CustomCheckoutResult,
   CustomCheckoutStatus,

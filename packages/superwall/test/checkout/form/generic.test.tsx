@@ -64,6 +64,28 @@ describe("the store-agnostic checkout API", () => {
     });
   }
 
+  it("passes the button's surface to the form's submit, and nothing without one", () => {
+    const value = formState();
+    render(
+      <OtherStoreForm value={value}>
+        <PurchaseButton surface="hero_cta">Pay</PurchaseButton>
+        <PurchaseButton>Plain</PurchaseButton>
+      </OtherStoreForm>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Pay" }));
+    fireEvent.click(screen.getByRole("button", { name: "Plain" }));
+    expect(vi.mocked(value.submit).mock.calls).toEqual([[{ surface: "hero_cta" }], []]);
+  });
+
+  it("keeps the surface prop off the rendered button", () => {
+    render(
+      <OtherStoreForm value={formState()}>
+        <PurchaseButton surface="hero_cta">Pay</PurchaseButton>
+      </OtherStoreForm>,
+    );
+    expect(screen.getByRole("button", { name: "Pay" }).hasAttribute("surface")).toBe(false);
+  });
+
   it("lets the button's own onClick stop the payment", () => {
     const value = formState();
     render(

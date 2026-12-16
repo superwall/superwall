@@ -6,13 +6,16 @@ import { usePurchase } from "../../src/hooks";
 import { purchaseEventsFor, joinAttempt, type PurchaseAttempt } from "../../src/checkout/events";
 import {
   ABANDON_WINDOW_MS,
+  checkoutOfMode,
   CLICK_WINDOW_MS,
+  continueAttempt,
   currentRoute,
   recordRoute,
   resolveSurface,
   stampSurface,
   trackPurchaseSurfaces,
 } from "../../src/checkout/surface";
+import type { TOutgoingMessage } from "@superwall/runtime";
 import { createHost, flush, testConfig, type HostProps } from "../helpers";
 
 let now = 1_000_000_000;
@@ -38,14 +41,18 @@ const placementsOf = (calls: { kind: string }[]) =>
   );
 
 const renderPurchase = (host: HostProps = {}) => {
-  const { transport, delegate } = createHost(host);
+  const outgoing: TOutgoingMessage[] = [];
+  const { transport, delegate } = createHost({
+    ...host,
+    onOutgoing: (message) => outgoing.push(message),
+  });
   const wrapper = ({ children }: React.PropsWithChildren) => (
     <SuperwallProvider config={testConfig} transport={transport}>
       {children}
     </SuperwallProvider>
   );
   const rendered = renderHook(() => usePurchase(), { wrapper });
-  return { ...rendered, placements: () => placementsOf(delegate.calls) };
+  return { ...rendered, outgoing, placements: () => placementsOf(delegate.calls) };
 };
 
 const click = (html: string, selector: string) => {
@@ -76,6 +83,7 @@ describe("purchase surface placements", () => {
           surface_source: "route",
           product_id: "pro_3999_year",
           route: "paywall",
+          checkout: "store",
         },
       },
       {
@@ -86,8 +94,49 @@ describe("purchase surface placements", () => {
           surface_source: "route",
           product_id: "pro_3999_year",
           route: "paywall",
+          checkout: "store",
         },
       },
+    ]);
+  });
+
+  it("names a purchase() call's surface over anything clicked, and keeps it off the SDK's purchase", async () => {
+    const { result, placements, outgoing } = renderPurchase();
+    await flush();
+    click('<div data-surface="banner"><button id="b">Go</button></div>', "#b");
+    await act(async () => {
+      await result.current.purchase("primary", { surface: " hero_cta " });
+    });
+
+    expect(placements().map((placement) => placement.params)).toEqual([
+      expect.objectContaining({ surface: "hero_cta", surface_source: "explicit" }),
+      expect.objectContaining({ surface: "hero_cta", surface_source: "explicit" }),
+    ]);
+    const purchase = outgoing.find((message) => message.event_name === "purchase");
+    expect(purchase).toBeDefined();
+    expect(JSON.stringify(purchase)).not.toContain("hero_cta");
+  });
+
+  it("resolves the surface when purchase() is called, not when the store answers", async () => {
+    let answer: ((outcome: "completed") => void) | undefined;
+    const { result, placements } = renderPurchase({
+      purchase: () => new Promise((resolve) => (answer = resolve)),
+    });
+    await flush();
+    click("<button id='b'>Subscribe</button>", "#b");
+    let pending: Promise<unknown> | undefined;
+    act(() => {
+      pending = result.current.purchase("primary");
+    });
+    advance(CLICK_WINDOW_MS * 5);
+    await act(async () => {
+      answer?.("completed");
+      await pending;
+    });
+
+    expect(placements().map((placement) => placement.params.surface)).toEqual([
+      "Subscribe",
+      "Subscribe",
     ]);
   });
 
@@ -255,6 +304,42 @@ describe("trackPurchaseSurfaces", () => {
     ]);
   });
 
+  it("carries a teleport's surface onto the purchase it hands off, starting nothing new", () => {
+    const session = fakeSession();
+    const stop = trackPurchaseSurfaces(session);
+    const teleport: PurchaseAttempt = {
+      surface: "hero",
+      surfaceSource: "data_attribute",
+      checkout: "teleport",
+    };
+    const handed: PurchaseAttempt = { surface: "Monthly", surfaceSource: "button_text" };
+    const events = purchaseEventsFor(session);
+    events.emit("start", { referenceName: "primary", attempt: teleport });
+    continueAttempt(teleport, handed, "store");
+    events.emit("start", { referenceName: "primary", attempt: handed });
+    joinAttempt(teleport, handed);
+    events.emit("complete", { referenceName: "primary", attempt: handed });
+    stop();
+
+    expect(handed).toMatchObject({ surface: "hero", surfaceSource: "data_attribute" });
+    expect(
+      session.customPlacement.mock.calls.map(([name, params]) => [
+        name,
+        params?.surface,
+        params?.checkout,
+      ]),
+    ).toEqual([
+      ["sw_purchase_start", "hero", "teleport"],
+      ["sw_purchase_complete", "hero", "store"],
+    ]);
+  });
+
+  it("leaves a hand-off with no teleport attempt as its own purchase", () => {
+    const handed: PurchaseAttempt = { surface: "Monthly", surfaceSource: "button_text" };
+    continueAttempt(undefined, handed, "store");
+    expect(handed).toEqual({ surface: "Monthly", surfaceSource: "button_text" });
+  });
+
   it("reports each distinct failure, then the completion that follows it", () => {
     const session = fakeSession();
     const stop = trackPurchaseSurfaces(session);
@@ -326,6 +411,15 @@ describe("trackPurchaseSurfaces", () => {
   });
 });
 
+describe("checkoutOfMode", () => {
+  it("names the wallet, the hosted page and the sheet", () => {
+    expect(checkoutOfMode("applePay")).toBe("apple_pay");
+    expect(checkoutOfMode("external")).toBe("hosted");
+    expect(checkoutOfMode("sheet")).toBe("sheet");
+    expect(checkoutOfMode("elements")).toBe("sheet");
+  });
+});
+
 describe("resolveSurface", () => {
   it("prefers a trimmed explicit surface", () => {
     expect(resolveSurface({}, "  hero ")).toEqual({ surface: "hero", surfaceSource: "explicit" });
@@ -353,10 +447,7 @@ describe("resolveSurface", () => {
     expect(currentRoute({})).toBe("paywall");
   });
 
-  it("stamps a framework surface with its own source", () => {
-    const attempt: PurchaseAttempt = {};
-    stampSurface({}, attempt, "apple_pay", "framework");
-    expect(attempt).toEqual({ surface: "apple_pay", surfaceSource: "framework" });
+  it("stamps an explicit surface onto the attempt", () => {
     const plain: PurchaseAttempt = {};
     stampSurface({}, plain, "hero");
     expect(plain).toEqual({ surface: "hero", surfaceSource: "explicit" });
