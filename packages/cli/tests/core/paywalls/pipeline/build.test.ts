@@ -288,6 +288,41 @@ test("the step line counts the teleport pages a build made", async () => {
   assert.match(steps[0]!, /1 teleport page\b/);
 });
 
+test("the build says how much it optimized, and nothing when no asset needed it", async () => {
+  for (const [optimized, expected] of [
+    [[{ before: 4 * 1024 * 1024, after: 512 * 1024 }], ["Optimized 1 asset · 4.0 MB → 512.0 kB"]],
+    [[], []],
+    [undefined, []],
+  ] as const) {
+    const project = scaffold(["pro"]);
+    const out = fs.mkdtempSync(path.join(os.tmpdir(), "superwall-build-out-"));
+    dirs.push(out);
+    const base = frameworkFor(project, []);
+    const steps: string[] = [];
+    const { context } = contextFor();
+    const render = context.output.render.bind(context.output);
+    context.output.render = (event) => {
+      if (event.kind === "step") steps.push(event.text);
+      render(event);
+    };
+    await runBuildPipeline(context, {
+      dir: project.root,
+      out,
+      load: async () => ({
+        ...base,
+        buildSnapshot: async (...args) => ({
+          ...(await base.buildSnapshot(...args)),
+          optimized: optimized?.map((asset) => ({ ...asset, source: "assets/hero.jpg" })),
+        }),
+      }),
+    });
+    assert.deepEqual(
+      steps.slice(1).map((step) => step.replace(/\u001b\[[0-9;]*m/g, "")),
+      expected,
+    );
+  }
+});
+
 test("a platform-neutral build of a teleporting paywall says how to build its teleport pages", async () => {
   const project = scaffold(["pro"]);
   const out = fs.mkdtempSync(path.join(os.tmpdir(), "superwall-build-out-"));

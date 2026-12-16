@@ -6,6 +6,16 @@ export const kb = (bytes: number) => `${(bytes / 1024).toFixed(1)} kB`;
 export const weight = (bytes: number) =>
   bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : kb(bytes);
 
+export const optimizedSummary = (
+  optimized: readonly { before: number; after: number }[] | undefined,
+): string | undefined => {
+  if (optimized === undefined || optimized.length === 0) return undefined;
+  const before = optimized.reduce((total, asset) => total + asset.before, 0);
+  const after = optimized.reduce((total, asset) => total + asset.after, 0);
+  const noun = optimized.length === 1 ? "asset" : "assets";
+  return `Optimized ${optimized.length} ${noun} ${pc.dim(`· ${weight(before)} → ${weight(after)}`)}`;
+};
+
 const SHORT_SHA = 7;
 
 const shortSha = (sha: string | undefined): string | undefined =>

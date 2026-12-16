@@ -57,6 +57,7 @@ import { ui } from "@/ui";
 import {
   BIND_VERB,
   kb,
+  optimizedSummary,
   pendingPromoteWarning,
   pushedLine,
   renamedLine,
@@ -466,13 +467,8 @@ async function pushVersion(
       : `Built ${pc.dim(`${kb(build.bytes)} · ${build.snapshotId.slice(0, 8)}`)}`,
   );
 
-  const optimized = build.optimized ?? [];
-  if (optimized.length > 0) {
-    const before = optimized.reduce((total, asset) => total + asset.before, 0);
-    const after = optimized.reduce((total, asset) => total + asset.after, 0);
-    const noun = optimized.length === 1 ? "asset" : "assets";
-    lines.push(`Optimized ${optimized.length} ${noun} ${pc.dim(`· ${weight(before)} → ${weight(after)}`)}`);
-  }
+  const optimized = optimizedSummary(build.optimized);
+  if (optimized !== undefined) lines.push(optimized);
 
   const teleportPages = build.teleportPages ?? [];
   if (teleportPages.length > 0) {
