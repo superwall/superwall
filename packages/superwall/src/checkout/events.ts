@@ -1,5 +1,6 @@
 import type { CheckoutFailure } from "./failure";
 import type { SuperwallProduct, SuperwallPurchaseFailure } from "@superwall/runtime";
+import type { PurchaseCheckout, PurchaseSurfaceSource } from "./surface";
 import type { EmbeddedCheckoutSession, PaymentSession } from "./types";
 
 export type CheckoutEventType =
@@ -59,6 +60,9 @@ export type PurchaseAttempt = {
   failure?: CheckoutFailure;
   settled?: boolean;
   reference?: string;
+  surface?: string;
+  surfaceSource?: PurchaseSurfaceSource;
+  checkout?: PurchaseCheckout;
 };
 
 export const leadOf = (attempt: PurchaseAttempt): PurchaseAttempt => attempt.lead ?? attempt;

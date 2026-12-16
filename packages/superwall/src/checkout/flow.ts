@@ -33,6 +33,7 @@ import { presentingPlacement } from "./host/init";
 import { hostOf } from "../host";
 import { bindsEntitlement } from "./host/surface";
 import { startLoading, stopLoading } from "./loading";
+import { checkoutOfMode, type PurchaseCheckout } from "./surface";
 import {
   claimCustomStoreCheckout,
   requestCustomStoreSession,
@@ -593,15 +594,21 @@ export const openEmbeddedSheet = (
     checkoutEvents.dispatch("SESSION_CREATED", embedded);
   });
 
-type PurchaseReport = { onFailure: (failure: CheckoutFailure) => void; onSubmit: () => void };
+type PurchaseReport = {
+  onFailure: (failure: CheckoutFailure) => void;
+  onSubmit: () => void;
+  paidWith: (checkout: PurchaseCheckout) => void;
+};
 
 const trackWebPurchase = async (
   paywall: PaywallSession,
   referenceName: string,
   attempt: PurchaseAttempt | undefined,
+  checkout: PurchaseCheckout,
   run: (report: PurchaseReport) => Promise<WebPurchaseOutcome>,
 ): Promise<WebPurchaseOutcome> => {
   clearWebFailure(paywall);
+  if (attempt !== undefined) attempt.checkout = checkout;
   const events = purchaseEventsFor(paywall);
   events.emit("start", { referenceName, attempt });
   const reported = new Set<CheckoutFailure>();
@@ -612,6 +619,9 @@ const trackWebPurchase = async (
   const outcome = await run({
     onFailure: reportFailure,
     onSubmit: () => events.emit("submit", { referenceName, attempt }),
+    paidWith: (paid) => {
+      if (attempt !== undefined) attempt.checkout = paid;
+    },
   });
   if (outcome.status === "failed") {
     if (!reported.has(outcome.failure)) reportFailure(outcome.failure);
@@ -629,8 +639,12 @@ export const purchaseOnWeb = (
   options: WebPurchaseOptions = {},
   attempt?: PurchaseAttempt,
 ): Promise<WebPurchaseOutcome> =>
-  trackWebPurchase(paywall, referenceName, attempt, (report) =>
-    runWebPurchase(paywall, referenceName, requested, options, report),
+  trackWebPurchase(
+    paywall,
+    referenceName,
+    attempt,
+    checkoutOfMode(checkoutModeFor(paywall.getSnapshot(), requested)),
+    (report) => runWebPurchase(paywall, referenceName, requested, options, report),
   );
 
 export type { CollectedPayment };
@@ -648,7 +662,7 @@ export const purchaseWithElements = (
   options: WebPurchaseOptions = {},
   attempt?: PurchaseAttempt,
 ): Promise<WebPurchaseOutcome> =>
-  trackWebPurchase(paywall, referenceName, attempt, async (report) => {
+  trackWebPurchase(paywall, referenceName, attempt, "elements", async (report) => {
     const elements = elementsFor(paywall);
     const state = elements.quoteOf(referenceName);
     if (state.status !== "ready") return { status: "failed", failure: unknownFailure() };
@@ -704,6 +718,7 @@ const runWebPurchase = async (
           });
 
     if (paymentUiEnabled && result.directive === "embedded") {
+      report.paidWith("sheet");
       return await openEmbeddedSheet(
         result,
         { paywall, referenceName, tappedAt },
@@ -711,8 +726,10 @@ const runWebPurchase = async (
         report.onSubmit,
       );
     }
-    if (result.directive === "redirect")
+    if (result.directive === "redirect") {
+      report.paidWith("hosted");
       return await openHostedCheckout(paywall, result, report.onFailure);
+    }
     return { status: "failed", failure: unknownFailure() };
   } catch (error) {
     console.error("Error beginning web checkout:", error);
