@@ -464,6 +464,157 @@ describe("trackPurchaseOrigins", () => {
   });
 });
 
+describe("sw_purchase_* params contract", () => {
+  const base = { product_id: "pro_1", route: "paywall" };
+
+  it("sends exactly these keys on a plain purchase and its failure", () => {
+    const session = fakeSession();
+    const stop = trackPurchaseOrigins(session);
+    const attempt: PurchaseAttempt = {
+      origin: "hero",
+      originSource: "explicit",
+      checkout: "sheet",
+    };
+    const events = purchaseEventsFor(session);
+    events.emit("start", { referenceName: "primary", attempt });
+    events.emit("failure", {
+      referenceName: "primary",
+      attempt,
+      failure: { reason: "card_declined", store: "stripe", code: "card_declined" },
+    });
+    events.emit("complete", { referenceName: "primary", attempt });
+    stop();
+
+    expect(session.customPlacement.mock.calls).toStrictEqual([
+      [
+        "sw_purchase_start",
+        { ...base, origin: "hero", origin_source: "explicit", checkout: "sheet" },
+      ],
+      [
+        "sw_purchase_fail",
+        {
+          ...base,
+          origin: "hero",
+          origin_source: "explicit",
+          checkout: "sheet",
+          reason: "card_declined",
+        },
+      ],
+      [
+        "sw_purchase_complete",
+        { ...base, origin: "hero", origin_source: "explicit", checkout: "sheet" },
+      ],
+    ]);
+  });
+
+  it("sends the waiting screen's Cancel with origin, opened_by and abandon_reason", () => {
+    const session = fakeSession();
+    const stop = trackPurchaseOrigins(session);
+    const teleport: PurchaseAttempt = {
+      origin: "hero",
+      originSource: "data_attribute",
+      checkout: "teleport",
+    };
+    const events = purchaseEventsFor(session);
+    events.emit("start", { referenceName: "primary", attempt: teleport });
+    cancelOrigin(teleport);
+    events.emit("abandon", { referenceName: "primary", attempt: teleport });
+    stop();
+
+    expect(session.customPlacement.mock.calls).toStrictEqual([
+      [
+        "sw_purchase_start",
+        { ...base, origin: "hero", origin_source: "data_attribute", checkout: "teleport" },
+      ],
+      [
+        "sw_purchase_abandon",
+        {
+          ...base,
+          origin: "sw_teleport_cancel",
+          origin_source: "framework",
+          checkout: "teleport",
+          opened_by: "hero",
+          abandon_reason: "cancel",
+        },
+      ],
+    ]);
+  });
+
+  it("sends Pay in app as its own purchase after closing the teleport", async () => {
+    const session = fakeSession();
+    const stop = trackPurchaseOrigins(session);
+    const teleport: PurchaseAttempt = {
+      origin: "hero",
+      originSource: "explicit",
+      checkout: "teleport",
+    };
+    const inApp: PurchaseAttempt = { origin: "sw_teleport_pay_in_app", originSource: "framework" };
+    const events = purchaseEventsFor(session);
+    events.emit("start", { referenceName: "primary", attempt: teleport });
+    await Promise.resolve();
+    branchAttempt(teleport, inApp, "teleport_in_app_fallback", "paid_in_app");
+    events.emit("start", { referenceName: "primary", attempt: inApp });
+    await Promise.resolve();
+    events.emit("abandon", { referenceName: "primary", attempt: inApp });
+    stop();
+
+    const inAppParams = {
+      ...base,
+      origin: "sw_teleport_pay_in_app",
+      origin_source: "framework",
+      checkout: "teleport_in_app_fallback",
+      opened_by: "hero",
+    };
+    expect(session.customPlacement.mock.calls).toStrictEqual([
+      [
+        "sw_purchase_start",
+        { ...base, origin: "hero", origin_source: "explicit", checkout: "teleport" },
+      ],
+      [
+        "sw_purchase_abandon",
+        {
+          ...base,
+          origin: "hero",
+          origin_source: "explicit",
+          checkout: "teleport",
+          abandon_reason: "paid_in_app",
+        },
+      ],
+      ["sw_purchase_start", inAppParams],
+      ["sw_purchase_abandon", inAppParams],
+    ]);
+  });
+
+  it.each(["returned_unpaid", "expired", "replaced", "offer_changed", "handed_off"] as const)(
+    "sends abandon_reason %s on a teleport abandon, with the opening origin",
+    (reason) => {
+      const session = fakeSession();
+      const stop = trackPurchaseOrigins(session);
+      const teleport: PurchaseAttempt = {
+        origin: "Subscribe",
+        originSource: "button_text",
+        checkout: "teleport",
+      };
+      const events = purchaseEventsFor(session);
+      events.emit("start", { referenceName: "primary", attempt: teleport });
+      markAbandon(teleport, reason);
+      events.emit("abandon", { referenceName: "primary", attempt: teleport });
+      stop();
+
+      expect(session.customPlacement.mock.calls[1]).toStrictEqual([
+        "sw_purchase_abandon",
+        {
+          ...base,
+          origin: "Subscribe",
+          origin_source: "button_text",
+          checkout: "teleport",
+          abandon_reason: reason,
+        },
+      ]);
+    },
+  );
+});
+
 describe("captureOrigin", () => {
   it("keeps the button's text from when it was captured", () => {
     click('<button id="b">Start trial</button>', "#b");
