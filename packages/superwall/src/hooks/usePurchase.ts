@@ -24,6 +24,7 @@ import {
 } from "../checkout/flow";
 import { unknownFailure, type CheckoutFailure } from "../checkout/failure";
 import {
+  emitStoreResult,
   purchaseEventsFor,
   leadOf,
   reportWebFailure,
@@ -37,8 +38,9 @@ import { useAttributionRefresh } from "../checkout/hooks/useAttributionRefresh";
 import { useAutoPrefetch } from "../checkout/hooks/useAutoPrefetch";
 import { useIdentityRefresh } from "../checkout/hooks/useIdentityRefresh";
 import { checkoutModeFor } from "../checkout/host/sdk";
+import { stampOrigin } from "../checkout/origin";
 import { prepaidCardsFromFragment } from "../checkout/teleport/boot";
-import { teleportFor } from "../checkout/teleport/flow";
+import { configuredTeleportFor } from "../checkout/teleport/flow";
 import { flowQuery } from "../checkout/teleport/teleporter";
 import { QueryStoreContext } from "../navigation/query";
 import type { CheckoutMode, PurchaseOutcome } from "../checkout/types";
@@ -113,7 +115,15 @@ export type UsePurchaseOptions<TProduct extends SuperwallProduct = SuperwallProd
  * purchase, beside any passed to `usePurchase`.
  */
 export type PurchaseOptions<TProduct extends SuperwallProduct = SuperwallProduct> =
-  SuperwallPurchaseOptions & PurchaseCallbacks<TProduct>;
+  SuperwallPurchaseOptions &
+    PurchaseCallbacks<TProduct> & {
+      /**
+       * Where on the paywall the purchase started, such as `"hero_cta"`, sent as `origin`
+       * on the `sw_purchase_*` placements. Defaults to the clicked element's nearest
+       * `data-origin`, then the clicked button's text or `aria-label`, then the route's name.
+       */
+      origin?: string;
+    };
 
 export type PurchaseResult<TVariables extends SuperwallProductVariables> =
   | SuperwallPurchaseResult<SuperwallProduct<TVariables>>
@@ -154,21 +164,6 @@ const reportStorePurchase = (
     emitStoreResult(paywall, result, attempt);
     return result;
   });
-};
-
-const emitStoreResult = (
-  paywall: object,
-  result: SuperwallPurchaseResult,
-  attempt: PurchaseAttempt,
-) => {
-  const events = purchaseEventsFor(paywall);
-  const { product } = result;
-  const referenceName = product.reference;
-  if (result.status === "completed") events.emit("complete", { referenceName, attempt, product });
-  else if (result.status === "abandoned")
-    events.emit("abandon", { referenceName, attempt, product });
-  else
-    events.emit("failure", { referenceName, attempt, product, failure: { reason: result.reason } });
 };
 
 /**
@@ -217,7 +212,7 @@ export const usePurchase = <
     ): Promise<PurchaseResult<TVariables>> => {
       const reference = referenceOf(input);
       const product = session.getSnapshot().productsByReference[reference];
-      const teleporter = teleportFor(session);
+      const teleporter = configuredTeleportFor?.(session);
       const { postPurchase, stripeMetadata, prepaidCards } = purchaseOptions;
       clearWebFailure(session);
       dismissStoreFailure(session, session.getSnapshot().lastPurchaseFailure);
@@ -225,10 +220,11 @@ export const usePurchase = <
         product &&
         (sessionsFor(session).isStripeProduct(reference) ||
           isCustomStoreProductIdentifier(product.productId)) &&
-        teleporter.kind === "app" &&
+        teleporter?.kind === "app" &&
         teleporter.available()
       ) {
         const events = purchaseEventsFor(session);
+        attempt.checkout = "teleport";
         events.emit("start", { referenceName: reference, attempt });
         const outcome = await teleporter.begin({
           productReference: reference,
@@ -245,7 +241,6 @@ export const usePurchase = <
           const result = (await outcome.result) as SuperwallPurchaseResult<
             SuperwallProduct<TVariables>
           >;
-          if (!outcome.reported && first) emitStoreResult(session, result, lead);
           const sold = session.getSnapshot().productsByReference[outcome.reference];
           return { ...result, product: sold ?? product } as PurchaseResult<TVariables>;
         }
@@ -275,11 +270,11 @@ export const usePurchase = <
         return { status: "failed", product: settledProduct, failure: unknown };
       }
       if (webMode && product && sessionsFor(session).isStripeProduct(reference)) {
-        if (teleporter.kind === "page" && !(await teleporter.whenUnsettled())) {
+        if (teleporter?.kind === "page" && !(await teleporter.whenUnsettled())) {
           return { status: "abandoned", product };
         }
         const rule =
-          prepaidCards ?? (teleporter.kind === "page" ? prepaidCardsFromFragment() : undefined);
+          prepaidCards ?? (teleporter?.kind === "page" ? prepaidCardsFromFragment() : undefined);
         const outcome = await purchaseOnWeb(
           session,
           reference,
@@ -298,19 +293,21 @@ export const usePurchase = <
         isCustomStoreProductIdentifier(product.productId) &&
         (hostOf() === "web-paywall" || hostOf() === "web-sdk" || hostOf() === "web-teleport")
       ) {
-        if (teleporter.kind === "page" && !(await teleporter.whenUnsettled())) {
+        if (teleporter?.kind === "page" && !(await teleporter.whenUnsettled())) {
           return { status: "abandoned", product };
         }
         const status = await purchaseCustomStoreOnWeb(session, reference, { postPurchase });
         return { status, product };
       }
-      if (teleporter.kind === "page" && product) {
+      if (teleporter?.kind === "page" && product) {
         console.warn(
           `A teleport page sells only Stripe and custom store products, so "${reference}" can't be bought here.`,
         );
         return { status: "failed", product };
       }
       const bought = product ?? (typeof input === "string" ? undefined : input);
+      attempt.checkout =
+        bought && isCustomStoreProductIdentifier(bought.productId) ? "custom_store" : "store";
       const store = () =>
         bought && isCustomStoreProductIdentifier(bought.productId)
           ? session.purchase(input, purchaseOptions)
@@ -321,7 +318,7 @@ export const usePurchase = <
               () => session.purchase(input, purchaseOptions),
               attempt,
             );
-      if (teleporter.kind === "page" || !teleporter.inFlight()) {
+      if (teleporter?.kind === "page" || !teleporter?.inFlight()) {
         return store() as Promise<PurchaseResult<TVariables>>;
       }
       return teleporter.handOff(reference, store, attempt) as Promise<PurchaseResult<TVariables>>;
@@ -334,10 +331,11 @@ export const usePurchase = <
       input: ProductReference | SuperwallProduct<TVariables>,
       withCallbacks?: PurchaseOptions<SuperwallProduct<TVariables>>,
     ): Promise<PurchaseResult<TVariables>> => {
-      const { onStart, onSubmit, onComplete, onAbandon, onFailure, ...purchaseOptions } =
+      const { onStart, onSubmit, onComplete, onAbandon, onFailure, origin, ...purchaseOptions } =
         withCallbacks ?? {};
       const own = { onStart, onSubmit, onComplete, onAbandon, onFailure };
       const attempt: PurchaseAttempt = {};
+      stampOrigin(session, attempt, origin);
       const stop = listenToPurchases(session, () => own, attempt);
       try {
         return await buy(input, purchaseOptions, attempt);

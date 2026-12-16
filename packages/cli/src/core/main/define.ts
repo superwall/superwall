@@ -19,6 +19,7 @@ const FLAGS = {
   periodCount: { type: "number", describe: "products create|update: periods per cycle" },
   trialDays: { type: "number", describe: "products create|update: free-trial days" },
   entitlement: { type: "list", value: "id", describe: "products create: entitlement ids or identifiers to grant" },
+  consumable: { type: "list", value: "identifier", describe: "products storekit: one-time products to write as Consumable" },
 } as const satisfies Record<string, FlagSpec>;
 
 export function defineResource(resource: Resource & { examples: readonly Example[] }): Catalog {

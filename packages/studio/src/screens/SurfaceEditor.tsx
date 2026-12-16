@@ -435,10 +435,12 @@ export const SurfaceEditor = ({
   const appName = samples.appName ?? source.app?.name;
   const appIcon = samples.appIcon ?? source.app?.iconUrl;
   const applePayOff = !applePayOn(sheetPlatform, edited.device?.isApplePayAvailable);
+  const introductoryOfferOff = edited.introductoryOfferEligible === false;
   const localSheets = usePurchaseSheets(`${previewSrc}#${reloadKey}|${deviceId}`, local.tracker, {
     platform: sheetPlatform,
     web,
     applePayOff,
+    introductoryOfferOff,
     ...(surface.checkout === undefined ? {} : { checkout: surface.checkout }),
     ...(appName === undefined ? {} : { appName }),
     ...(appIcon === undefined ? {} : { appIcon }),
@@ -453,18 +455,19 @@ export const SurfaceEditor = ({
       platform: sheetPlatform,
       web: compareWeb,
       applePayOff,
+      introductoryOfferOff,
       ...(compareCheckout === undefined ? {} : { checkout: compareCheckout }),
       ...(appName === undefined ? {} : { appName }),
       ...(appIcon === undefined ? {} : { appIcon }),
       ...(paymentDomains === undefined ? {} : { paymentDomains }),
     },
   );
-  const delegate = useStudioDelegate(reminder, local.tracker, localSheets, recordWrites);
+  const delegate = useStudioDelegate(reminder, local.tracker, recordWrites, localSheets);
   const compareDelegate = useStudioDelegate(
     reminder,
     comparing.tracker,
-    compareSheets,
     recordWrites,
+    compareSheets,
   );
   const browserFor = (place: PreviewPlace, paneWeb: boolean): BrowserLayout | undefined => {
     if (responsive) return undefined;

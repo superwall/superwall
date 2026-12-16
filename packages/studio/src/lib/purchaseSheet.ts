@@ -15,6 +15,7 @@ export type PurchaseSheetContext = {
   place: PreviewPlace;
   checkout?: StudioCheckout;
   applePayOff?: boolean;
+  introductoryOfferOff?: boolean;
   appName?: string;
   appIcon?: string;
   paymentDomains?: PaymentDomains;
@@ -45,6 +46,7 @@ export const checkoutFor = (productId: string, context: PurchaseSheetContext): P
     if (context.place.where === "browser") {
       return context.checkout === "sheet" || !wallet ? "embedded" : "applePay";
     }
+    if (context.checkout === undefined || context.checkout === "external") return "hosted";
     if (context.web) return wallet && context.checkout === "applePay" ? "applePay" : "embedded";
     return ios ? "hosted" : "embedded";
   }
@@ -139,7 +141,9 @@ export const createPurchaseSheetStore = (
       sheet = {
         id: opened,
         kind,
-        product,
+        product: current.introductoryOfferOff
+          ? { ...product, variables: { ...product.variables, trialPeriodDays: 0 } }
+          : product,
         platform: current.platform,
         wallet: current.platform === "iOS" && current.applePayOff !== true,
         ...(current.web || current.place.where === "browser" ? { inBrowser: true } : {}),
@@ -169,6 +173,8 @@ export const createPurchaseSheetStore = (
       notify();
     },
     reset: () => {
+      warned.clear();
+      warnings = [];
       settle("abandoned");
       inSafari = undefined;
       if (purchased === undefined) return;

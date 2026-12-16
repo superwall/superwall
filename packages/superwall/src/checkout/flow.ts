@@ -7,6 +7,7 @@ import { checkoutPrefetchOf, detectSuperwallHost } from "@superwall/runtime";
 import { createApplePay, type ApplePay, type ApplePayOutcome } from "./applePay";
 import { createElementsCheckout, type CollectedPayment, type ElementsCheckout } from "./elements";
 import { asString, field } from "./api/decode";
+import { paymentUiEnabled } from "./features";
 import { checkoutDiagnostics } from "./diagnostics";
 import { fetchWithRetry } from "./api/fetch";
 import { subscriptionsApiUrl } from "./api/url";
@@ -32,6 +33,7 @@ import { presentingPlacement } from "./host/init";
 import { hostOf } from "../host";
 import { bindsEntitlement } from "./host/surface";
 import { startLoading, stopLoading } from "./loading";
+import { checkoutOfMode, type PurchaseCheckout } from "./origin";
 import {
   claimCustomStoreCheckout,
   requestCustomStoreSession,
@@ -40,7 +42,7 @@ import {
 import { createCheckoutSessions, type CheckoutSessions } from "./session";
 import { failureOfError, sameFailure, unknownFailure, type CheckoutFailure } from "./failure";
 import { introductoryOfferFromFragment, readTeleportBoot } from "./teleport/boot";
-import { teleportFor } from "./teleport/flow";
+import { configuredTeleportFor } from "./teleport/flow";
 import type {
   CheckoutMode,
   CheckoutSessionResult,
@@ -167,8 +169,8 @@ export const contextFor = (
 
 export const invalidateSessions = (paywall: PaywallSession, reason: string) => {
   sessionsFor(paywall).invalidate();
-  applePayFor(paywall).clear();
-  elementsFor(paywall).clear();
+  applePayByPaywall.get(paywall)?.clear();
+  elementsByPaywall.get(paywall)?.clear();
   checkoutEvents.dispatch("SESSION_INVALIDATED", { reason });
 };
 
@@ -223,8 +225,8 @@ export const autoPrefetchTargets = (paywall: PaywallSession, mode: CheckoutMode)
 
 export const reprefetch = (paywall: PaywallSession): boolean => {
   if (!paywall.getSnapshot().device.publicApiKey) return false;
-  const teleporter = teleportFor(paywall);
-  if (teleporter.kind === "app" && teleporter.available()) return false;
+  const teleporter = configuredTeleportFor?.(paywall);
+  if (teleporter?.kind === "app" && teleporter.available()) return false;
   const mode = checkoutModeFor(paywall.getSnapshot());
   const targets = autoPrefetchTargets(paywall, mode);
   for (const reference of targets) {
@@ -286,7 +288,7 @@ export const prefetchSession = async (
   dropStaleAttribution(paywall);
   warmedAttributions.set(paywall, attributionKeyOf(paywall.getSnapshot()));
   const sessions = sessionsFor(paywall);
-  const elements = mode === "elements" ? elementsFor(paywall) : null;
+  const elements = paymentUiEnabled && mode === "elements" ? elementsFor(paywall) : null;
   if (elements && elements.quoteOf(referenceName).status !== "ready") {
     elements.preparing(referenceName);
   }
@@ -300,7 +302,7 @@ export const prefetchSession = async (
       ...(prepaidCards === undefined ? {} : { prepaidCards }),
     });
   } catch (error) {
-    if (mode === "applePay")
+    if (paymentUiEnabled && mode === "applePay")
       applePayFor(paywall).markUnavailable(referenceName, "session_failed", error);
     elements?.markUnavailable(referenceName, "session_failed", error);
     return;
@@ -309,7 +311,7 @@ export const prefetchSession = async (
 
   hostFor(paywall).prefetched(contextFor(paywall, referenceName, result.checkoutContextId));
 
-  if (result.directive === "elements") {
+  if (paymentUiEnabled && result.directive === "elements") {
     const prepareWallet = async () => {
       const applePay = applePayFor(paywall);
       try {
@@ -335,7 +337,7 @@ export const prefetchSession = async (
     return;
   }
   elements?.markUnavailable(referenceName, "session_unsupported");
-  if (result.directive === "embedded") {
+  if (paymentUiEnabled && result.directive === "embedded") {
     if (mode === "applePay") {
       applePayFor(paywall).markUnavailable(referenceName, "session_unsupported");
     }
@@ -381,8 +383,8 @@ export const reportCompletedCheckout = async (
     completion,
   );
 
-  const teleporter = teleportFor(paywall);
-  if (teleporter.kind === "page") {
+  const teleporter = configuredTeleportFor?.(paywall);
+  if (teleporter?.kind === "page") {
     await teleporter.completePurchase(session.checkoutContextId, {
       productIdentifier: context.productIdentifier,
       ...(options.postPurchase === undefined ? {} : { postPurchase: options.postPurchase }),
@@ -592,15 +594,21 @@ export const openEmbeddedSheet = (
     checkoutEvents.dispatch("SESSION_CREATED", embedded);
   });
 
-type PurchaseReport = { onFailure: (failure: CheckoutFailure) => void; onSubmit: () => void };
+type PurchaseReport = {
+  onFailure: (failure: CheckoutFailure) => void;
+  onSubmit: () => void;
+  paidWith: (checkout: PurchaseCheckout) => void;
+};
 
 const trackWebPurchase = async (
   paywall: PaywallSession,
   referenceName: string,
   attempt: PurchaseAttempt | undefined,
+  checkout: PurchaseCheckout,
   run: (report: PurchaseReport) => Promise<WebPurchaseOutcome>,
 ): Promise<WebPurchaseOutcome> => {
   clearWebFailure(paywall);
+  if (attempt !== undefined) attempt.checkout = checkout;
   const events = purchaseEventsFor(paywall);
   events.emit("start", { referenceName, attempt });
   const reported = new Set<CheckoutFailure>();
@@ -611,6 +619,9 @@ const trackWebPurchase = async (
   const outcome = await run({
     onFailure: reportFailure,
     onSubmit: () => events.emit("submit", { referenceName, attempt }),
+    paidWith: (paid) => {
+      if (attempt !== undefined) attempt.checkout = paid;
+    },
   });
   if (outcome.status === "failed") {
     if (!reported.has(outcome.failure)) reportFailure(outcome.failure);
@@ -628,8 +639,12 @@ export const purchaseOnWeb = (
   options: WebPurchaseOptions = {},
   attempt?: PurchaseAttempt,
 ): Promise<WebPurchaseOutcome> =>
-  trackWebPurchase(paywall, referenceName, attempt, (report) =>
-    runWebPurchase(paywall, referenceName, requested, options, report),
+  trackWebPurchase(
+    paywall,
+    referenceName,
+    attempt,
+    checkoutOfMode(checkoutModeFor(paywall.getSnapshot(), requested)),
+    (report) => runWebPurchase(paywall, referenceName, requested, options, report),
   );
 
 export type { CollectedPayment };
@@ -647,7 +662,7 @@ export const purchaseWithElements = (
   options: WebPurchaseOptions = {},
   attempt?: PurchaseAttempt,
 ): Promise<WebPurchaseOutcome> =>
-  trackWebPurchase(paywall, referenceName, attempt, async (report) => {
+  trackWebPurchase(paywall, referenceName, attempt, "elements", async (report) => {
     const elements = elementsFor(paywall);
     const state = elements.quoteOf(referenceName);
     if (state.status !== "ready") return { status: "failed", failure: unknownFailure() };
@@ -669,6 +684,8 @@ export const purchaseWithElements = (
     return elements.pay(referenceName, collected, context, report.onSubmit, state.quote);
   });
 
+const payWithWallet = paymentUiEnabled ? purchaseWithApplePay : undefined;
+
 const runWebPurchase = async (
   paywall: PaywallSession,
   referenceName: string,
@@ -682,8 +699,8 @@ const runWebPurchase = async (
   const mode = checkoutModeFor(paywall.getSnapshot(), requested);
   rememberPurchaseOptions(paywall, referenceName, options);
   try {
-    if (mode === "applePay") {
-      const outcome = await purchaseWithApplePay(paywall, referenceName, report.onSubmit);
+    if (payWithWallet && mode === "applePay") {
+      const outcome = await payWithWallet(paywall, referenceName, report.onSubmit);
       if (outcome.status !== "unavailable") return outcome;
     }
 
@@ -700,7 +717,8 @@ const runWebPurchase = async (
             ...(options.prepaidCards === undefined ? {} : { prepaidCards: options.prepaidCards }),
           });
 
-    if (result.directive === "embedded") {
+    if (paymentUiEnabled && result.directive === "embedded") {
+      report.paidWith("sheet");
       return await openEmbeddedSheet(
         result,
         { paywall, referenceName, tappedAt },
@@ -708,8 +726,10 @@ const runWebPurchase = async (
         report.onSubmit,
       );
     }
-    if (result.directive === "redirect")
+    if (result.directive === "redirect") {
+      report.paidWith("hosted");
       return await openHostedCheckout(paywall, result, report.onFailure);
+    }
     return { status: "failed", failure: unknownFailure() };
   } catch (error) {
     console.error("Error beginning web checkout:", error);

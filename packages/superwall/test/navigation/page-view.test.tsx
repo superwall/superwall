@@ -4,7 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { paywallClose, paywallOpen } from "@superwall/host";
 import type { ITransport, TOutgoingMessage } from "@superwall/runtime";
 import { SuperwallProvider } from "../../src";
+import { currentRoute } from "../../src/checkout/origin";
 import { PaywallRouter, TRANSITION_MS, useRouter, type RouteMap } from "../../src/navigation/index";
+import { useSuperwallSession } from "../../src/provider/context";
 import { createHost, createWrapper, flush, testConfig } from "../helpers";
 
 type PageView = Extract<TOutgoingMessage, { event_name: "page_view" }>;
@@ -262,6 +264,24 @@ describe("page_view is reported for every navigation", () => {
       ["entry", "index", 0],
       ["forward", "plans", 1],
       ["forward", "plans", 2],
+    ]);
+  });
+
+  it("records the new route before onNavigate runs, so a purchase it starts names that page", () => {
+    let session: object | undefined;
+    const SessionProbe = () => {
+      session = useSuperwallSession();
+      return <Screen label="index" />;
+    };
+    const seen: [string, string][] = [];
+    mount(false, { ...routes, index: { default: SessionProbe } }, undefined, (route) => {
+      if (session !== undefined) seen.push([route, currentRoute(session)]);
+    });
+    tap("push plans");
+
+    expect(seen).toEqual([
+      ["index", "index"],
+      ["plans", "plans"],
     ]);
   });
 

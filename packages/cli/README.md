@@ -295,6 +295,7 @@ superwall products create --identifier pro_monthly --price 9.99 --period month -
 superwall products update <product-id> --price 19.99   # sent as {amount: 1999, currency: USD}
 superwall products update <product-id> --trial-price.amount 299 --trial-price.currency USD
 superwall products storekit               # generate a local .storekit file
+superwall products storekit --consumable coins_100 --consumable coins_500   # write those packs as Consumable
 superwall campaigns create --description "Onboarding upsell" --placement onboarding_complete
 superwall campaigns placements create <campaign-id> --event-name onboarding_complete
 superwall campaigns audiences readout <campaign-id> <audience-id>

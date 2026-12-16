@@ -23,7 +23,7 @@ import {
 } from "@/core/api/resources";
 import { field, listField } from "@/core/json";
 import { apiCall } from "@/ui/spinner";
-import { textOf, type ResourceFlags } from "./input";
+import { textOf, trimmedValues, type ResourceFlags } from "./input";
 
 export async function create(
   context: CommandContext,
@@ -57,7 +57,7 @@ export async function create(
     { customStores: resource === "products" },
   );
   const grants =
-    resource === "products" ? await resolveProductEntitlements(context, api, scope, entitlementValues(flags.fields)) : undefined;
+    resource === "products" ? await resolveProductEntitlements(context, api, scope, trimmedValues(flags.fields.entitlement)) : undefined;
   const paywall = resource === "campaigns" ? textOf(flags.fields.paywall) : undefined;
   if (dryRun) {
     const { projectCount: _projects, appCount: _apps, ...where } = scope;
@@ -238,14 +238,15 @@ async function createApp(
 
   const created =
     project.applications?.find((app) => app.name === name && app.platform === platform) ??
-    project.applications?.find((app) => app.platform === platform) ??
-    project.applications?.at(-1);
+    project.applications?.find((app) => app.platform === platform);
   if (json) {
     return context.output.data(
       created?.id === undefined ? project : { ...project, application_id: String(created.id), application: created },
     );
   }
-  const key = created?.public_api_key ? ` · \`pk_…${created.public_api_key.slice(-4)}\`` : "";
+  const only = project.applications?.length === 1 ? project.applications[0] : undefined;
+  const publicKey = created?.public_api_key ?? (only?.platform === undefined ? only?.public_api_key : undefined);
+  const key = publicKey ? ` · \`pk_…${publicKey.slice(-4)}\`` : "";
   const projectLabel = project.name ? ` in \`${project.name}\`` : "";
   ui.success(`Added \`${platformLabel(platform)}\` app \`${name}\`${projectLabel}${key}`);
 }
@@ -339,12 +340,6 @@ interface ProductEntitlements {
 
 const NATIVE_PLATFORMS = new Set(["ios", "android"]);
 const ANY_NATIVE_PLATFORMS = new Set(["stripe", "web", "webapp", "custom"]);
-
-function entitlementValues(fields: Record<string, unknown>): string[] {
-  const raw = fields.entitlement;
-  const values = Array.isArray(raw) ? raw : raw === undefined || raw === null ? [] : [raw];
-  return values.map((value) => String(value).trim()).filter(Boolean);
-}
 
 function appLabel(app: Application): string {
   return `${app.name ?? app.id} (${platformLabel(app.platform)})`;

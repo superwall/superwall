@@ -219,11 +219,119 @@ describe("createApplePay", () => {
         total: { label: "Premium", amount: 0 },
         applePay: {
           recurringPaymentRequest: expect.objectContaining({
-            trialBilling: expect.objectContaining({ label: "7-Day Free Trial", amount: 0 }),
+            trialBilling: expect.objectContaining({
+              label: "1-Week Free Trial",
+              amount: 0,
+              recurringPaymentIntervalUnit: "day",
+              recurringPaymentIntervalCount: 7,
+            }),
           }),
         },
       }),
     );
+  });
+
+  it("shows a paid intro offer as a plain price line with no trial line", async () => {
+    const { controller, stripe } = makeController();
+    await controller.prepare(
+      quote({
+        subscriptionDetails: {
+          amount: 19900,
+          amountDueNow: 14900,
+          currency: "usd",
+          interval: "year",
+          intervalCount: 1,
+          trialPeriodDays: 365,
+          productName: "Premium",
+        },
+      }),
+    );
+    const request = vi.mocked(stripe.paymentRequest).mock.calls[0]?.[0];
+    expect(request).toMatchObject({
+      total: { label: "Premium", amount: 14900 },
+      displayItems: [{ label: "1-Year Intro Offer", amount: 14900 }],
+      applePay: {
+        recurringPaymentRequest: {
+          regularBilling: { amount: 19900, recurringPaymentIntervalUnit: "year" },
+        },
+      },
+    });
+    expect(request?.applePay?.recurringPaymentRequest).not.toHaveProperty("trialBilling");
+  });
+
+  it("shows a trial with no amountDueNow on a PaymentIntent as a paid intro at the full price", async () => {
+    const { controller, stripe } = makeController();
+    await controller.prepare(
+      quote({
+        intentType: "PaymentIntent",
+        subscriptionDetails: {
+          amount: 2000,
+          currency: "usd",
+          interval: "month",
+          intervalCount: 1,
+          trialPeriodDays: 7,
+          productName: "Premium",
+        },
+      }),
+    );
+    const request = vi.mocked(stripe.paymentRequest).mock.calls[0]?.[0];
+    expect(request).toMatchObject({
+      total: { label: "Premium", amount: 2000 },
+      displayItems: [{ label: "1-Week Intro Offer", amount: 2000 }],
+    });
+    expect(request?.applePay?.recurringPaymentRequest).not.toHaveProperty("trialBilling");
+  });
+
+  it("never labels a free-trial product Free when its PaymentIntent quote names no amount due", async () => {
+    const { controller, stripe } = makeController();
+    await controller.prepare(
+      quote({
+        intentType: "PaymentIntent",
+        subscriptionDetails: {
+          amount: 2000,
+          currency: "usd",
+          interval: "month",
+          intervalCount: 1,
+          trialPeriodDays: 7,
+          productName: "Premium",
+        },
+      }),
+    );
+    const request = vi.mocked(stripe.paymentRequest).mock.calls[0]?.[0];
+    expect(request?.total).toEqual({ label: "Premium", amount: 2000 });
+    expect(request?.displayItems).toEqual([{ label: "1-Week Intro Offer", amount: 2000 }]);
+    expect(JSON.stringify(request)).not.toContain("Free Trial");
+    expect(request?.applePay?.recurringPaymentRequest?.regularBilling).toMatchObject({
+      amount: 2000,
+      recurringPaymentIntervalUnit: "month",
+    });
+  });
+
+  it("shows a trial with no amountDueNow on a SetupIntent as a free trial", async () => {
+    const { controller, stripe } = makeController();
+    await controller.prepare(
+      quote({
+        intentType: "SetupIntent",
+        subscriptionDetails: {
+          amount: 2000,
+          currency: "usd",
+          interval: "month",
+          intervalCount: 1,
+          trialPeriodDays: 3,
+          productName: "Premium",
+        },
+      }),
+    );
+    const request = vi.mocked(stripe.paymentRequest).mock.calls[0]?.[0];
+    expect(request).toMatchObject({
+      total: { label: "Premium", amount: 0 },
+      applePay: {
+        recurringPaymentRequest: {
+          trialBilling: { label: "3-Day Free Trial", amount: 0 },
+        },
+      },
+    });
+    expect(request).not.toHaveProperty("displayItems");
   });
 
   it("reports unavailable when the device cannot pay, so the caller can fall back", async () => {

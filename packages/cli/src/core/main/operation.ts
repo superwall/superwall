@@ -204,7 +204,7 @@ async function runResource(
   if (action === "use" && resource === "apps") return useApp(ctx, ctx.api, value);
   if (action === "storekit" && resource === "products") {
     const { writeStoreKit } = await import("./storekit");
-    return writeStoreKit(ctx, ctx.api, flags.fields.out);
+    return writeStoreKit(ctx, ctx.api, flags.fields.out, flags.fields.consumable);
   }
   throw new Error(`Unknown action "${action}" for ${resource}.`);
 }

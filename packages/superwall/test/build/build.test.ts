@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { createHash } from "node:crypto";
+import { brotliCompressSync, constants } from "node:zlib";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -343,6 +344,88 @@ const stripeIsPresent = (html: string) =>
   html.includes("js.stripe.com") || html.includes("checkout-sheet-wrapper");
 
 describe("checkout is bundled only where it is asked for", () => {
+  it("ships native purchases without the wallet or teleport screens and honors a later Stripe override", async () => {
+    const { JSDOM } = await import("jsdom");
+    vi.stubEnv("NODE_ENV", "production");
+    const built = await buildSnapshot(project(), surface("purchase"), { platform: "ios" }).finally(
+      () => vi.unstubAllEnvs(),
+    );
+    expect(stripeIsPresent(built.html)).toBe(false);
+    expect(built.html).not.toContain("sw-teleport-style");
+    expect(
+      brotliCompressSync(built.html, { params: { [constants.BROTLI_PARAM_QUALITY]: 4 } }).length,
+    ).toBeLessThan(104_000);
+
+    const dom = new JSDOM(built.html, { runScripts: "outside-only", url: "https://paywall.test/" });
+    const { window } = dom;
+    const events: { event_name: string }[] = [];
+    const postMessage = (message: unknown) => {
+      events.push(...JSON.parse(String(message)).payload.events);
+    };
+    window.webkit = { messageHandlers: { paywallMessageHandler: { postMessage } } };
+    const checkoutUrl = "https://checkout.test/hosted";
+    window.fetch = vi.fn(async () =>
+      Response.json({
+        checkoutContextId: "ctx",
+        directive: { directive: "redirect", checkoutSessionId: "session", checkoutUrl },
+      }),
+    );
+    const button = (id: string) => window.document.querySelector<HTMLButtonElement>(id);
+    try {
+      window.eval(window.document.querySelector('script[type="module"]')?.textContent ?? "");
+      await vi.waitFor(() =>
+        expect(events).toContainEqual(expect.objectContaining({ event_name: "ping" })),
+      );
+      const bridge: { accept(messages: object[]): void } = window.eval("window.paywall");
+      bridge.accept([
+        { event_name: "products", products: [{ product: "annual", productId: "annual_store" }] },
+        {
+          event_name: "template_variables",
+          variables: {
+            device: { platform: "ios", publicApiKey: "pk_test" },
+            products: [{ annual: { price: "$37.49" } }],
+          },
+        },
+      ]);
+      await vi.waitFor(() => expect(button("#buy")?.textContent).toBe("$37.49"));
+      button("#buy")?.click();
+      expect(events).toContainEqual(
+        expect.objectContaining({
+          event_name: "purchase",
+          product: "annual",
+          product_identifier: "annual_store",
+        }),
+      );
+      bridge.accept([{ event_name: "transaction_complete", product: "annual" }]);
+      await vi.waitFor(() =>
+        expect(window.document.querySelector("output")?.textContent).toBe("completed"),
+      );
+      expect(window.fetch).not.toHaveBeenCalled();
+
+      bridge.accept([
+        {
+          event_name: "products",
+          products: [{ product: "annual", productId: "live:price_override" }],
+        },
+      ]);
+      button("#buy")?.click();
+      await vi.waitFor(() =>
+        expect(events).toContainEqual({ event_name: "open_url_external", url: checkoutUrl }),
+      );
+      expect(events.filter((event) => event.event_name === "purchase")).toHaveLength(1);
+      button("#close")?.click();
+      expect(events).toContainEqual({ event_name: "close" });
+    } finally {
+      window.close();
+    }
+  }, 120_000);
+
+  it("keeps the teleport overlay and payment UI for a configured flow", async () => {
+    const built = await buildSnapshot(project(), surface("teleport"), {});
+    expect(built.html).toContain("sw-teleport-style");
+    expect(built.html).toContain("checkout-sheet-wrapper");
+  }, 120_000);
+
   it("keeps Stripe out of a paywall that never mentions checkout", async () => {
     const built = await buildSnapshot(project(), surface("tiny"), {});
 

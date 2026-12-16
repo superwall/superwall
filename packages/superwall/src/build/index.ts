@@ -37,7 +37,7 @@ import {
   type ProductCatalogue,
   type ProductStores,
 } from "./products";
-import { paywallSettingsOf, type PaywallSettings } from "./settings";
+import { checkoutNeedsPaymentUi, paywallSettingsOf, type PaywallSettings } from "./settings";
 import { loadSurfaceConfig } from "../config/load";
 import { localesOf } from "../config/messages";
 import type { PaywallDefinition } from "../config/paywall";
@@ -157,7 +157,12 @@ export const buildSnapshot = async (
     react(),
     ...(platform === undefined ? [] : [resolveConfigProducts(surface.configFile, products)]),
   ];
+  const teleportEnabled = definition === undefined || config.teleport !== undefined;
   const shared: InlineConfig = {
+    define: {
+      __SW_TELEPORT_ENABLED__: teleportEnabled,
+      __SW_PAYMENT_UI_ENABLED__: teleportEnabled || checkoutNeedsPaymentUi(config.checkout),
+    },
     configFile: false,
     envFile: false,
     root: entryDir,

@@ -386,8 +386,8 @@ const showWarning = (warning: string) =>
 export const createStudioDelegate = (
   reminderTarget: () => ReminderTarget = () => DEFAULT_TARGET,
   tracker: TeleportTracker = createTeleportTracker(),
-  sheets: PurchaseSheetStore,
   onUserAttributes: (attributes: HostVariables) => void = () => {},
+  sheets?: PurchaseSheetStore,
 ): HostDelegate => {
   let teleporting: string | undefined;
   return {
@@ -418,6 +418,7 @@ export const createStudioDelegate = (
     },
     purchase: (product) => {
       if (tracker.getSnapshot().where === "browser") teleporting = undefined;
+      if (!sheets) return ask("purchase", "purchase", product.reference, PURCHASE);
       const outcome = sheets.open(product);
       if (outcome === undefined) {
         const answer = ask("purchase", "purchase", product.reference, PURCHASE);
@@ -442,10 +443,10 @@ export const createStudioDelegate = (
 };
 
 export const useStudioDelegate = (
-  reminderTarget: ReminderTarget | undefined,
-  tracker: TeleportTracker | undefined,
-  sheets: PurchaseSheetStore,
+  reminderTarget?: ReminderTarget,
+  tracker?: TeleportTracker,
   onUserAttributes?: (attributes: HostVariables) => void,
+  sheets?: PurchaseSheetStore,
 ): HostDelegate => {
   const latest = React.useRef({ reminderTarget, onUserAttributes });
   latest.current = { reminderTarget, onUserAttributes };
@@ -454,8 +455,8 @@ export const useStudioDelegate = (
       createStudioDelegate(
         () => latest.current.reminderTarget ?? DEFAULT_TARGET,
         tracker,
-        sheets,
         (attributes) => latest.current.onUserAttributes?.(attributes),
+        sheets,
       ),
     [tracker, sheets],
   );

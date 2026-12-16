@@ -7,6 +7,11 @@ export type PurchaseButtonProps = Omit<
 > & {
   /** Runs before the payment. Call `event.preventDefault()` to stop it. */
   onClick?: (event: React.MouseEvent<HTMLButtonElement>) => void;
+  /**
+   * Where on the paywall the button sits, sent as `origin` on the `sw_purchase_*` placements.
+   * Defaults to the form's `origin`, then what `purchase()` falls back to, such as its text.
+   */
+  origin?: string;
 };
 
 /**
@@ -20,7 +25,13 @@ export type PurchaseButtonProps = Omit<
  * <PurchaseButton className="cta">Subscribe</PurchaseButton>
  * ```
  */
-export const PurchaseButton = ({ disabled, onClick, children, ...props }: PurchaseButtonProps) => {
+export const PurchaseButton = ({
+  disabled,
+  onClick,
+  origin,
+  children,
+  ...props
+}: PurchaseButtonProps) => {
   const checkout = useCheckoutContext("<PurchaseButton>");
   return (
     <button
@@ -31,7 +42,8 @@ export const PurchaseButton = ({ disabled, onClick, children, ...props }: Purcha
       data-status={checkout.status}
       onClick={(event) => {
         onClick?.(event);
-        if (!event.defaultPrevented) void checkout.submit();
+        if (!event.defaultPrevented)
+          void (origin === undefined ? checkout.submit() : checkout.submit({ origin }));
       }}
     >
       {children}

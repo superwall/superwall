@@ -8,10 +8,11 @@ import {
   type SuperwallUserVariables,
 } from "@superwall/runtime";
 import { readTeleportBoot, seedTeleportUrl } from "../checkout/teleport/boot";
-import { teleportFor } from "../checkout/teleport/flow";
+import { configuredTeleportFor } from "../checkout/teleport/flow";
 import { restoreTeleportSession } from "../checkout/teleport/page";
 import { provideInlineRouter } from "../checkout/teleport/studio";
 import { flowQuery } from "../checkout/teleport/teleporter";
+import { recordRoute } from "../checkout/origin";
 import { useHostStateArrived, useSuperwallSession } from "../provider/context";
 import {
   freeze,
@@ -331,11 +332,11 @@ const Router = ({
     const go = (name: string, options: NavigateOptions | undefined, keep: number | undefined) => {
       const target = resolve(name);
       const { teleport, ...navigation } = options ?? {};
-      const teleporter = teleportFor(session);
+      const teleporter = configuredTeleportFor?.(session);
       const teleportRoute = teleportOf(session.getSnapshot().config?.teleport)?.route;
       if (
         (teleport ?? target === teleportRoute) &&
-        teleporter.kind === "app" &&
+        teleporter?.kind === "app" &&
         teleporter.available()
       ) {
         void teleporter.begin({ route: target, query: flowQuery(store) });
@@ -361,8 +362,8 @@ const Router = ({
     };
 
     const popBy = (count: number) => {
-      const teleporter = teleportFor(session);
-      if (entries.length === 1 && teleporter.kind === "page") {
+      const teleporter = configuredTeleportFor?.(session);
+      if (entries.length === 1 && teleporter?.kind === "page") {
         teleporter.returnToApp("closed");
         return;
       }
@@ -470,8 +471,8 @@ const Router = ({
   );
 
   React.useEffect(() => {
-    const teleporter = teleportFor(session);
-    if (teleporter.kind === "app") teleporter.landed(top.name, entries.length - 1);
+    const teleporter = configuredTeleportFor?.(session);
+    if (teleporter?.kind === "app") teleporter.landed(top.name, entries.length - 1);
   }, [session, top.name, entries.length]);
 
   React.useEffect(() => {
@@ -487,7 +488,7 @@ const Router = ({
 
   React.useEffect(() => {
     const boot = readTeleportBoot();
-    if (!boot?.loadSession) return;
+    if (!configuredTeleportFor || !boot?.loadSession) return;
     let pending = true;
     let mounted = true;
     let stopFilling: (() => void) | undefined;
@@ -551,6 +552,7 @@ const Router = ({
     if (!fresh && reported.current === top.key) return;
     announced.current = presentation.opens;
     reported.current = top.key;
+    recordRoute(session, name);
     notify.current?.(name);
 
     const before = fresh ? undefined : previous.current;

@@ -1,6 +1,7 @@
 import { teleportOf } from "@superwall/runtime";
 import { platformOf } from "../../device";
 import { joinAttempt, type PurchaseAttempt } from "../events";
+import { branchAttempt, markAbandon } from "../origin";
 import type { PurchaseOutcome } from "../types";
 import { NAV_QUERY_KEY, TAPPED_PRODUCT_QUERY_KEY } from "./boot";
 import {
@@ -55,6 +56,7 @@ export const createStudioTeleporter = (paywall: TeleportSession): AppTeleport =>
     store.setStatus({ status: "idle" });
     store.emit("return");
     if (left.data !== undefined) store.emit("data", left.data);
+    markAbandon(left.attempt, "returned_unpaid");
     left.settle("abandoned");
   };
 
@@ -130,10 +132,12 @@ export const createStudioTeleporter = (paywall: TeleportSession): AppTeleport =>
       attempt?: PurchaseAttempt,
     ): Promise<T> => {
       const half = web;
+      if (half !== undefined && attempt !== undefined)
+        branchAttempt(half.attempt, attempt, "teleport_hand_off", "handed_off");
       const result = purchase();
       if (half === undefined) return result;
       joinAttempt(half.attempt, attempt);
-      half.settle({ reference, result, reported: true });
+      half.settle({ reference, result });
       result.then(
         (bought) => {
           if (bought.status === "completed" && web === half) completed(half);

@@ -202,8 +202,10 @@ The stack, bottom to top — each layer depends only on the one below it:
     surface config loading (`load.ts`), message merging (`messages.ts`,
     re-exported through `src/internal.ts`)
   - `src/checkout/` — `superwall/checkout`: web checkout (Stripe). The build
-    mounts it only when `config.checkout` is `sheet` or `applePay`
-    (`build/index.ts`), so a store-only paywall carries none of it. One
+    mounts the payment UI for `sheet`, `applePay`, `elements` and Teleport.
+    Snapshot builds use `checkout/features.ts` to drop unconfigured Teleport
+    and payment UI code. Keep hosted checkout available even for a store-only
+    config because the SDK can replace a product at runtime. One
     directory per part; the root holds only the entry, the shared vocabulary
     and the orchestrator, and there is no `services/`, `utils/` or
     `constants.ts` drawer — a tunable lives in the module it tunes:
@@ -249,14 +251,67 @@ The stack, bottom to top — each layer depends only on the one below it:
       (`onStart`, `onSubmit`, `onComplete`, `onAbandon`, `onFailure`) — ours, never
       Stripe's event names. `usePurchase` also emits them for a store purchase
       made by the native SDK (no `onSubmit`, and `onFailure`'s reason is
-      `unknown` or `superseded`: no SDK sends why); custom store products emit
-      none. Every event carries the purchase attempt that started it, so the
+      `unknown` or `superseded`: no SDK sends why); a custom store product
+      emits them only through `useCustomCheckout`. Every event carries the purchase attempt that started it, so the
       callbacks passed to one `purchase()` call fire only for that call's
       purchase, even when another overlaps it. A call that reopens a waiting
       teleport, or an in-app purchase it is handed to, joins the teleport's
       attempt (`joinAttempt`): every joined call's callbacks see its events, the
       paywall-wide ones see each once, and the attempt keeps its own failure,
-      so clearing the shown failure never changes how a call settles. Submission is reported by
+      so clearing the shown failure never changes how a call settles.
+      `origin.ts` turns that bus into analytics: one tracker per session
+      (`trackPurchaseOrigins`, installed by the provider in `provider/context.ts`) posts
+      `custom_placement`s the SDK already tracks, `sw_purchase_start`, then
+      `sw_purchase_complete`, `sw_purchase_abandon` or `sw_purchase_fail`
+      (one per distinct failure), each with `origin`, `origin_source`,
+      `product_id`, `route` (the name `navigation` records beside
+      `page_view`), `checkout`, `opened_by` when a purchase came off a
+      teleport, `abandon_reason` on a teleport's abandon and, on a failure,
+      `reason`. They are keyed by the lead attempt, so a joined teleport
+      reports once, unless an attempt is `separate` (its own purchase, joined
+      only so the teleport's callbacks see it), and prefixed `sw_` so a
+      customer's own campaign trigger can't match one. Each entry point
+      stamps `origin` and `checkout` on the attempt it starts:
+      `purchase(product, { origin })`, `<PurchaseButton origin>`,
+      `<StripeCheckout origin>` and
+      `useCustomCheckout().create(product, { origin })` set it
+      (`explicit`); otherwise `resolveOrigin` takes, in
+      order, the nearest `data-origin` of the element clicked in the last
+      second (a capture-phase listener), the clicked button's text or
+      `aria-label`, then the route; nothing guesses an abandon follow-up,
+      since a win-back offer's own product already tells it apart. The
+      waiting screen's Pay in app and a store purchase tapped while a
+      teleport waits are purchases of their own (`branchAttempt`): the
+      tracker ends the teleport with an abandon first (`close`), then
+      reports the new purchase's start and end with `opened_by` set to the
+      teleport's origin. Cancel rewrites the teleport's own origin
+      (`cancelOrigin`); Continue reopens the same purchase and changes
+      nothing. Every path, as the docs list it (`—` is absent):
+
+      | Path                                             | `origin`                     | `checkout`                 | `opened_by`       | `abandon_reason`  |
+      | ------------------------------------------------ | ---------------------------- | -------------------------- | ----------------- | ----------------- |
+      | Store product (`purchase()`)                     | resolved                     | `store`                    | —                 | —                 |
+      | Custom store product through `purchase()`        | no placements                |                            |                   |                   |
+      | Stripe sheet                                     | resolved                     | `sheet`                    | —                 | —                 |
+      | Apple Pay                                        | resolved                     | `apple_pay`                | —                 | —                 |
+      | Hosted checkout                                  | resolved                     | `hosted`                   | —                 | —                 |
+      | `<StripeCheckout>` form submit                   | resolved, button before form | `elements`                 | —                 | —                 |
+      | Express wallet in `<StripeCheckout>`             | `express_checkout`           | `elements`                 | —                 | —                 |
+      | `useCustomCheckout()`                            | resolved                     | `custom_store`             | —                 | —                 |
+      | Teleport (start, complete, fail)                 | resolved                     | `teleport`                 | —                 | —                 |
+      | Waiting screen Continue                          | the teleport's               | `teleport`                 | —                 | —                 |
+      | Waiting screen Cancel                            | `sw_teleport_cancel`         | `teleport`                 | teleport's origin | `cancel`          |
+      | Back unpaid after the grace                      | the teleport's               | `teleport`                 | —                 | `returned_unpaid` |
+      | Teleport expired or timed out                    | the teleport's               | `teleport`                 | —                 | `expired`         |
+      | Replaced by another route's teleport             | the teleport's               | `teleport`                 | —                 | `replaced`        |
+      | Trial offer changed and couldn't move            | the teleport's               | `teleport`                 | —                 | `offer_changed`   |
+      | Pay in app: the teleport's abandon               | the teleport's               | `teleport`                 | —                 | `paid_in_app`     |
+      | Pay in app: its own purchase                     | `sw_teleport_pay_in_app`     | `teleport_in_app_fallback` | teleport's origin | —                 |
+      | Buy button while waiting: the teleport's abandon | the teleport's               | `teleport`                 | —                 | `handed_off`      |
+      | Buy button while waiting: its own purchase       | tapped button's              | `teleport_hand_off`        | teleport's origin | —                 |
+      | Studio: back to the app or paywall closed        | the teleport's               | `teleport`                 | —                 | `returned_unpaid` |
+
+      Submission is reported by
       the sheet or wallet the purchase opened, never matched by product. A teleport page's `returnToApp()` after a failed
       payment adds `reason=failed` to the return link, and leaves the app the
       failure and any `returnToApp({ data })` in the teleport's session
@@ -267,6 +322,7 @@ The stack, bottom to top — each layer depends only on the one below it:
       trip's is ignored): the page's failure wins over the backend's, and `data` shows
       as `useTeleport().data` and `onReturnData`. A teleport that has
       completed refuses the write, so nothing is left after a purchase.
+
     - `session/` is where a checkout session comes from: `index.ts`
       (`createCheckoutSessions` — asks the backend, dedupes in-flight requests,
       applies a promotion code to what it creates), `cache.ts` (its own cache,
@@ -618,8 +674,10 @@ state, delegate })` answers the handshake, streams variables as a patch, and
     `src/lib/surfaces.ts` is the studio's own domain (`StudioSurface`,
     `StudioSource`) that either host fills in; everything else in `lib/` is
     studio-internal.
-  - **Purchases open pay sheets.** `createStudioDelegate().purchase`
-    asks the pane's sheet store (`src/lib/purchaseSheet.ts`, one per pane,
+  - **Purchases open pay sheets.** Both Studio delegates keep the attribute
+    callback in position three and accept the pane's sheet store in position
+    four. Without a store, purchasing uses the existing outcome toast.
+    The Studio editor passes the pane's sheet store (`src/lib/purchaseSheet.ts`, one per pane,
     shaped like `TeleportTracker`), and `DeviceFrame` draws its open sheet
     above the page and below the device chrome. `sheetFor` is the one pure
     picker over `checkoutFor`, which follows the framework's
@@ -633,10 +691,11 @@ state, delegate })` answers the handshake, streams variables as a patch, and
     (`StudioSurface.checkout`, read from the payload's settings by
     `lib/project.ts`) is `sheet`, and on a web surface Apple Pay only with
     `checkout: "applePay"`; with `isApplePayAvailable` switched off
-    (`applePayOn` in `lib/host.ts`: on by default for iOS, off for Android,
-    the same value the Variables switch shows and the paywall's
-    `useApplePay()` hears) or on Android it is `embedded`, which the toast
-    answers too; any other
+    (`applePayOn` in `lib/host.ts`) or on Android, an in-paywall Stripe
+    checkout is `embedded`. Default and explicit external checkout on web
+    and Android use `hosted` outside Teleport. Both use the outcome toast.
+    Turning off Introductory offer removes the trial from the displayed
+    quote while preserving the original host product. Any other
     id is the App Store on iOS and Google Play on Android. A teleport's
     Safari is drawn by `preview/SafariBar.tsx` (Safari's iPhone bar measured
     from the iOS 27.2 simulator), and `DeviceFrame` plays iOS's app switch, captured from the

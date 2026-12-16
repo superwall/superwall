@@ -21,8 +21,9 @@ import {
   type ResolvedBackground,
 } from "@superwall/runtime";
 import { simulateApplePay } from "../checkout/applePay/available";
+import { trackPurchaseOrigins } from "../checkout/origin";
 import { readTeleportBoot } from "../checkout/teleport/boot";
-import { teleportFor } from "../checkout/teleport/flow";
+import { configuredTeleportFor } from "../checkout/teleport/flow";
 import { documentAttributes, HOST_ATTRIBUTE_NAMES, hostAttributes } from "../document";
 import { type DevicePlatform, idiomOf, PHONE_LANDSCAPE_QUERY, platformOf } from "../device";
 import { hostOf, type SuperwallHost } from "../host";
@@ -85,6 +86,8 @@ export const SuperwallProvider = ({
 
   const value = ownedSession.current;
 
+  React.useLayoutEffect(() => trackPurchaseOrigins(value), [value]);
+
   React.useLayoutEffect(() => {
     const paywallWindow = window as typeof window & {
       paywall?: unknown;
@@ -146,11 +149,30 @@ export const SuperwallProvider = ({
     SuperwallContext.Provider,
     { value },
     React.createElement(PlatformDocument, { config }),
-    React.createElement(HostAttributes),
     React.createElement(DocumentLanguage),
     React.createElement(StudioApplePay),
     React.createElement(HostStateContext.Provider, { value: ready }, children),
   );
+};
+
+// Use the native model before the host's first reply, without putting a
+// provisional device into the session or exposing it through hooks.
+const layoutDevice = (device: SuperwallDeviceVariables): SuperwallDeviceVariables => {
+  if (device.platform || idiomOf(device) || hostOf() !== "ios-sdk") return device;
+  const preload = (window as Window & { __SW_DEVICE_PRELOAD__?: { deviceModel?: unknown } })
+    .__SW_DEVICE_PRELOAD__;
+  const model = preload?.deviceModel;
+  if (typeof model === "string" && /^(iPhone|iPad)\d+,\d+$/.test(model)) {
+    return { ...device, platform: "ios", deviceModel: model };
+  }
+
+  // Older SDKs only preload locale. A sheet's viewport can be much shorter
+  // than the screen, so use the latter to reserve the unknown phone floors.
+  const { width, height } = window.screen;
+  const short = Math.min(width, height);
+  return short > 0 && short < 500 && Math.max(width, height) >= 2 * short
+    ? { ...device, platform: "ios", interfaceType: "iphone" }
+    : device;
 };
 
 const PlatformDocument = ({
@@ -158,7 +180,7 @@ const PlatformDocument = ({
 }: {
   config: SuperwallConfig | undefined;
 }): React.ReactElement => {
-  const { device } = useSuperwallSnapshot();
+  const device = layoutDevice(useSuperwallSnapshot().device);
   const platform = platformOf(device);
   const resolved = React.useMemo(() => configFor(config, platform), [config, platform]);
   const background = React.useMemo(() => backgroundOf(resolved?.background), [resolved]);
@@ -171,6 +193,7 @@ const PlatformDocument = ({
     React.createElement(ColorScheme, { background, keepBuiltBackground }),
     React.createElement(DocumentAttributes, { config, platform }),
     React.createElement(Insets, { insets: resolved?.insets }),
+    React.createElement(HostAttributes, { device }),
   );
 };
 
@@ -186,7 +209,7 @@ const DocumentAttributes = ({
   config: SuperwallConfig | undefined;
   platform: DevicePlatform | undefined;
 }): null => {
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     for (const [name, attribute] of Object.entries(documentAttributes(config, platform))) {
       const setting = ATTRIBUTE_SETTINGS[name];
       if (
@@ -216,7 +239,7 @@ const DocumentLanguage = (): null => {
 };
 
 const Insets = ({ insets }: { insets: SuperwallResolvedConfig["insets"] }): null => {
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     const resolved = insetsOf(insets);
     const style = document.documentElement.style;
     for (const edge of INSET_EDGES) {
@@ -235,7 +258,8 @@ const noSubscription = () => () => {};
 const useStudioWebHalf = (device: SuperwallDeviceVariables): boolean => {
   const session = React.useContext(SuperwallContext);
   const landscape = useMediaQuery(PHONE_LANDSCAPE_QUERY);
-  const teleporter = session !== null && hostOf() === "studio" ? teleportFor(session) : undefined;
+  const teleporter =
+    session !== null && hostOf() === "studio" ? configuredTeleportFor?.(session) : undefined;
   const onWebHalf = teleporter?.kind === "app" ? () => teleporter.inFlight() : notOnWebHalf;
   const webHalf = React.useSyncExternalStore(
     teleporter?.subscribe ?? noSubscription,
@@ -245,11 +269,10 @@ const useStudioWebHalf = (device: SuperwallDeviceVariables): boolean => {
   return webHalf && !(landscape && idiomOf(device) === "phone");
 };
 
-const HostAttributes = (): null => {
-  const { device } = useSuperwallSnapshot();
+const HostAttributes = ({ device }: { device: SuperwallDeviceVariables }): null => {
   const webHalf = useStudioWebHalf(device);
 
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     const root = document.documentElement;
     const host: SuperwallHost = webHalf ? "web-teleport" : hostOf();
     const attributes = hostAttributes(device, host);

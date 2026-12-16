@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fieldName, readResourceFlags, textOf } from "@/core/main/input";
+import { fieldName, readResourceFlags, textOf, trimmedValues } from "@/core/main/input";
 
 test("textOf reads a trimmed string or a number, and nothing else", () => {
   assert.equal(textOf("  pro  "), "pro");
@@ -40,6 +40,14 @@ test("repeatable flags stay lists, and absent ones are empty", () => {
   assert.equal(flags.yes, false);
   assert.deepEqual(readResourceFlags({ entitlement: null }).fields.entitlement, []);
   assert.deepEqual(readResourceFlags({}).data, []);
+});
+
+test("trimmedValues reads one value or a list, trimmed, without blanks", () => {
+  assert.deepEqual(trimmedValues([" coins_100 ", "", "coins_500"]), ["coins_100", "coins_500"]);
+  assert.deepEqual(trimmedValues(" pro "), ["pro"]);
+  assert.deepEqual(trimmedValues(7), ["7"]);
+  assert.deepEqual(trimmedValues(undefined), []);
+  assert.deepEqual(trimmedValues(null), []);
 });
 
 test("a flag's field name is its snake-case form", () => {

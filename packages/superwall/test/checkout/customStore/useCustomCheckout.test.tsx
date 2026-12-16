@@ -241,6 +241,91 @@ describe("useCustomCheckout", () => {
     expect(seen.at(-1)).toBe("ready");
   });
 
+  it("reports the origin create() was given on the completion, paid with the custom store", async () => {
+    routes({
+      "checkout/custom-store/session": [session],
+      "checkout/custom-store/status": [{ status: "completed" }],
+    });
+    const { hook, outgoing } = await render();
+    const checkout = await hook().create("monthly", { origin: "store_sheet" });
+    await hook().complete({ ...checkout }, { intervalMs: 1 });
+    await flush();
+
+    expect(
+      outgoing.flatMap((message) =>
+        message.event_name === "custom_placement" ? [[message.name, message.params]] : [],
+      ),
+    ).toEqual([
+      [
+        "sw_purchase_start",
+        expect.objectContaining({
+          origin: "store_sheet",
+          origin_source: "explicit",
+          checkout: "custom_store",
+          product_id: "acme_monthly",
+        }),
+      ],
+      [
+        "sw_purchase_complete",
+        expect.objectContaining({ origin: "store_sheet", checkout: "custom_store" }),
+      ],
+    ]);
+  });
+
+  it("reports an abandon with the origin the checkout started with", async () => {
+    routes({ "checkout/custom-store/session": [session] });
+    const { hook, outgoing } = await render();
+    const checkout = await hook().create("monthly", { origin: "store_sheet" });
+    hook().abandon(checkout);
+    await flush();
+
+    expect(
+      outgoing.flatMap((message) =>
+        message.event_name === "custom_placement" ? [[message.name, message.params.origin]] : [],
+      ),
+    ).toEqual([
+      ["sw_purchase_start", "store_sheet"],
+      ["sw_purchase_abandon", "store_sheet"],
+    ]);
+  });
+
+  it("reports the end of a checkout this page never created against the route", async () => {
+    routes({ "checkout/custom-store/session": [session] });
+    const { hook, outgoing } = await render();
+    const checkout = await hook().create("monthly", { origin: "store_sheet" });
+    hook().abandon({ ...checkout, checkoutContextId: "restored" });
+    await flush();
+
+    expect(
+      outgoing.flatMap((message) =>
+        message.event_name === "custom_placement"
+          ? [[message.name, message.params.origin, message.params.origin_source]]
+          : [],
+      ),
+    ).toEqual([
+      ["sw_purchase_start", "store_sheet", "explicit"],
+      ["sw_purchase_abandon", "paywall", "route"],
+    ]);
+  });
+
+  it("reports a checkout's end once when the page abandons it twice", async () => {
+    routes({ "checkout/custom-store/session": [session] });
+    const { hook, outgoing } = await render();
+    const checkout = await hook().create("monthly", { origin: "store_sheet" });
+    hook().abandon(checkout);
+    hook().abandon(checkout);
+    await flush();
+
+    expect(
+      outgoing.flatMap((message) =>
+        message.event_name === "custom_placement" ? [[message.name, message.params.origin]] : [],
+      ),
+    ).toEqual([
+      ["sw_purchase_start", "store_sheet"],
+      ["sw_purchase_abandon", "store_sheet"],
+    ]);
+  });
+
   it("reports each step of the checkout in its status", async () => {
     // Holds each request open, so every step renders before the next.
     const held: ((answer: unknown) => void)[] = [];

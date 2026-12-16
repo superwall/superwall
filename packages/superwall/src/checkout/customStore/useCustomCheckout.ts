@@ -8,12 +8,13 @@ import {
 import { useSuperwallSession } from "../../provider/context";
 import { readCustomStoreStatus } from "../api/customStore";
 import { asString } from "../api/decode";
-import { purchaseEventsFor } from "../events";
+import { purchaseEventsFor, type PurchaseAttempt } from "../events";
+import { stampOrigin } from "../origin";
 import { hostFor } from "../flow";
 import { hostOf } from "../../host";
 import { startLoading, stopLoading } from "../loading";
 import { bareProductIdentifier } from "../products";
-import { teleportFor } from "../teleport/flow";
+import { configuredTeleportFor } from "../teleport/flow";
 import {
   claimCustomStoreCheckout,
   CustomStoreCheckoutError,
@@ -54,6 +55,14 @@ export type CustomCheckoutStatus =
 
 export type CustomCheckoutResult = "completed" | "abandoned" | "timeout";
 
+export type CreateOptions = {
+  /**
+   * Where on the paywall the purchase started, sent as `origin` on the `sw_purchase_*`
+   * placements. Defaults to what `purchase()` falls back to, such as the clicked button's text.
+   */
+  origin?: string;
+};
+
 export type CompleteOptions = {
   /** How long to wait for Superwall to see the purchase. @default 300_000 (5 minutes) */
   timeoutMs?: number;
@@ -79,15 +88,22 @@ const productOf = (
     : createSuperwallProduct({ reference, productId, variables: {}, source: "inline" });
 };
 
+const attempts = new Map<string, PurchaseAttempt>();
+
 const DEFAULT_TIMEOUT_MS = 5 * 60_000;
 const DEFAULT_INTERVAL_MS = 2_000;
 const NAVIGATION_DELAY_MS = 250;
+
+const attempted = (checkout: CustomCheckout) => {
+  const attempt = attempts.get(checkout.checkoutContextId);
+  return { referenceName: checkout.product, ...(attempt === undefined ? {} : { attempt }) };
+};
 
 /**
  * A custom store checkout the page drives itself, for a store whose own checkout can be shown
  * in the page rather than opened as a link:
  *
- * - `create(product)` asks Superwall for a checkout and returns it, staying on the page.
+ * - `create(product, { origin })` asks Superwall for a checkout and returns it, staying on the page.
  * - `complete(checkout)` is for when the store's checkout says it's done (after its own
  *   animation): it waits until Superwall sees the purchase, then on a teleport page finishes
  *   as a Stripe purchase does, by the paywall's `teleport.completion` (back to the app, or
@@ -105,14 +121,14 @@ export const useCustomCheckout = () => {
   // On a teleport page, the page's own checks leave a purchase of an open checkout to `complete`.
   const holdTeleport = React.useCallback(
     (open: boolean) => {
-      const teleporter = teleportFor(session);
-      if (teleporter.kind === "page") teleporter.holdForCustomCheckout(open);
+      const teleporter = configuredTeleportFor?.(session);
+      if (teleporter?.kind === "page") teleporter.holdForCustomCheckout(open);
     },
     [session],
   );
 
   const create = React.useCallback(
-    async (reference: string): Promise<CustomCheckout> => {
+    async (reference: string, options: CreateOptions = {}): Promise<CustomCheckout> => {
       const snapshot = session.getSnapshot();
       const product = productOf(snapshot, reference);
       const productIdentifier = product?.productId ?? reference;
@@ -131,7 +147,9 @@ export const useCustomCheckout = () => {
       if (!release) {
         throw new CustomStoreCheckoutError("A checkout is already being created", "in_flight");
       }
-      purchaseEventsFor(session).emit("start", { referenceName: reference });
+      const attempt: PurchaseAttempt = { checkout: "custom_store" };
+      stampOrigin(session, attempt, options.origin);
+      purchaseEventsFor(session).emit("start", { referenceName: reference, attempt });
       setStatus("preparing");
       let started: Awaited<ReturnType<typeof requestCustomStoreSession>>;
       try {
@@ -146,6 +164,7 @@ export const useCustomCheckout = () => {
       } finally {
         release();
       }
+      attempts.set(started.checkoutContextId, attempt);
       host.customStarted(productIdentifier, started.checkoutContextId, started.customTransactionId);
       holdTeleport(true);
       setStatus("ready");
@@ -174,7 +193,7 @@ export const useCustomCheckout = () => {
         for (;;) {
           const paid = await readCustomStoreStatus(key, checkout.checkoutContextId);
           if (paid === "abandoned") {
-            purchaseEventsFor(session).emit("abandon", { referenceName: checkout.product });
+            purchaseEventsFor(session).emit("abandon", attempted(checkout));
             holdTeleport(false);
             setStatus("abandoned");
             return "abandoned";
@@ -186,10 +205,10 @@ export const useCustomCheckout = () => {
           }
           await new Promise((resolve) => setTimeout(resolve, interval));
         }
-        purchaseEventsFor(session).emit("complete", { referenceName: checkout.product });
+        purchaseEventsFor(session).emit("complete", attempted(checkout));
         setStatus("completed");
-        const teleporter = teleportFor(session);
-        if (teleporter.kind === "page") {
+        const teleporter = configuredTeleportFor?.(session);
+        if (teleporter?.kind === "page") {
           const productId = productOf(session.getSnapshot(), checkout.product)?.productId;
           await teleporter.completePurchase(checkout.checkoutContextId, {
             productIdentifier: `custom|${bareProductIdentifier(productId ?? checkout.product)}`,
@@ -221,7 +240,7 @@ export const useCustomCheckout = () => {
 
   const abandon = React.useCallback(
     (checkout: CustomCheckout) => {
-      purchaseEventsFor(session).emit("abandon", { referenceName: checkout.product });
+      purchaseEventsFor(session).emit("abandon", attempted(checkout));
       holdTeleport(false);
       setStatus("abandoned");
     },

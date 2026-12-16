@@ -535,6 +535,17 @@ test("apps create --json prints the project alone when it lists no new app", asy
   assert.deepEqual(result.json, saved);
 });
 
+test("apps create --json never identifies an existing app on a different platform", async () => {
+  const saved = { id: 1, name: "Lab", applications: [{ id: 10, name: "Acme", platform: "ios" }] };
+  const { result } = await create(
+    apps,
+    { name: "Acme", platform: "android", project: "1" },
+    { "POST /v2/projects/1/applications": saved },
+    { json: true },
+  );
+  assert.deepEqual(result.json, saved);
+});
+
 test("apps create without a project makes one in the only organization first", async () => {
   const { writes } = await create(
     apps,
