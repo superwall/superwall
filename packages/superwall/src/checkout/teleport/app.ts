@@ -12,6 +12,7 @@ import { attachCheckoutMetadata } from "../api/metadata";
 import { asString } from "../api/decode";
 import { joinAttempt, leadOf, reportWebFailure, type PurchaseAttempt } from "../events";
 import { sameFailure, type CheckoutFailure } from "../failure";
+import { continueAttempt } from "../surface";
 import { hostOf } from "../../host";
 import { startLoading, stopLoading } from "../loading";
 import {
@@ -482,6 +483,7 @@ export const createAppTeleporter = (paywall: TeleportSession): AppTeleport => {
   ) => {
     hide(false);
     park(record);
+    if (record.attempt !== undefined) leadOf(record.attempt).checkout = "teleport_in_app_fallback";
     record.settle({ reference, result: buy(reference) });
   };
 
@@ -996,6 +998,7 @@ export const createAppTeleporter = (paywall: TeleportSession): AppTeleport => {
     inFlight: () => phase.kind === "waiting",
     handOff: (reference, purchase, attempt) => {
       const record = parkWaiting();
+      if (attempt !== undefined) continueAttempt(record?.attempt, attempt, "teleport_hand_off");
       const result = purchase();
       joinAttempt(record?.attempt, attempt);
       record?.settle({ reference, result, reported: true });

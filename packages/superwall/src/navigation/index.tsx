@@ -12,6 +12,7 @@ import { configuredTeleportFor } from "../checkout/teleport/flow";
 import { restoreTeleportSession } from "../checkout/teleport/page";
 import { provideInlineRouter } from "../checkout/teleport/studio";
 import { flowQuery } from "../checkout/teleport/teleporter";
+import { recordRoute } from "../checkout/surface";
 import { useHostStateArrived, useSuperwallSession } from "../provider/context";
 import {
   freeze,
@@ -551,6 +552,7 @@ const Router = ({
     if (!fresh && reported.current === top.key) return;
     announced.current = presentation.opens;
     reported.current = top.key;
+    recordRoute(session, name);
     notify.current?.(name);
 
     const before = fresh ? undefined : previous.current;

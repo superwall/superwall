@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SuperwallCheckoutConfig } from "@superwall/runtime";
 import { checkoutDiagnostics } from "../../src/checkout/diagnostics";
 import { RETURN_KEY_PREFIX } from "../../src/checkout/customStore";
-import { checkoutEvents } from "../../src/checkout/events";
+import { checkoutEvents, purchaseEventsFor } from "../../src/checkout/events";
 import { isLoading } from "../../src/checkout/loading";
 import { pageNavigation } from "../../src/checkout/teleport/page";
 import {
@@ -956,6 +956,60 @@ describe("purchaseOnWeb", () => {
       failure: { reason: "unknown", store: "stripe" },
     });
     expect(lastWebFailure(session)?.failure.reason).toBe("unknown");
+  });
+
+  it("stamps how the purchase is paid when it starts, and where it ends up", async () => {
+    const seen = (session: object) => {
+      const steps: [string, string | undefined][] = [];
+      const events = purchaseEventsFor(session);
+      for (const step of ["start", "complete", "abandon"] as const)
+        events.on(step, ({ attempt }) => steps.push([step, attempt?.checkout]));
+      return steps;
+    };
+
+    const { session: wallet } = fakeSession({ checkout: "applePay" });
+    vi.spyOn(applePayFor(wallet), "purchase").mockResolvedValue({ status: "completed" });
+    const walletSteps = seen(wallet);
+    await purchaseOnWeb(wallet, "primary", "applePay", {}, {});
+    expect(walletSteps).toEqual([
+      ["start", "apple_pay"],
+      ["complete", "apple_pay"],
+    ]);
+
+    const { session: fallback } = fakeSession({ checkout: "applePay" });
+    vi.spyOn(applePayFor(fallback), "purchase").mockResolvedValue({
+      status: "unavailable",
+      reason: "session_unsupported",
+    });
+    sessionsFor(fallback).cache.set("primary", embedded, "elements");
+    const fallbackSteps = seen(fallback);
+    const outcome = purchaseOnWeb(fallback, "primary", "applePay", {}, {});
+    await Promise.resolve();
+    checkoutEvents.dispatch("EMBEDDED_READY", { clientSecret: embedded.clientSecret });
+    checkoutEvents.dispatch("SHEET_CLOSE", undefined);
+    await outcome;
+    expect(fallbackSteps).toEqual([
+      ["start", "apple_pay"],
+      ["abandon", "sheet"],
+    ]);
+
+    const { session: hosted } = fakeSession({ checkout: "sheet", sdkVersionPadded: "004.014.000" });
+    vi.spyOn(sessionsFor(hosted), "begin").mockResolvedValue(redirect);
+    const hostedSteps = seen(hosted);
+    await purchaseOnWeb(hosted, "primary", "sheet", {}, {});
+    expect(hostedSteps).toEqual([
+      ["start", "sheet"],
+      ["abandon", "hosted"],
+    ]);
+
+    const { session: external } = fakeSession({ sdkVersionPadded: "004.014.000" });
+    vi.spyOn(sessionsFor(external), "begin").mockResolvedValue(redirect);
+    const externalSteps = seen(external);
+    await purchaseOnWeb(external, "primary", "external", {}, {});
+    expect(externalSteps).toEqual([
+      ["start", "hosted"],
+      ["abandon", "hosted"],
+    ]);
   });
 
   it("asks the wallet with an empty context id when nothing was warmed", async () => {

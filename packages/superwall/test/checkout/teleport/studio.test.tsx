@@ -1,4 +1,5 @@
 import { act, render, screen } from "@testing-library/react";
+import type { PurchaseAttempt } from "../../../src/checkout/events";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SuperwallConfig, TOutgoingMessage } from "@superwall/runtime";
 import { teleportFor } from "../../../src/checkout/teleport/flow";
@@ -535,6 +536,32 @@ describe("the studio teleporter", () => {
     await expect(result).rejects.toBe(failure);
     await expect(outcome).resolves.toMatchObject({ reference: "card" });
     expect(teleporter.getStatus()).toEqual({ status: "arrived", productReference: "card" });
+  });
+
+  it("reports a purchase handed off to the store under the tapped button's surface", async () => {
+    const paywall = session();
+    const teleporter = createStudioTeleporter(paywall);
+    provideInlineRouter(paywall, router());
+    const started: PurchaseAttempt = { surface: "hero", surfaceSource: "explicit" };
+    void teleporter.begin({ query: {}, productReference: "card", attempt: started });
+    const handed: PurchaseAttempt = { surface: "Monthly", surfaceSource: "button_text" };
+
+    await teleporter.handOff(
+      "card",
+      () => Promise.resolve({ status: "completed" as const }),
+      handed,
+    );
+
+    expect(handed).toMatchObject({
+      surface: "Monthly",
+      surfaceSource: "button_text",
+      lead: started,
+    });
+    expect(started).toMatchObject({
+      surface: "Monthly",
+      surfaceSource: "button_text",
+      checkout: "teleport_hand_off",
+    });
   });
 
   it("stays in the app when a purchase completes after the shopper went back", async () => {

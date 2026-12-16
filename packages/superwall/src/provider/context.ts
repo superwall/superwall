@@ -21,6 +21,7 @@ import {
   type ResolvedBackground,
 } from "@superwall/runtime";
 import { simulateApplePay } from "../checkout/applePay/available";
+import { trackPurchaseSurfaces } from "../checkout/surface";
 import { readTeleportBoot } from "../checkout/teleport/boot";
 import { configuredTeleportFor } from "../checkout/teleport/flow";
 import { documentAttributes, HOST_ATTRIBUTE_NAMES, hostAttributes } from "../document";
@@ -84,6 +85,8 @@ export const SuperwallProvider = ({
   }
 
   const value = ownedSession.current;
+
+  React.useLayoutEffect(() => trackPurchaseSurfaces(value), [value]);
 
   React.useLayoutEffect(() => {
     const paywallWindow = window as typeof window & {
