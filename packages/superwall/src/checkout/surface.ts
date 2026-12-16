@@ -1,0 +1,203 @@
+import type { SuperwallProduct } from "@superwall/runtime";
+import {
+  leadOf,
+  purchaseEventsFor,
+  type PurchaseAttempt,
+  type PurchaseEvent,
+  type PurchaseEventPayload,
+} from "./events";
+
+export type PurchaseSurfaceSource =
+  | "explicit"
+  | "framework"
+  | "data_attribute"
+  | "abandon_follow_up"
+  | "button_text"
+  | "route";
+
+export type PurchaseCheckout =
+  | "store"
+  | "sheet"
+  | "apple_pay"
+  | "hosted"
+  | "elements"
+  | "teleport"
+  | "custom_store";
+
+export type ResolvedSurface = { surface: string; surfaceSource: PurchaseSurfaceSource };
+
+export const PURCHASE_PLACEMENTS = {
+  start: "sw_purchase_start",
+  complete: "sw_purchase_complete",
+  abandon: "sw_purchase_abandon",
+  failure: "sw_purchase_fail",
+} as const;
+
+export const CLICK_WINDOW_MS = 1000;
+export const ABANDON_WINDOW_MS = 2 * 60 * 1000;
+const BUTTON_TEXT_LIMIT = 64;
+const FALLBACK_ROUTE = "paywall";
+
+type SurfaceSession = {
+  getSnapshot: () => {
+    productsByReference: Readonly<Record<string, Pick<SuperwallProduct, "productId"> | undefined>>;
+  };
+  customPlacement: (name: string, params?: Record<string, unknown>) => void;
+};
+
+let lastClick: { target: Element; at: number } | undefined;
+let clickCaptureInstalled = false;
+
+const recordClick = (event: Event) => {
+  const { target } = event;
+  if (typeof Element === "undefined" || !(target instanceof Element)) return;
+  lastClick = { target, at: Date.now() };
+};
+
+export const installClickCapture = () => {
+  if (clickCaptureInstalled || typeof document === "undefined") return;
+  clickCaptureInstalled = true;
+  document.addEventListener("click", recordClick, true);
+};
+
+const recentClick = (): Element | undefined =>
+  lastClick !== undefined && Date.now() - lastClick.at <= CLICK_WINDOW_MS
+    ? lastClick.target
+    : undefined;
+
+const BUTTON_SELECTOR = 'button, a, [role="button"], input[type="submit"], input[type="button"]';
+
+const textOf = (element: Element): string | undefined => {
+  const value = element instanceof HTMLInputElement ? element.value : element.textContent;
+  const text = (value ?? "").replace(/\s+/g, " ").trim();
+  const label = text === "" ? (element.getAttribute("aria-label") ?? "").trim() : text;
+  return label === "" ? undefined : label.slice(0, BUTTON_TEXT_LIMIT);
+};
+
+const routes = new WeakMap<object, string>();
+
+export const recordRoute = (session: object, name: string) => {
+  routes.set(session, name);
+};
+
+export const currentRoute = (session: object): string => routes.get(session) ?? FALLBACK_ROUTE;
+
+const abandons = new WeakMap<object, { productId: string; at: number }>();
+
+const takeAbandonFollowUp = (session: object): string | undefined => {
+  const abandon = abandons.get(session);
+  if (abandon === undefined) return undefined;
+  abandons.delete(session);
+  return Date.now() - abandon.at <= ABANDON_WINDOW_MS ? `${abandon.productId}_abandon` : undefined;
+};
+
+export const resolveSurface = (session: object, explicit?: string): ResolvedSurface => {
+  const trimmed = explicit?.trim();
+  if (trimmed) return { surface: trimmed, surfaceSource: "explicit" };
+  const clicked = recentClick();
+  const tagged = clicked?.closest("[data-surface]")?.getAttribute("data-surface")?.trim();
+  if (tagged) return { surface: tagged, surfaceSource: "data_attribute" };
+  const followUp = takeAbandonFollowUp(session);
+  if (followUp !== undefined) return { surface: followUp, surfaceSource: "abandon_follow_up" };
+  const button = clicked?.closest(BUTTON_SELECTOR);
+  const text = button ? textOf(button) : undefined;
+  if (text !== undefined) return { surface: text, surfaceSource: "button_text" };
+  return { surface: currentRoute(session), surfaceSource: "route" };
+};
+
+export const stampSurface = (
+  session: object,
+  attempt: PurchaseAttempt,
+  explicit?: string,
+  source?: PurchaseSurfaceSource,
+) => {
+  const { surface, surfaceSource } = resolveSurface(session, explicit);
+  attempt.surface = surface;
+  attempt.surfaceSource = explicit?.trim() && source !== undefined ? source : surfaceSource;
+};
+
+type Tracked = { started?: boolean; ended?: boolean };
+
+export const trackPurchaseSurfaces = (session: SurfaceSession): (() => void) => {
+  installClickCapture();
+  const events = purchaseEventsFor(session);
+  const unattributed = new Map<string, PurchaseAttempt>();
+  const tracked = new WeakMap<PurchaseAttempt, Tracked>();
+  const failures = new WeakMap<PurchaseAttempt, WeakSet<object>>();
+
+  const attemptFor = (event: PurchaseEvent, referenceName: string, given?: PurchaseAttempt) => {
+    if (given !== undefined) return leadOf(given);
+    const known = unattributed.get(referenceName);
+    if (known !== undefined && event !== "start") return known;
+    const fresh: PurchaseAttempt = {};
+    unattributed.set(referenceName, fresh);
+    return fresh;
+  };
+
+  const productIdOf = ({ referenceName, product }: PurchaseEventPayload["start"]) =>
+    product?.productId ??
+    session.getSnapshot().productsByReference[referenceName]?.productId ??
+    referenceName;
+
+  const post = (
+    event: keyof typeof PURCHASE_PLACEMENTS,
+    lead: PurchaseAttempt,
+    payload: PurchaseEventPayload["start"],
+    reason?: string,
+  ) => {
+    if (lead.surface === undefined) stampSurface(session, lead);
+    session.customPlacement(PURCHASE_PLACEMENTS[event], {
+      surface: lead.surface,
+      surface_source: lead.surfaceSource,
+      product_id: productIdOf(payload),
+      route: currentRoute(session),
+      ...(lead.checkout === undefined ? {} : { checkout: lead.checkout }),
+      ...(reason === undefined ? {} : { reason }),
+    });
+  };
+
+  const stateOf = (lead: PurchaseAttempt): Tracked => {
+    const existing = tracked.get(lead);
+    if (existing !== undefined) return existing;
+    const created: Tracked = {};
+    tracked.set(lead, created);
+    return created;
+  };
+
+  const settle = (event: "complete" | "abandon") => (payload: PurchaseEventPayload["start"]) => {
+    const lead = attemptFor(event, payload.referenceName, payload.attempt);
+    const state = stateOf(lead);
+    if (state.ended) return;
+    state.ended = true;
+    if (payload.attempt === undefined) unattributed.delete(payload.referenceName);
+    if (event === "abandon")
+      abandons.set(session, { productId: productIdOf(payload), at: Date.now() });
+    else abandons.delete(session);
+    post(event, lead, payload);
+  };
+
+  const unsubscribers = [
+    events.on("start", (payload) => {
+      const lead = attemptFor("start", payload.referenceName, payload.attempt);
+      const state = stateOf(lead);
+      if (state.started) return;
+      state.started = true;
+      post("start", lead, payload);
+    }),
+    events.on("complete", settle("complete")),
+    events.on("abandon", settle("abandon")),
+    events.on("failure", (payload) => {
+      const lead = attemptFor("failure", payload.referenceName, payload.attempt);
+      if (stateOf(lead).ended) return;
+      const seen = failures.get(lead) ?? new WeakSet<object>();
+      failures.set(lead, seen);
+      if (seen.has(payload.failure)) return;
+      seen.add(payload.failure);
+      post("failure", lead, payload, payload.failure.reason);
+    }),
+  ];
+
+  return () => {
+    for (const unsubscribe of unsubscribers) unsubscribe();
+  };
+};

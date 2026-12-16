@@ -12,6 +12,7 @@ import { configuredTeleportFor } from "../checkout/teleport/flow";
 import { restoreTeleportSession } from "../checkout/teleport/page";
 import { provideInlineRouter } from "../checkout/teleport/studio";
 import { flowQuery } from "../checkout/teleport/teleporter";
+import { recordRoute } from "../checkout/surface";
 import { useHostStateArrived, useSuperwallSession } from "../provider/context";
 import {
   freeze,
@@ -555,6 +556,7 @@ const Router = ({
 
     const before = fresh ? undefined : previous.current;
     const now = Date.now();
+    recordRoute(session, name);
     session.pageView({
       type: before ? direction : "entry",
       name,
