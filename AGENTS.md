@@ -270,8 +270,9 @@ The stack, bottom to top — each layer depends only on the one below it:
       so a customer's own campaign trigger can't match one. Each entry point
       stamps `surface` and `checkout` on the attempt it starts:
       `purchase(product, { surface })`, `<PurchaseButton surface>`,
-      `<StripeCheckout surface>` and `useCustomCheckout().create(product,
-      { surface })` set it (`explicit`); otherwise `resolveSurface` takes, in
+      `<StripeCheckout surface>` and
+      `useCustomCheckout().create(product, { surface })` set it
+      (`explicit`); otherwise `resolveSurface` takes, in
       order, the nearest `data-surface` of the element clicked in the last
       second (a capture-phase listener), `<productId>_abandon` within two
       minutes of an abandon, the clicked button's text, then the route. The
