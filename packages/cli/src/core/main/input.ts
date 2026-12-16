@@ -7,7 +7,7 @@ export interface ResourceFlags {
 }
 
 const OWN_FLAGS = new Set(["app", "project", "d", "dryRun", "yes", "search", "limit", "version"]);
-const LIST_FLAGS = new Set(["entitlement"]);
+const LIST_FLAGS = new Set(["entitlement", "consumable"]);
 
 export function textOf(value: unknown): string | undefined {
   if (typeof value === "number") return String(value);

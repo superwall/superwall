@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { helpLine, runLine } from "../../helpers/command";
 import { restoreFetch, useFetch } from "../../helpers/fetch";
@@ -200,6 +203,30 @@ test("products --help lists create's flags, and impact --help the API's descript
 
   const page = await helpLine("products --help");
   assert.match(page, /storekit +Write a StoreKit configuration file for Xcode/);
+
+  const storekit = await helpLine("products storekit --help");
+  assert.match(storekit, /--consumable <identifier> +A one-time product to write as Consumable \(repeatable\)/);
+});
+
+test("products storekit --consumable, given twice, writes both packs as Consumable", async () => {
+  const calls: ApiCall[] = [];
+  const once = (identifier: string) => ({ id: identifier, identifier, store: "app_store", price: { amount: 99, currency: "USD" } });
+  const api = fakeResourceApi(calls, {
+    "LIST /v2/products?project_id=282": [once("coins_100"), once("coins_500"), once("lifetime")],
+  });
+  const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "sw-storekit-")), "Coins.storekit");
+
+  const result = await runLine(
+    `products storekit --project 282 --out ${out} --consumable coins_100 --consumable coins_500 --json`,
+    { api },
+  );
+
+  const file = JSON.parse(fs.readFileSync(out, "utf8")) as { products: Array<{ productID: string; type: string }> };
+  assert.deepEqual(
+    file.products.map((product) => [product.productID, product.type]),
+    [["coins_100", "Consumable"], ["coins_500", "Consumable"], ["lifetime", "NonConsumable"]],
+  );
+  assert.deepEqual(result.json, { path: out, products: 3, skipped: [], consumables: ["coins_100", "coins_500"] });
 });
 
 test("the command storekit prints for a product with no price sends the price as an object", async () => {

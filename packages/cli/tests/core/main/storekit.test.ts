@@ -5,6 +5,7 @@ import * as path from "node:path";
 import { afterEach, test } from "node:test";
 import { command as products } from "@/commands/main/products";
 import { describeSkipped, generateStoreKit } from "@/core/main/storekit";
+import { UsageError } from "@/program/command";
 import { said } from "../../helpers/answers";
 import { runCommand } from "../../helpers/command";
 import { recordingRenderer, type RendererCall } from "../../helpers/renderer";
@@ -245,7 +246,7 @@ test("products storekit writes Superwall.storekit here by default, and --json sa
   const dir = scratch();
   process.chdir(dir);
   const { result } = await storekit({ project: "1" }, [MONTHLY, YEARLY], true);
-  assert.deepEqual(result.json, { path: "Superwall.storekit", products: 2, skipped: [] });
+  assert.deepEqual(result.json, { path: "Superwall.storekit", products: 2, skipped: [], consumables: [] });
   assert.ok(fs.existsSync(path.join(dir, "Superwall.storekit")));
 
   const { calls } = await storekit({ project: "1" }, []);
@@ -287,8 +288,67 @@ test("products storekit --json lists what it left out under skipped", async () =
       { id: "n1", identifier: "unpriced", reason: "no_price" },
       { id: "", identifier: "", reason: "no_identifier" },
     ],
+    consumables: [],
   });
   assert.deepEqual(said(calls, "warn"), []);
+});
+
+const COINS = { id: "c100", identifier: "coins_100", name: "100 Coins", store: "app_store", price: USD(99) };
+const LIFETIME = { id: "life", identifier: "lifetime", store: "app_store", price: USD(4900) };
+
+test("a one-time product named in consumables is written as Consumable, the rest stay NonConsumable", () => {
+  const result = generateStoreKit([MONTHLY, COINS, LIFETIME] as never[], { consumables: ["coins_100", "coins_100"] });
+  const file = JSON.parse(JSON.stringify(result.file)) as Written;
+  assert.deepEqual(file.products.map((p) => [p.productID, p.type]), [["coins_100", "Consumable"], ["lifetime", "NonConsumable"]]);
+  assert.deepEqual(file.subscriptionGroups[0]?.subscriptions.map((s) => s.type), ["RecurringSubscription"]);
+  assert.deepEqual(result.consumables, ["coins_100"]);
+});
+
+test("with no consumables the file is the same as before", () => {
+  const rows = [MONTHLY, COINS, LIFETIME] as never[];
+  assert.equal(JSON.stringify(generateStoreKit(rows, { consumables: [] }).file), JSON.stringify(generateStoreKit(rows).file));
+  assert.deepEqual(generateStoreKit(rows).consumables, []);
+});
+
+test("a consumable that is a subscription, left out or unknown is refused, naming each and why", () => {
+  const rows = [
+    MONTHLY,
+    COINS,
+    { id: "a1", identifier: "play.coins", store: "play_store", price: USD(99) },
+    { id: "n1", identifier: "unpriced", store: "app_store", price: null },
+  ] as never[];
+  assert.throws(
+    () => generateStoreKit(rows, { consumables: ["coins_100", "com.floatbrowse.pro.monthly", "play.coins", "unpriced", "coins_1000"] }),
+    (error: unknown) => {
+      assert.ok(error instanceof UsageError);
+      assert.equal(error.message, [
+        "--consumable takes one-time App Store products only. No file was written.",
+        "`com.floatbrowse.pro.monthly`: it is a subscription",
+        "`play.coins`: it is not sold on the App Store",
+        "`unpriced`: it has no price in Superwall",
+        "`coins_1000`: no product of this project has that identifier",
+      ].join("\n"));
+      return true;
+    },
+  );
+  assert.throws(() => generateStoreKit([{ id: "x1", identifier: " ", price: USD(1) }] as never[], { consumables: ["x1"] }), {
+    message: /`x1`: it has no store identifier/,
+  });
+});
+
+test("products storekit --consumable writes the pack as Consumable and lists it in --json", async () => {
+  const out = path.join(scratch(), "Coins.storekit");
+  const { result } = await storekit({ out, project: "1", consumable: ["coins_100"] }, [COINS, LIFETIME], true);
+  const file = JSON.parse(fs.readFileSync(out, "utf8")) as Written;
+  assert.deepEqual(file.products.map((p) => [p.productID, p.type]), [["coins_100", "Consumable"], ["lifetime", "NonConsumable"]]);
+  assert.deepEqual(result.json, { path: out, products: 2, skipped: [], consumables: ["coins_100"] });
+});
+
+test("products storekit writes no file when a --consumable is refused", async () => {
+  const out = path.join(scratch(), "Coins.storekit");
+  const { result } = await storekit({ out, project: "1", consumable: ["coins_1000"] }, [COINS], true);
+  assert.equal(fs.existsSync(out), false);
+  assert.match(JSON.stringify(result.json), /coins_1000/);
 });
 
 test("a price is written in its currency's minor units", () => {

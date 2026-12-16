@@ -4,6 +4,7 @@ import { pickScope } from "@/core/account/scope";
 import type { SuperwallApi } from "@/core/api/client";
 import { listResource, type Row } from "@/core/api/resources";
 import { field, isRecord } from "@/core/json";
+import { UsageError } from "@/program/command";
 import { formatJson } from "@/program/output";
 import { apiCall } from "@/ui/spinner";
 import { textOf } from "./input";
@@ -20,10 +21,12 @@ interface StoreKitExport {
   file: object;
   written: number;
   skipped: StoreKitSkipped[];
+  consumables: string[];
 }
 
 interface StoreKitOptions {
   teamId?: string;
+  consumables?: readonly string[];
 }
 
 const GROUP_ID = "20000000";
@@ -56,16 +59,21 @@ interface Mapped {
   introductoryOffer: object | null;
 }
 
-export async function writeStoreKit(context: CommandContext, api: SuperwallApi, out: unknown): Promise<void> {
+export async function writeStoreKit(
+  context: CommandContext,
+  api: SuperwallApi,
+  out: unknown,
+  consumable: unknown = [],
+): Promise<void> {
   const scope = await pickScope(context, api, false);
   const products = await apiCall(context, "Loading products", () =>
     listResource(api, "products", scope),
   );
   const outFile = textOf(out) ?? "Superwall.storekit";
-  const { file, written, skipped } = generateStoreKit(products);
+  const { file, written, skipped, consumables } = generateStoreKit(products, { consumables: identifiersOf(consumable) });
   writeFileSync(outFile, `${formatJson(file)}\n`);
   if (context.json) {
-    return context.output.data({ path: outFile, products: written, skipped });
+    return context.output.data({ path: outFile, products: written, skipped, consumables });
   }
   context.ui.success(`Wrote \`${outFile}\` with ${written} product${written === 1 ? "" : "s"}`);
   for (const line of describeSkipped(skipped)) context.ui.warn(line);
@@ -135,6 +143,10 @@ export function generateStoreKit(products: Row[], options: StoreKitOptions = {})
     });
   }
 
+  const consumables = [...new Set(options.consumables ?? [])];
+  refuseConsumables(consumables, mapped, skipped);
+  const consumable = new Set(consumables);
+
   const subscriptions = mapped.filter((product) => product.period !== undefined);
   const ranked = [...subscriptions].sort((a, b) => b.amount - a.amount);
 
@@ -143,7 +155,7 @@ export function generateStoreKit(products: Row[], options: StoreKitOptions = {})
     nonRenewingSubscriptions: [],
     products: mapped
       .filter((product) => product.period === undefined)
-      .map((product) => ({ ...product.base, type: "NonConsumable" })),
+      .map((product) => ({ ...product.base, type: consumable.has(product.identifier) ? "Consumable" : "NonConsumable" })),
     settings: options.teamId ? { _developerTeamID: options.teamId } : {},
     subscriptionGroups:
       subscriptions.length === 0
@@ -168,7 +180,37 @@ export function generateStoreKit(products: Row[], options: StoreKitOptions = {})
     version: { major: 3, minor: 0 },
   };
 
-  return { file, written: mapped.length, skipped };
+  return { file, written: mapped.length, skipped, consumables };
+}
+
+function identifiersOf(value: unknown): string[] {
+  const values = Array.isArray(value) ? value : value === undefined || value === null ? [] : [value];
+  return values.map((entry) => String(entry).trim()).filter(Boolean);
+}
+
+const CONSUMABLE_REFUSALS: Record<StoreKitSkipReason, string> = {
+  other_store: "it is not sold on the App Store",
+  no_price: "it has no price in Superwall",
+  no_identifier: "it has no store identifier",
+};
+
+function refuseConsumables(consumables: string[], mapped: Mapped[], skipped: StoreKitSkipped[]): void {
+  const problems: string[] = [];
+  for (const identifier of consumables) {
+    const product = mapped.find((entry) => entry.identifier === identifier);
+    if (product && product.period === undefined) continue;
+    const left = skipped.find((entry) => entry.identifier === identifier);
+    const why = product
+      ? "it is a subscription"
+      : left
+        ? CONSUMABLE_REFUSALS[left.reason]
+        : "no product of this project has that identifier";
+    problems.push(`\`${identifier}\`: ${why}`);
+  }
+  if (problems.length === 0) return;
+  throw new UsageError(
+    `--consumable takes one-time App Store products only. No file was written.\n${problems.join("\n")}`,
+  );
 }
 
 function isAppStore(product: Row): boolean {
