@@ -15,6 +15,10 @@ export const command = defineCommand({
         "Build for these platforms (repeatable, or comma-separated) - ios, android, web. Each paywall is built only for the ones in its platforms. Default: one platform-neutral document",
     },
     out: { type: "string", value: "dir", describe: "Directory to write into (default: superwall/.superwall/build)" },
+    skipAssetOptimization: {
+      type: "boolean",
+      describe: "Ship images and videos as they are, without shrinking the oversized ones first",
+    },
   },
   examples: [
     ["build --id plus-upgrade --platform ios", "Build one paywall for iOS"],
@@ -28,7 +32,13 @@ export const command = defineCommand({
     const { runBuildPipeline } = await import("@/core/paywalls/pipeline/build");
     await runBuildPipeline(
       { output: ctx.output, json: ctx.json },
-      { dir: args.dir, ids: flags.id, platforms: flags.platform, out: flags.out },
+      {
+        dir: args.dir,
+        ids: flags.id,
+        platforms: flags.platform,
+        out: flags.out,
+        skipAssetOptimization: flags.skipAssetOptimization,
+      },
     );
   },
 });

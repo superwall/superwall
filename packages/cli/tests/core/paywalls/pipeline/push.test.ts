@@ -2112,6 +2112,77 @@ test("push sends the pre-rendered teleport pages with the version and prints the
   assert.ok(printed.includes("`de/annual/1` threw."));
 });
 
+test("push prints how much the build's media optimization saved, and the optimizer's warnings", async () => {
+  const project = scaffold();
+  const fake = await fakeApi();
+  const calls: RendererCall[] = [];
+  useRenderer(recordingRenderer(calls));
+
+  try {
+    await runPushPipeline(contextFor(fake.api), {
+      promote: false,
+      load: async () =>
+        frameworkFor(project, {
+          buildSnapshot: async () =>
+            built({
+              optimized: [
+                { source: "/p/superwall/assets/hero.jpg", before: 4 * 1024 * 1024, after: 512 * 1024 },
+                { source: "/p/superwall/assets/clip.mp4", before: 10 * 1024 * 1024, after: 1536 * 1024 },
+              ],
+              warnings: ["Couldn't optimize assets/intro.mov: ffmpeg isn't installed. The original ships."],
+            }),
+        }),
+    });
+  } finally {
+    selectRenderer({ mode: "json" });
+  }
+
+  const printed = JSON.stringify(calls);
+  assert.ok(printed.includes("Optimized 2 assets"), printed);
+  assert.ok(printed.includes("14.0 MB → 2.0 MB"), printed);
+  assert.ok(printed.includes("ffmpeg isn't installed"), printed);
+});
+
+test("push prints no optimization line when nothing needed shrinking", async () => {
+  const project = scaffold();
+  const fake = await fakeApi();
+  const calls: RendererCall[] = [];
+  useRenderer(recordingRenderer(calls));
+
+  try {
+    await runPushPipeline(contextFor(fake.api), {
+      promote: false,
+      load: async () => frameworkFor(project, { buildSnapshot: async () => built({ optimized: [] }) }),
+    });
+  } finally {
+    selectRenderer({ mode: "json" });
+  }
+
+  assert.ok(!JSON.stringify(calls).includes("Optimized"));
+});
+
+for (const [skipAssetOptimization, optimizeAssets] of [[true, false], [undefined, true]] as const) {
+  test(`push asks the framework to optimize media ${optimizeAssets ? "by default" : "unless --skip-asset-optimization"}`, async () => {
+    const project = scaffold();
+    const fake = await fakeApi();
+    const asked: Array<boolean | undefined> = [];
+
+    await runPushPipeline(contextFor(fake.api), {
+      promote: false,
+      skipAssetOptimization,
+      load: async () =>
+        frameworkFor(project, {
+          buildSnapshot: async (_project, _surface, options) => {
+            asked.push(options?.optimizeAssets);
+            return built();
+          },
+        }),
+    });
+
+    assert.deepEqual(asked, [optimizeAssets]);
+  });
+}
+
 test("push sends no teleport_pages for a build without them", async () => {
   const project = scaffold();
   const fake = await fakeApi();

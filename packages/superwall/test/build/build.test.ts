@@ -4,7 +4,8 @@ import { brotliCompressSync, constants } from "node:zlib";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import sharp from "sharp";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { build as viteBuild, parseAst as rollupParse } from "vite";
 import {
   buildSnapshot,
@@ -27,6 +28,32 @@ const BASE = "https://user-content.test/user-content/hl/42";
 const sha256 = (file: string) => createHash("sha256").update(fs.readFileSync(file)).digest("hex");
 
 const project = () => discoverProject(FIXTURE);
+
+const PHOTOS = ["oversized/assets/photo.jpg", "oversized-stray/components/photo.jpg"].map((file) =>
+  path.join(FIXTURE, "superwall/paywalls", file),
+);
+
+beforeAll(async () => {
+  const photo = await sharp({
+    create: {
+      width: 3200,
+      height: 2000,
+      channels: 3,
+      background: { r: 90, g: 140, b: 200 },
+      noise: { type: "gaussian", mean: 128, sigma: 30 },
+    },
+  })
+    .jpeg({ quality: 95 })
+    .toBuffer();
+  for (const file of PHOTOS) {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, photo);
+  }
+}, 60_000);
+
+afterAll(() => {
+  for (const file of PHOTOS) fs.rmSync(file, { force: true });
+});
 const surface = (id = "demo") => {
   const found = project().surfaces.find((candidate) => candidate.id === id);
   if (!found) throw new Error(`fixture lost its ${id} paywall`);
@@ -730,6 +757,66 @@ describe("the layout's entry export", () => {
     expect(await run(built.html, "https://paywall.test/?sw_nav=goal")).toEqual([
       ["goal", "active", null],
     ]);
+  }, 120_000);
+});
+
+describe("oversized media", () => {
+  const [photo] = PHOTOS as [string];
+
+  it("hosts the optimized bytes and keeps the original as the asset's source", async () => {
+    const built = await buildSnapshot(project(), surface("oversized"), { assetBaseUrl: BASE });
+    const [asset] = built.assets;
+
+    expect(built.assets).toHaveLength(1);
+    expect(asset?.source).toBe(photo);
+    expect(asset?.path).toContain(path.join(".superwall", "media"));
+    expect(asset?.bytes).toBe(fs.statSync(asset?.path ?? "").size);
+    expect(asset?.sha256).toBe(sha256(asset?.path ?? ""));
+    expect(asset?.bytes).toBeLessThan(fs.statSync(photo).size * 0.9);
+    expect(built.html).toContain(`${BASE}/${asset?.fileName}`);
+    expect(built.optimized).toEqual([
+      {
+        source: photo,
+        optimized: asset?.path,
+        before: fs.statSync(photo).size,
+        after: asset?.bytes,
+      },
+    ]);
+    expect(built.warnings).toEqual([]);
+  }, 120_000);
+
+  it("hosts the original bytes untouched when optimization is turned off", async () => {
+    const built = await buildSnapshot(project(), surface("oversized"), {
+      assetBaseUrl: BASE,
+      optimizeAssets: false,
+    });
+    const [asset] = built.assets;
+
+    expect(built.assets).toHaveLength(1);
+    expect(asset?.path).toBe(photo);
+    expect(asset?.sha256).toBe(sha256(photo));
+    expect(built.optimized).toEqual([]);
+    expect(built.warnings).toEqual([]);
+  }, 120_000);
+
+  it("holds the original file to the assets/ rule, never the cached copy", async () => {
+    const failure = await buildSnapshot(project(), surface("oversized-stray"), {
+      assetBaseUrl: BASE,
+    }).then(
+      () => undefined,
+      (error: unknown) => (error instanceof Error ? error.message : String(error)),
+    );
+
+    expect(failure).toContain("paywalls/oversized-stray/components/photo.jpg");
+    expect(failure).not.toContain(".superwall");
+  }, 120_000);
+
+  it("inlines the optimized bytes when nothing is hosted", async () => {
+    const built = await buildSnapshot(project(), surface("oversized"));
+
+    expect(built.assets).toEqual([]);
+    expect(built.optimized).toHaveLength(1);
+    expect(built.bytes).toBeLessThan(fs.statSync(photo).size);
   }, 120_000);
 });
 

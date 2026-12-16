@@ -38,6 +38,10 @@ export const command = defineCommand({
       type: "boolean",
       describe: "Push the project source to every app, also those whose paywalls did not change (shared files such as the design system, and removing paywall folders deleted here and dropped from superwall.lock)",
     },
+    skipAssetOptimization: {
+      type: "boolean",
+      describe: "Ship images and videos as they are, without shrinking the oversized ones first",
+    },
   },
   examples: [
     ["push", "Push every changed paywall and funnel as a new version"],

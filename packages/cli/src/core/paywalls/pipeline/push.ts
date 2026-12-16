@@ -57,6 +57,7 @@ import { ui } from "@/ui";
 import {
   BIND_VERB,
   kb,
+  optimizedSummary,
   pendingPromoteWarning,
   pushedLine,
   renamedLine,
@@ -92,6 +93,7 @@ export interface PushOptions {
   overwriteSource?: boolean;
   existing?: boolean;
   source?: boolean;
+  skipAssetOptimization?: boolean;
   load?: (dir: string) => Promise<Framework>;
 }
 
@@ -296,6 +298,7 @@ async function prepare(
     source: CollectedFiles;
     frameworkVersion: string;
     overwriteSource: boolean;
+    optimizeAssets: boolean;
   },
 ): Promise<{ prepared: Prepared[]; multi: boolean; unbound: UnboundTarget[] }> {
   const { framework, project } = input;
@@ -358,6 +361,7 @@ async function prepare(
         platform: target.platform,
         catalogue: catalogueOf(target)?.variables,
         stores: catalogueOf(target)?.stores,
+        optimizeAssets: input.optimizeAssets,
       }),
     );
 
@@ -462,6 +466,9 @@ async function pushVersion(
       ? `Built ${pc.dim(`${kb(build.bytes)} html + ${weight(build.assetBytes ?? 0)} assets`)}`
       : `Built ${pc.dim(`${kb(build.bytes)} · ${build.snapshotId.slice(0, 8)}`)}`,
   );
+
+  const optimized = optimizedSummary(build.optimized);
+  if (optimized !== undefined) lines.push(optimized);
 
   const teleportPages = build.teleportPages ?? [];
   if (teleportPages.length > 0) {
@@ -593,6 +600,7 @@ export async function runPushPipeline(context: PushContext, options: PushOptions
     source,
     frameworkVersion: installed,
     overwriteSource: options.overwriteSource === true,
+    optimizeAssets: options.skipAssetOptimization !== true,
   });
   for (const target of unbound) {
     ui.step(
@@ -778,6 +786,7 @@ interface PushInput {
     overwriteSource: boolean;
     existing: boolean;
     source: boolean;
+    skipAssetOptimization: boolean;
   };
 }
 
@@ -795,6 +804,7 @@ export async function runPush(ctx: CommandContext, { args, flags }: PushInput, p
       overwriteSource: flags.overwriteSource,
       existing: flags.existing,
       source: flags.source,
+      skipAssetOptimization: flags.skipAssetOptimization,
     },
   );
 }

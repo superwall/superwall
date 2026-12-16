@@ -44,6 +44,13 @@ interface BuiltSnapshotAsset {
   bytes: number;
   mime: string;
   path: string;
+  source?: string;
+}
+
+interface BuiltOptimizedAsset {
+  source: string;
+  before: number;
+  after: number;
 }
 
 type PaywallPresentationStyle =
@@ -77,6 +84,7 @@ export interface BuiltSnapshot {
   htmlFile: string;
   assets?: BuiltSnapshotAsset[];
   assetBytes?: number;
+  optimized?: BuiltOptimizedAsset[];
   externalSources?: string[];
   teleportRoute?: string;
   teleportPages?: BuiltTeleportPage[];
@@ -93,6 +101,7 @@ export interface BuildOptions {
   platform?: string;
   catalogue?: Record<string, Record<string, unknown>>;
   stores?: Record<string, readonly string[]>;
+  optimizeAssets?: boolean;
 }
 
 interface PreviewServerHandle {

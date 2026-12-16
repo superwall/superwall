@@ -15,7 +15,7 @@ import { collectProjectDeclarations, writeProjectTypes } from "@/core/paywalls/p
 import { VERSION } from "@/environment";
 import type { CommandOutput } from "@/program/output";
 import { ui } from "@/ui";
-import { kb, took } from "./output";
+import { kb, optimizedSummary, took } from "./output";
 import { parseIds, requireProject, resolveProjectDir, selectSurfaces, skippedDiagnostics } from "./selection";
 
 const PLATFORMS = new Set(["ios", "android", "web"]);
@@ -52,6 +52,7 @@ export interface BuildInput {
   ids?: readonly string[];
   platforms?: readonly string[];
   out?: string;
+  skipAssetOptimization?: boolean;
   load?: (dir: string) => Promise<Framework>;
 }
 
@@ -153,6 +154,7 @@ export async function runBuildPipeline(context: BuildContext, options: BuildInpu
       const built = await framework.buildSnapshot(project, surface, {
         platform,
         assetBaseUrl: boundAssetBaseUrl(project, surface, platform),
+        optimizeAssets: options.skipAssetOptimization !== true,
       });
       const file = outputFile(out, surface, platform);
       fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -179,6 +181,8 @@ export async function runBuildPipeline(context: BuildContext, options: BuildInpu
         kind: "step",
         text: `${surface.kind}/${surface.id}${platform ? ` ${platform}` : ""} ${pc.dim(`${kb(built.bytes)} · ${built.snapshotId.slice(0, 8)}${teleport}`)} → ${path.relative(process.cwd(), file)}`,
       });
+      const optimized = optimizedSummary(built.optimized);
+      if (optimized !== undefined) context.output.render({ kind: "step", text: optimized });
       for (const warning of built.warnings ?? []) ui.warn(warning);
       if (platform === undefined && built.teleportRoute !== undefined) {
         ui.info(unbuiltTeleportPages(surface, built.teleportRoute));
