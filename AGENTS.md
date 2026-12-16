@@ -275,10 +275,13 @@ The stack, bottom to top — each layer depends only on the one below it:
       order, the nearest `data-surface` of the element clicked in the last
       second (a capture-phase listener), `<productId>_abandon` within two
       minutes of an abandon, the clicked button's text, then the route. The
-      framework's own purchases carry fixed ones (`express_checkout`), and a
-      teleport's in-app fallback keeps the original attempt's surface with
-      `checkout: store` (`continueAttempt`), so a completion reported later still
-      names the button that started it. Submission is reported by
+      framework's own purchases carry fixed ones (`express_checkout`). A
+      teleport's in-app fallback (the waiting screen's pay-in-app button)
+      keeps the teleport's surface with `checkout: teleport_in_app_fallback`;
+      a store purchase tapped while a teleport waits joins it
+      (`continueAttempt`) and reports the tapped button's surface with
+      `checkout: teleport_hand_off`, so the teleport's end names the button
+      that converted. Submission is reported by
       the sheet or wallet the purchase opened, never matched by product. A teleport page's `returnToApp()` after a failed
       payment adds `reason=failed` to the return link, and leaves the app the
       failure and any `returnToApp({ data })` in the teleport's session

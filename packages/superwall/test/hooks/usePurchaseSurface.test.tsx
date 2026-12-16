@@ -304,7 +304,7 @@ describe("trackPurchaseSurfaces", () => {
     ]);
   });
 
-  it("carries a teleport's surface onto the purchase it hands off, starting nothing new", () => {
+  it("reports a hand-off under the tapped button's surface, starting nothing new", () => {
     const session = fakeSession();
     const stop = trackPurchaseSurfaces(session);
     const teleport: PurchaseAttempt = {
@@ -315,13 +315,17 @@ describe("trackPurchaseSurfaces", () => {
     const handed: PurchaseAttempt = { surface: "Monthly", surfaceSource: "button_text" };
     const events = purchaseEventsFor(session);
     events.emit("start", { referenceName: "primary", attempt: teleport });
-    continueAttempt(teleport, handed, "store");
+    continueAttempt(teleport, handed, "teleport_hand_off");
     events.emit("start", { referenceName: "primary", attempt: handed });
     joinAttempt(teleport, handed);
     events.emit("complete", { referenceName: "primary", attempt: handed });
     stop();
 
-    expect(handed).toMatchObject({ surface: "hero", surfaceSource: "data_attribute" });
+    expect(teleport).toMatchObject({
+      surface: "Monthly",
+      surfaceSource: "button_text",
+      checkout: "teleport_hand_off",
+    });
     expect(
       session.customPlacement.mock.calls.map(([name, params]) => [
         name,
@@ -330,13 +334,24 @@ describe("trackPurchaseSurfaces", () => {
       ]),
     ).toEqual([
       ["sw_purchase_start", "hero", "teleport"],
-      ["sw_purchase_complete", "hero", "store"],
+      ["sw_purchase_complete", "Monthly", "teleport_hand_off"],
     ]);
+  });
+
+  it("gives a hand-off with no surface of its own the teleport's", () => {
+    const teleport: PurchaseAttempt = { surface: "hero", surfaceSource: "data_attribute" };
+    const handed: PurchaseAttempt = {};
+    continueAttempt(teleport, handed, "teleport_hand_off");
+    expect(handed).toEqual({
+      surface: "hero",
+      surfaceSource: "data_attribute",
+      checkout: "teleport_hand_off",
+    });
   });
 
   it("leaves a hand-off with no teleport attempt as its own purchase", () => {
     const handed: PurchaseAttempt = { surface: "Monthly", surfaceSource: "button_text" };
-    continueAttempt(undefined, handed, "store");
+    continueAttempt(undefined, handed, "teleport_hand_off");
     expect(handed).toEqual({ surface: "Monthly", surfaceSource: "button_text" });
   });
 

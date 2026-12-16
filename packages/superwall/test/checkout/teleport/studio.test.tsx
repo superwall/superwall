@@ -538,7 +538,7 @@ describe("the studio teleporter", () => {
     expect(teleporter.getStatus()).toEqual({ status: "arrived", productReference: "card" });
   });
 
-  it("keeps the web half's surface on a purchase handed off to the store", async () => {
+  it("reports a purchase handed off to the store under the tapped button's surface", async () => {
     const paywall = session();
     const teleporter = createStudioTeleporter(paywall);
     provideInlineRouter(paywall, router());
@@ -552,8 +552,16 @@ describe("the studio teleporter", () => {
       handed,
     );
 
-    expect(handed).toMatchObject({ surface: "hero", surfaceSource: "explicit", lead: started });
-    expect(started.checkout).toBe("store");
+    expect(handed).toMatchObject({
+      surface: "Monthly",
+      surfaceSource: "button_text",
+      lead: started,
+    });
+    expect(started).toMatchObject({
+      surface: "Monthly",
+      surfaceSource: "button_text",
+      checkout: "teleport_hand_off",
+    });
   });
 
   it("stays in the app when a purchase completes after the shopper went back", async () => {

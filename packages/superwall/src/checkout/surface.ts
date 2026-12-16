@@ -23,6 +23,7 @@ export type PurchaseCheckout =
   | "elements"
   | "teleport"
   | "teleport_in_app_fallback"
+  | "teleport_hand_off"
   | "custom_store";
 
 export type ResolvedSurface = { surface: string; surfaceSource: PurchaseSurfaceSource };
@@ -153,8 +154,13 @@ export const continueAttempt = (
   if (from === undefined) return;
   const lead = leadOf(from);
   lead.checkout = checkout;
-  if (lead.surface !== undefined) to.surface = lead.surface;
-  if (lead.surfaceSource !== undefined) to.surfaceSource = lead.surfaceSource;
+  if (to.surface !== undefined) {
+    lead.surface = to.surface;
+    lead.surfaceSource = to.surfaceSource;
+  } else {
+    to.surface = lead.surface;
+    to.surfaceSource = lead.surfaceSource;
+  }
   to.checkout = checkout;
   tracked.set(to, stateOf(lead));
 };

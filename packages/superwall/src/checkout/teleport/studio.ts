@@ -132,7 +132,7 @@ export const createStudioTeleporter = (paywall: TeleportSession): AppTeleport =>
     ): Promise<T> => {
       const half = web;
       if (half !== undefined && attempt !== undefined)
-        continueAttempt(half.attempt, attempt, "store");
+        continueAttempt(half.attempt, attempt, "teleport_hand_off");
       const result = purchase();
       if (half === undefined) return result;
       joinAttempt(half.attempt, attempt);

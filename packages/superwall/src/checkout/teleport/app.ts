@@ -998,7 +998,7 @@ export const createAppTeleporter = (paywall: TeleportSession): AppTeleport => {
     inFlight: () => phase.kind === "waiting",
     handOff: (reference, purchase, attempt) => {
       const record = parkWaiting();
-      if (attempt !== undefined) continueAttempt(record?.attempt, attempt, "store");
+      if (attempt !== undefined) continueAttempt(record?.attempt, attempt, "teleport_hand_off");
       const result = purchase();
       joinAttempt(record?.attempt, attempt);
       record?.settle({ reference, result, reported: true });

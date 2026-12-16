@@ -1159,7 +1159,7 @@ describe("a teleport from the app", () => {
     expect(document.querySelector(".sw-teleport[role=dialog]")).toBeNull();
   });
 
-  it("keeps the teleport's surface on a purchase handed off to the store, paid in the store", async () => {
+  it("reports a purchase handed off to the store under the tapped button's surface", async () => {
     api({ "checkout/teleport": created, "checkout/teleport/status": { status: "pending" } });
     const { session } = fakeSession();
     const teleporter = appTeleport(session);
@@ -1182,9 +1182,17 @@ describe("a teleport from the app", () => {
     );
     await outcome;
 
-    expect(seen).toMatchObject({ surface: "hero", surfaceSource: "data_attribute" });
+    expect(seen).toMatchObject({
+      surface: "Monthly",
+      surfaceSource: "button_text",
+      checkout: "teleport_hand_off",
+    });
     expect(leadOf(handed)).toBe(started);
-    expect(started.checkout).toBe("store");
+    expect(started).toMatchObject({
+      surface: "Monthly",
+      surfaceSource: "button_text",
+      checkout: "teleport_hand_off",
+    });
   });
 
   it("marks a purchase paid in the app from its own screen as the in-app fallback", async () => {
