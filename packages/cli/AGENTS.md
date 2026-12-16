@@ -319,8 +319,11 @@ skill.
   reads (`perfPowerMetrics`, `performanceOverviews`, `diagnosticSignatures/{id}/logs`)
   answer only a vendor `+json` type and refuse `application/json` with 406, so
   the cached index keeps that type as `accept` and `asc get` sends it; an agent
-  never has to know it, so there is no `--accept` flag. CSV/gzip-only reads get
-  none: the client parses JSON only. Bump `ASC_INDEX_FORMAT` in `spec.ts` whenever
+  never has to know it, so there is no `--accept` flag. The offer-code `/values`
+  reads answer only `text/csv`: the index keeps it, `asc get` sends it and reads
+  the body with `api.getText`, printing the CSV as-is and `{ content_type, body }`
+  under `--json`. Any other non-JSON type (the gzip `financeReports` and
+  `salesReports`) is refused before anything is sent. Bump `ASC_INDEX_FORMAT` in `spec.ts` whenever
   the index gains a field: an older cached index is then fetched again instead
   of serving without it for a week. A schema that can't be downloaded doesn't
   block a GET: it warns and asks for JSON.
