@@ -1,5 +1,5 @@
 {
-  "format": 3,
+  "format": 4,
   "specVersion": "4.4",
   "openapi": "3.0.1",
   "generatedFrom": "https://developer.apple.com/sample-code/app-store-connect/app-store-connect-openapi-specification.zip",
@@ -3094,6 +3094,7 @@
     "/v1/financeReports": {
       "get": {
         "opId": "financeReports_getCollection",
+        "accept": "application/a-gzip",
         "query": [
           "filter[vendorNumber]",
           "filter[reportType]",
@@ -5710,6 +5711,7 @@
     "/v1/salesReports": {
       "get": {
         "opId": "salesReports_getCollection",
+        "accept": "application/a-gzip",
         "query": [
           "filter[vendorNumber]",
           "filter[reportType]",
@@ -10739,7 +10741,7 @@
       }
     },
     "/v1/inAppPurchaseOfferCodeOneTimeUseCodes/{id}/values": {
-      "get": { "opId": "inAppPurchaseOfferCodeOneTimeUseCodes_values_getToOneRelated" }
+      "get": { "opId": "inAppPurchaseOfferCodeOneTimeUseCodes_values_getToOneRelated", "accept": "text/csv" }
     },
     "/v1/inAppPurchaseOfferCodes/{id}/relationships/customCodes": {
       "get": {
@@ -11182,7 +11184,7 @@
       }
     },
     "/v1/subscriptionOfferCodeOneTimeUseCodes/{id}/values": {
-      "get": { "opId": "subscriptionOfferCodeOneTimeUseCodes_values_getToOneRelated" }
+      "get": { "opId": "subscriptionOfferCodeOneTimeUseCodes_values_getToOneRelated", "accept": "text/csv" }
     },
     "/v1/subscriptionOfferCodes/{id}/relationships/customCodes": {
       "get": {

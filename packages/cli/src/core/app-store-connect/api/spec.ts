@@ -31,7 +31,7 @@ export interface AscIndex {
 }
 
 const CACHE_FILE = "asc-index.json";
-export const ASC_INDEX_FORMAT = 3;
+export const ASC_INDEX_FORMAT = 4;
 
 let mem: AscIndex | undefined;
 let refresh: () => void = () => {};
@@ -148,12 +148,12 @@ function deriveIndex(spec: any): AscIndex {
     return keys.length === 2 && keys[0] === "id" && keys[1] === "type";
   };
 
-  const vendorJson = (op: any): string | undefined => {
+  const answerType = (op: any): string | undefined => {
     const types = Object.entries<any>(op.responses ?? {})
       .filter(([status]) => status.startsWith("2"))
       .flatMap(([, response]) => Object.keys(response?.content ?? {}));
     if (types.includes("application/json")) return undefined;
-    return types.find((type) => type.endsWith("+json"));
+    return types.find((type) => type.endsWith("+json")) ?? types[0];
   };
 
   const paths: AscIndex["paths"] = {};
@@ -184,7 +184,7 @@ function deriveIndex(spec: any): AscIndex {
         .filter((p: any) => p?.in === "query")
         .map((p: any) => p.name);
       if (query.length) entry.query = query;
-      const accept = method === "get" ? vendorJson(op) : undefined;
+      const accept = method === "get" ? answerType(op) : undefined;
       if (accept) entry.accept = accept;
       (paths[path] ??= {})[method] = entry;
     }
