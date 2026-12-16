@@ -402,3 +402,48 @@ test("asc get still sends when Apple's schema can't be downloaded, and says the 
   assert.deepEqual(sentAccept(requests), [undefined]);
   assert.match(result.said("warn")[0] ?? "", /Couldn't load Apple's App Store Connect schema .*application\/json.*406/);
 });
+
+const CSV = "Code,Expiration Date\nABCD1234,2027-01-01\n";
+
+const CSV_SPEC = {
+  openapi: "3.0.1",
+  info: { version: "4.6.2" },
+  paths: {
+    "/v1/inAppPurchaseOfferCodeOneTimeUseCodes/{id}/values": { get: { responses: { "200": { content: { "text/csv": {} } } } } },
+    "/v1/subscriptionOfferCodeOneTimeUseCodes/{id}/values": { get: { responses: { "200": { content: { "text/csv": {} } } } } },
+    "/v1/financeReports": { get: { responses: { "200": { content: { "application/a-gzip": {} } } } } },
+  },
+};
+
+test("asc get asks for CSV on the offer-code values paths and answers it wrapped under --json", async () => {
+  serveZip(buildZip([{ name: "openapi.json", data: Buffer.from(JSON.stringify(CSV_SPEC)), deflate: true }]));
+  cacheOlderIndex();
+  const { api, requests } = fakeAscApi({
+    "GET /v1/inAppPurchaseOfferCodeOneTimeUseCodes/X1/values": CSV,
+    "GET /v1/subscriptionOfferCodeOneTimeUseCodes/X2/values": CSV,
+  });
+  for (const path of ["/v1/inAppPurchaseOfferCodeOneTimeUseCodes/X1/values", "/v1/subscriptionOfferCodeOneTimeUseCodes/X2/values"]) {
+    const result = await runCommand(get, { api, args: { path }, json: true });
+    assert.deepEqual(result.json, { content_type: "text/csv", body: CSV });
+  }
+  assert.deepEqual(sentAccept(requests), ["text/csv", "text/csv"]);
+});
+
+test("asc get prints the CSV as Apple sent it outside --json", async () => {
+  serveZip(buildZip([{ name: "openapi.json", data: Buffer.from(JSON.stringify(CSV_SPEC)), deflate: true }]));
+  cacheOlderIndex();
+  const { api } = fakeAscApi({ "GET /v1/inAppPurchaseOfferCodeOneTimeUseCodes/X1/values": CSV });
+  const result = await runCommand(get, { api, args: { path: "/v1/inAppPurchaseOfferCodeOneTimeUseCodes/X1/values" } });
+  assert.deepEqual(result.said("report"), [CSV.trimEnd()]);
+  assert.equal(process.exitCode, undefined);
+});
+
+test("asc get refuses a path that answers neither JSON nor text, before anything is sent", async () => {
+  serveZip(buildZip([{ name: "openapi.json", data: Buffer.from(JSON.stringify(CSV_SPEC)), deflate: true }]));
+  cacheOlderIndex();
+  const { api, requests } = fakeAscApi();
+  const result = await runCommand(get, { api, args: { path: "/v1/financeReports?filter[vendorNumber]=1" } });
+  assert.equal(process.exitCode, 1);
+  assert.match(errorOf(result) ?? "", /GET \/v1\/financeReports\?filter\[vendorNumber\]=1 answers application\/a-gzip, and `asc get` reads only JSON and text\. Nothing was sent\./);
+  assert.deepEqual(sentAccept(requests), []);
+});

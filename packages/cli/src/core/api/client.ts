@@ -171,6 +171,7 @@ export type SuperwallApi = {
   patch<T>(path: string, body: unknown, options?: RequestOptions): Promise<T>;
   del<T>(path: string, options?: RequestOptions & { body?: unknown }): Promise<T>;
   postText(path: string, body: string): Promise<string>;
+  getText(path: string, options?: RequestOptions): Promise<string>;
   list<T>(path: string): Promise<T[]>;
 };
 
@@ -233,12 +234,12 @@ export const createSuperwallApi = (
     return resolved.token;
   };
 
-  const request = async <T>(
+  const exchange = async (
     method: string,
     path: string,
-    body?: unknown,
-    options: RequestOptions = {},
-  ): Promise<T> => {
+    body: unknown,
+    options: RequestOptions,
+  ): Promise<Response> => {
     const token = await authorized();
     const once = () => {
       return send(`${host()}${path}`, {
@@ -276,6 +277,16 @@ export const createSuperwallApi = (
       res = await attempt();
     }
     if (!res.ok) throw await parseApiError(`${method} ${path}`, res);
+    return res;
+  };
+
+  const request = async <T>(
+    method: string,
+    path: string,
+    body?: unknown,
+    options: RequestOptions = {},
+  ): Promise<T> => {
+    const res = await exchange(method, path, body, options);
     if (res.status === 204) return undefined as T;
     return read(() => res.json() as Promise<T>, { ms: timeoutMs, write: method !== "GET" });
   };
@@ -309,6 +320,10 @@ export const createSuperwallApi = (
       const res = await send(`${host()}${path}`, init, textTimeoutMs);
       if (!res.ok) throw await parseApiError(`POST ${path}`, res);
       return read(() => res.text(), { ms: textTimeoutMs, write: true });
+    },
+    async getText(path, options = {}) {
+      const res = await exchange("GET", path, undefined, options);
+      return read(() => res.text(), { ms: timeoutMs, write: false });
     },
     async list<T>(path: string) {
       const out: T[] = [];
