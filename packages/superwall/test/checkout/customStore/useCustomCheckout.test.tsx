@@ -289,6 +289,25 @@ describe("useCustomCheckout", () => {
     ]);
   });
 
+  it("reports the end of a checkout this page never created against the route", async () => {
+    routes({ "checkout/custom-store/session": [session] });
+    const { hook, outgoing } = await render();
+    const checkout = await hook().create("monthly", { surface: "store_sheet" });
+    hook().abandon({ ...checkout, checkoutContextId: "restored" });
+    await flush();
+
+    expect(
+      outgoing.flatMap((message) =>
+        message.event_name === "custom_placement"
+          ? [[message.name, message.params.surface, message.params.surface_source]]
+          : [],
+      ),
+    ).toEqual([
+      ["sw_purchase_start", "store_sheet", "explicit"],
+      ["sw_purchase_abandon", "paywall", "route"],
+    ]);
+  });
+
   it("reports a checkout's end once when the page abandons it twice", async () => {
     routes({ "checkout/custom-store/session": [session] });
     const { hook, outgoing } = await render();

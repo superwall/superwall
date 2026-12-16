@@ -53,7 +53,7 @@ let clickCaptureInstalled = false;
 
 const recordClick = (event: Event) => {
   const { target } = event;
-  if (typeof Element === "undefined" || !(target instanceof Element)) return;
+  if (!(target instanceof Element)) return;
   lastClick = { target, at: Date.now() };
 };
 
@@ -71,8 +71,9 @@ const recentClick = (): Element | undefined =>
 const BUTTON_SELECTOR = 'button, a, [role="button"], input[type="submit"], input[type="button"]';
 
 const textOf = (element: Element): string | undefined => {
-  const value = element instanceof HTMLInputElement ? element.value : element.textContent;
-  const text = (value ?? "").replace(/\s+/g, " ").trim();
+  const value =
+    element instanceof HTMLInputElement ? element.value : [element.textContent].join("");
+  const text = value.replace(/\s+/g, " ").trim();
   const label = text === "" ? (element.getAttribute("aria-label") ?? "").trim() : text;
   return label === "" ? undefined : label.slice(0, BUTTON_TEXT_LIMIT);
 };
@@ -236,10 +237,10 @@ export const trackPurchaseSurfaces = (session: SurfaceSession): (() => void) => 
     if (state.ended) return;
     state.ended = true;
     if (payload.attempt === undefined) unattributed.delete(payload.referenceName);
+    post(event, lead, payload);
     if (event === "abandon")
       abandons.set(session, { productId: productIdOf(payload), at: Date.now() });
     else abandons.delete(session);
-    post(event, lead, payload);
   };
 
   const unsubscribers = [

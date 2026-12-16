@@ -489,6 +489,16 @@ describe("resolveSurface", () => {
     expect(resolveSurface({})).toEqual({ surface: "Subscribe", surfaceSource: "button_text" });
   });
 
+  it("falls to the route for a button with no text and no label", () => {
+    click('<button id="b"><svg></svg></button>', "#b");
+    expect(resolveSurface({})).toEqual({ surface: "paywall", surfaceSource: "route" });
+  });
+
+  it("ignores a click whose target is not an element", () => {
+    fireEvent.click(document);
+    expect(resolveSurface({})).toEqual({ surface: "paywall", surfaceSource: "route" });
+  });
+
   it("reads an input button's value and caps the text", () => {
     click(`<input id="b" type="submit" value="${"x".repeat(80)}" />`, "#b");
     expect(resolveSurface({}).surface).toHaveLength(64);
