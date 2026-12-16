@@ -12,7 +12,7 @@ import { configuredTeleportFor } from "../checkout/teleport/flow";
 import { restoreTeleportSession } from "../checkout/teleport/page";
 import { provideInlineRouter } from "../checkout/teleport/studio";
 import { flowQuery } from "../checkout/teleport/teleporter";
-import { recordRoute } from "../checkout/surface";
+import { recordRoute } from "../checkout/origin";
 import { useHostStateArrived, useSuperwallSession } from "../provider/context";
 import {
   freeze,

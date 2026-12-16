@@ -33,7 +33,7 @@ import { presentingPlacement } from "./host/init";
 import { hostOf } from "../host";
 import { bindsEntitlement } from "./host/surface";
 import { startLoading, stopLoading } from "./loading";
-import { checkoutOfMode, type PurchaseCheckout } from "./surface";
+import { checkoutOfMode, type PurchaseCheckout } from "./origin";
 import {
   claimCustomStoreCheckout,
   requestCustomStoreSession,

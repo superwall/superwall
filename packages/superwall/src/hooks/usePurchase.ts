@@ -24,6 +24,7 @@ import {
 } from "../checkout/flow";
 import { unknownFailure, type CheckoutFailure } from "../checkout/failure";
 import {
+  emitStoreResult,
   purchaseEventsFor,
   leadOf,
   reportWebFailure,
@@ -37,7 +38,7 @@ import { useAttributionRefresh } from "../checkout/hooks/useAttributionRefresh";
 import { useAutoPrefetch } from "../checkout/hooks/useAutoPrefetch";
 import { useIdentityRefresh } from "../checkout/hooks/useIdentityRefresh";
 import { checkoutModeFor } from "../checkout/host/sdk";
-import { stampSurface } from "../checkout/surface";
+import { stampOrigin } from "../checkout/origin";
 import { prepaidCardsFromFragment } from "../checkout/teleport/boot";
 import { configuredTeleportFor } from "../checkout/teleport/flow";
 import { flowQuery } from "../checkout/teleport/teleporter";
@@ -117,12 +118,11 @@ export type PurchaseOptions<TProduct extends SuperwallProduct = SuperwallProduct
   SuperwallPurchaseOptions &
     PurchaseCallbacks<TProduct> & {
       /**
-       * Where on the paywall the purchase started, such as `"hero_cta"`, sent as `surface`
+       * Where on the paywall the purchase started, such as `"hero_cta"`, sent as `origin`
        * on the `sw_purchase_*` placements. Defaults to the clicked element's nearest
-       * `data-surface`, then `<productId>_abandon` within two minutes of an abandoned
-       * purchase, then the clicked button's text, then the route's name.
+       * `data-origin`, then the clicked button's text or `aria-label`, then the route's name.
        */
-      surface?: string;
+      origin?: string;
     };
 
 export type PurchaseResult<TVariables extends SuperwallProductVariables> =
@@ -164,21 +164,6 @@ const reportStorePurchase = (
     emitStoreResult(paywall, result, attempt);
     return result;
   });
-};
-
-const emitStoreResult = (
-  paywall: object,
-  result: SuperwallPurchaseResult,
-  attempt: PurchaseAttempt,
-) => {
-  const events = purchaseEventsFor(paywall);
-  const { product } = result;
-  const referenceName = product.reference;
-  if (result.status === "completed") events.emit("complete", { referenceName, attempt, product });
-  else if (result.status === "abandoned")
-    events.emit("abandon", { referenceName, attempt, product });
-  else
-    events.emit("failure", { referenceName, attempt, product, failure: { reason: result.reason } });
 };
 
 /**
@@ -256,7 +241,6 @@ export const usePurchase = <
           const result = (await outcome.result) as SuperwallPurchaseResult<
             SuperwallProduct<TVariables>
           >;
-          if (!outcome.reported && first) emitStoreResult(session, result, lead);
           const sold = session.getSnapshot().productsByReference[outcome.reference];
           return { ...result, product: sold ?? product } as PurchaseResult<TVariables>;
         }
@@ -347,11 +331,11 @@ export const usePurchase = <
       input: ProductReference | SuperwallProduct<TVariables>,
       withCallbacks?: PurchaseOptions<SuperwallProduct<TVariables>>,
     ): Promise<PurchaseResult<TVariables>> => {
-      const { onStart, onSubmit, onComplete, onAbandon, onFailure, surface, ...purchaseOptions } =
+      const { onStart, onSubmit, onComplete, onAbandon, onFailure, origin, ...purchaseOptions } =
         withCallbacks ?? {};
       const own = { onStart, onSubmit, onComplete, onAbandon, onFailure };
       const attempt: PurchaseAttempt = {};
-      stampSurface(session, attempt, surface);
+      stampOrigin(session, attempt, origin);
       const stop = listenToPurchases(session, () => own, attempt);
       try {
         return await buy(input, purchaseOptions, attempt);

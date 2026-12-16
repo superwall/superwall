@@ -10,9 +10,22 @@ import { platformOf } from "../../device";
 import { attributionOf, teleportUserAttributesOf } from "../api/body";
 import { attachCheckoutMetadata } from "../api/metadata";
 import { asString } from "../api/decode";
-import { joinAttempt, leadOf, reportWebFailure, type PurchaseAttempt } from "../events";
+import {
+  emitStoreResult,
+  joinAttempt,
+  leadOf,
+  purchaseEventsFor,
+  reportWebFailure,
+  type PurchaseAttempt,
+} from "../events";
 import { sameFailure, type CheckoutFailure } from "../failure";
-import { continueAttempt } from "../surface";
+import {
+  branchAttempt,
+  cancelOrigin,
+  FRAMEWORK_ORIGINS,
+  markAbandon,
+  type AbandonReason,
+} from "../origin";
 import { hostOf } from "../../host";
 import { startLoading, stopLoading } from "../loading";
 import {
@@ -436,8 +449,9 @@ export const createAppTeleporter = (paywall: TeleportSession): AppTeleport => {
     emit("complete");
   };
 
-  const settleAbandoned = (record: OpenTeleport) => {
+  const settleAbandoned = (record: OpenTeleport, reason: AbandonReason) => {
     stop();
+    markAbandon(record.attempt, reason);
     if (
       !isCustomStoreProductIdentifier(record.checkoutProductIdentifier ?? record.productIdentifier)
     ) {
@@ -472,8 +486,8 @@ export const createAppTeleporter = (paywall: TeleportSession): AppTeleport => {
     return record;
   };
 
-  const cancel = (record: OpenTeleport) => {
-    settleAbandoned(record);
+  const cancel = (record: OpenTeleport, reason: AbandonReason) => {
+    settleAbandoned(record, reason);
     park(record);
   };
 
@@ -483,8 +497,19 @@ export const createAppTeleporter = (paywall: TeleportSession): AppTeleport => {
   ) => {
     hide(false);
     park(record);
-    if (record.attempt !== undefined) leadOf(record.attempt).checkout = "teleport_in_app_fallback";
-    record.settle({ reference, result: buy(reference) });
+    const attempt: PurchaseAttempt = {
+      origin: FRAMEWORK_ORIGINS.teleportPayInApp,
+      originSource: "framework",
+    };
+    branchAttempt(record.attempt, attempt, "teleport_in_app_fallback", "paid_in_app");
+    const result = buy(reference);
+    purchaseEventsFor(paywall).emit("start", { referenceName: reference, attempt });
+    joinAttempt(record.attempt, attempt);
+    result.then(
+      (bought) => emitStoreResult(paywall, bought, attempt),
+      () => {},
+    );
+    record.settle({ reference, result });
   };
 
   const reportFailure = (
@@ -552,7 +577,7 @@ export const createAppTeleporter = (paywall: TeleportSession): AppTeleport => {
       }
       reportFailure(record, failure, fromPage);
       if (teleport.status === "expired") {
-        settleAbandoned(record);
+        settleAbandoned(record, "expired");
         return;
       }
       checked = returnRead;
@@ -568,12 +593,13 @@ export const createAppTeleporter = (paywall: TeleportSession): AppTeleport => {
     if (!isWaiting(record)) return;
     const age = Date.now() - record.createdAt;
     if (age >= (record.checkoutContextId ? CLAIMED_WAIT_MS : TELEPORT_TTL_MS)) {
-      settleAbandoned(record);
+      settleAbandoned(record, "expired");
       return;
     }
     if (record.returnedAt !== undefined) {
-      if (checked && Date.now() - record.returnedAt >= RETURN_GRACE_MS) cancel(record);
-      else schedulePoll(record, FAST_POLL_MS);
+      if (checked && Date.now() - record.returnedAt >= RETURN_GRACE_MS) {
+        cancel(record, "returned_unpaid");
+      } else schedulePoll(record, FAST_POLL_MS);
       return;
     }
     schedulePoll(record, age < FAST_POLL_WINDOW_MS ? FAST_POLL_MS : SLOW_POLL_MS);
@@ -954,7 +980,7 @@ export const createAppTeleporter = (paywall: TeleportSession): AppTeleport => {
       const target = request.route ?? resolved?.route ?? route;
       if (resolved === undefined || target === undefined) return Promise.resolve("failed");
       if (phase.kind === "waiting" && phase.record.route !== target) {
-        settleAbandoned(phase.record);
+        settleAbandoned(phase.record, "replaced");
       }
       if (phase.kind === "waiting") {
         const record = phase.record;
@@ -973,6 +999,7 @@ export const createAppTeleporter = (paywall: TeleportSession): AppTeleport => {
             return record.outcome;
           }
           stop();
+          markAbandon(record.attempt, "offer_changed");
           record.settle("abandoned");
           return startTeleport(resolved, target, request);
         });
@@ -998,10 +1025,11 @@ export const createAppTeleporter = (paywall: TeleportSession): AppTeleport => {
     inFlight: () => phase.kind === "waiting",
     handOff: (reference, purchase, attempt) => {
       const record = parkWaiting();
-      if (attempt !== undefined) continueAttempt(record?.attempt, attempt, "teleport_hand_off");
+      if (attempt !== undefined)
+        branchAttempt(record?.attempt, attempt, "teleport_hand_off", "handed_off");
       const result = purchase();
       joinAttempt(record?.attempt, attempt);
-      record?.settle({ reference, result, reported: true });
+      record?.settle({ reference, result });
       return result;
     },
     open: () => {
@@ -1009,7 +1037,8 @@ export const createAppTeleporter = (paywall: TeleportSession): AppTeleport => {
     },
     cancel: () => {
       if (phase.kind !== "waiting") return;
-      cancel(phase.record);
+      cancelOrigin(phase.record.attempt);
+      cancel(phase.record, "cancel");
       emit("cancel");
     },
     fallback: () => (phase.kind === "waiting" ? fallbackFor(phase.record) : undefined),

@@ -484,10 +484,12 @@ describe("the studio teleporter", () => {
     const returned = vi.fn();
     teleporter.on("return", returned);
 
-    const outcome = teleporter.begin({ query: {} });
+    const attempt: PurchaseAttempt = { origin: "hero" };
+    const outcome = teleporter.begin({ query: {}, attempt });
     teleporter.endPresentation();
 
     await expect(outcome).resolves.toBe("abandoned");
+    expect(attempt.abandonReason).toBe("returned_unpaid");
     expect(returned).toHaveBeenCalledOnce();
     expect(teleporter.getStatus()).toEqual({ status: "idle" });
   });
@@ -538,13 +540,13 @@ describe("the studio teleporter", () => {
     expect(teleporter.getStatus()).toEqual({ status: "arrived", productReference: "card" });
   });
 
-  it("reports a purchase handed off to the store under the tapped button's surface", async () => {
+  it("reports a purchase handed off to the store as its own, opened by the teleport's button", async () => {
     const paywall = session();
     const teleporter = createStudioTeleporter(paywall);
     provideInlineRouter(paywall, router());
-    const started: PurchaseAttempt = { surface: "hero", surfaceSource: "explicit" };
+    const started: PurchaseAttempt = { origin: "hero", originSource: "explicit" };
     void teleporter.begin({ query: {}, productReference: "card", attempt: started });
-    const handed: PurchaseAttempt = { surface: "Monthly", surfaceSource: "button_text" };
+    const handed: PurchaseAttempt = { origin: "Monthly", originSource: "button_text" };
 
     await teleporter.handOff(
       "card",
@@ -553,15 +555,17 @@ describe("the studio teleporter", () => {
     );
 
     expect(handed).toMatchObject({
-      surface: "Monthly",
-      surfaceSource: "button_text",
+      origin: "Monthly",
+      originSource: "button_text",
+      checkout: "teleport_hand_off",
+      openedBy: "hero",
+      separate: true,
+      closes: started,
       lead: started,
     });
-    expect(started).toMatchObject({
-      surface: "Monthly",
-      surfaceSource: "button_text",
-      checkout: "teleport_hand_off",
-    });
+    expect(started).toEqual(
+      expect.objectContaining({ origin: "hero", abandonReason: "handed_off" }),
+    );
   });
 
   it("stays in the app when a purchase completes after the shopper went back", async () => {

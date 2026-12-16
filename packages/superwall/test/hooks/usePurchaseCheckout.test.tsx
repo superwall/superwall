@@ -832,7 +832,6 @@ describe("usePurchase callbacks", () => {
     vi.spyOn(teleporter, "begin").mockResolvedValue({
       reference: "secondary",
       result: Promise.resolve({ status: "failed", product: bought, reason: "superseded" }),
-      reported: true,
     });
 
     let outcome: unknown;
@@ -842,27 +841,6 @@ describe("usePurchase callbacks", () => {
 
     expect(outcome).toMatchObject({ status: "failed", reason: "superseded" });
     expect(calls).toEqual([["start", "primary"]]);
-  });
-
-  it("fires the end of a teleport paid in the app through the store, with the store's reason", async () => {
-    const { result, calls } = await renderWithCallbacks("sheet");
-    const teleporter = teleportFor(result.current.session);
-    if (teleporter.kind !== "app") throw new Error("expected the app half");
-    const bought = result.current.session.getSnapshot().productsByReference.secondary;
-    vi.spyOn(teleporter, "available").mockReturnValue(true);
-    vi.spyOn(teleporter, "begin").mockResolvedValue({
-      reference: "secondary",
-      result: Promise.resolve({ status: "completed", product: bought }),
-    });
-
-    await act(async () => {
-      await result.current.buyer.purchase("primary");
-    });
-
-    expect(calls).toEqual([
-      ["start", "primary"],
-      ["complete", "secondary"],
-    ]);
   });
 
   it("settles a teleport the shopper gave up on after a decline as failed, with the decline", async () => {

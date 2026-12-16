@@ -7,11 +7,10 @@ import {
   type PurchaseEventPayload,
 } from "./events";
 
-export type PurchaseSurfaceSource =
+export type PurchaseOriginSource =
   | "explicit"
   | "framework"
   | "data_attribute"
-  | "abandon_follow_up"
   | "button_text"
   | "route";
 
@@ -26,7 +25,16 @@ export type PurchaseCheckout =
   | "teleport_hand_off"
   | "custom_store";
 
-export type ResolvedSurface = { surface: string; surfaceSource: PurchaseSurfaceSource };
+export type AbandonReason =
+  | "cancel"
+  | "returned_unpaid"
+  | "expired"
+  | "replaced"
+  | "offer_changed"
+  | "paid_in_app"
+  | "handed_off";
+
+export type ResolvedOrigin = { origin: string; originSource: PurchaseOriginSource };
 
 export const PURCHASE_PLACEMENTS = {
   start: "sw_purchase_start",
@@ -36,11 +44,10 @@ export const PURCHASE_PLACEMENTS = {
 } as const;
 
 export const CLICK_WINDOW_MS = 1000;
-export const ABANDON_WINDOW_MS = 2 * 60 * 1000;
 const BUTTON_TEXT_LIMIT = 64;
 const FALLBACK_ROUTE = "paywall";
 
-type SurfaceSession = {
+type OriginSession = {
   getSnapshot: () => {
     productsByReference: Readonly<Record<string, Pick<SuperwallProduct, "productId"> | undefined>>;
     config?: Pick<SuperwallConfig, "products">;
@@ -86,57 +93,46 @@ export const recordRoute = (session: object, name: string) => {
 
 export const currentRoute = (session: object): string => routes.get(session) ?? FALLBACK_ROUTE;
 
-const abandons = new WeakMap<object, { productId: string; at: number }>();
-
-const takeAbandonFollowUp = (session: object): string | undefined => {
-  const abandon = abandons.get(session);
-  if (abandon === undefined) return undefined;
-  abandons.delete(session);
-  return Date.now() - abandon.at <= ABANDON_WINDOW_MS ? `${abandon.productId}_abandon` : undefined;
-};
-
 type ClickSnapshot = { tagged?: string; text?: string };
 
 const snapshotClick = (clicked: Element | undefined): ClickSnapshot => {
-  const tagged = clicked?.closest("[data-surface]")?.getAttribute("data-surface")?.trim();
+  const tagged = clicked?.closest("[data-origin]")?.getAttribute("data-origin")?.trim();
   const button = clicked?.closest(BUTTON_SELECTOR);
   return { tagged: tagged || undefined, text: button ? textOf(button) : undefined };
 };
 
 const resolveFrom = (session: object, explicit: string | undefined, click: ClickSnapshot) => {
   const trimmed = explicit?.trim();
-  if (trimmed) return { surface: trimmed, surfaceSource: "explicit" } as const;
+  if (trimmed) return { origin: trimmed, originSource: "explicit" } as const;
   if (click.tagged !== undefined)
-    return { surface: click.tagged, surfaceSource: "data_attribute" } as const;
-  const followUp = takeAbandonFollowUp(session);
-  if (followUp !== undefined)
-    return { surface: followUp, surfaceSource: "abandon_follow_up" } as const;
-  if (click.text !== undefined)
-    return { surface: click.text, surfaceSource: "button_text" } as const;
-  return { surface: currentRoute(session), surfaceSource: "route" } as const;
+    return { origin: click.tagged, originSource: "data_attribute" } as const;
+  if (click.text !== undefined) return { origin: click.text, originSource: "button_text" } as const;
+  return { origin: currentRoute(session), originSource: "route" } as const;
 };
 
-export const resolveSurface = (
+export const resolveOrigin = (
   session: object,
   explicit?: string,
   clicked: Element | undefined = recentClick(),
-): ResolvedSurface => resolveFrom(session, explicit, snapshotClick(clicked));
+): ResolvedOrigin => resolveFrom(session, explicit, snapshotClick(clicked));
 
-export const applySurface = (attempt: PurchaseAttempt, resolved: ResolvedSurface) => {
-  attempt.surface = resolved.surface;
-  attempt.surfaceSource = resolved.surfaceSource;
+export const applyOrigin = (attempt: PurchaseAttempt, resolved: ResolvedOrigin) => {
+  attempt.origin = resolved.origin;
+  attempt.originSource = resolved.originSource;
 };
 
-export const captureSurface = (session: object, explicit?: string) => {
+export const captureOrigin = (session: object, explicit?: string) => {
   const click = snapshotClick(recentClick());
-  return (): ResolvedSurface => resolveFrom(session, explicit, click);
+  return (): ResolvedOrigin => resolveFrom(session, explicit, click);
 };
 
-export const stampSurface = (session: object, attempt: PurchaseAttempt, explicit?: string) =>
-  applySurface(attempt, resolveSurface(session, explicit));
+export const stampOrigin = (session: object, attempt: PurchaseAttempt, explicit?: string) =>
+  applyOrigin(attempt, resolveOrigin(session, explicit));
 
-export const FRAMEWORK_SURFACES = {
+export const FRAMEWORK_ORIGINS = {
   express: "express_checkout",
+  teleportPayInApp: "sw_teleport_pay_in_app",
+  teleportCancel: "sw_teleport_cancel",
 } as const;
 
 export const checkoutOfMode = (mode: string): PurchaseCheckout => {
@@ -145,45 +141,64 @@ export const checkoutOfMode = (mode: string): PurchaseCheckout => {
   return "sheet";
 };
 
-type Tracked = { started?: boolean; ended?: boolean };
+type Tracked = {
+  started?: PurchaseEventPayload["start"];
+  ended?: boolean;
+};
 
 const tracked = new WeakMap<PurchaseAttempt, Tracked>();
 
-const stateOf = (lead: PurchaseAttempt): Tracked => {
-  const existing = tracked.get(lead);
+const stateOf = (unit: PurchaseAttempt): Tracked => {
+  const existing = tracked.get(unit);
   if (existing !== undefined) return existing;
   const created: Tracked = {};
-  tracked.set(lead, created);
+  tracked.set(unit, created);
   return created;
 };
 
-export const continueAttempt = (
+const unitOf = (attempt: PurchaseAttempt): PurchaseAttempt =>
+  attempt.separate ? attempt : leadOf(attempt);
+
+export const markAbandon = (attempt: PurchaseAttempt | undefined, reason: AbandonReason) => {
+  if (attempt === undefined) return;
+  leadOf(attempt).abandonReason ??= reason;
+};
+
+export const cancelOrigin = (attempt: PurchaseAttempt | undefined) => {
+  if (attempt === undefined) return;
+  const lead = leadOf(attempt);
+  lead.openedBy ??= lead.origin;
+  lead.origin = FRAMEWORK_ORIGINS.teleportCancel;
+  lead.originSource = "framework";
+  lead.abandonReason ??= "cancel";
+};
+
+export const branchAttempt = (
   from: PurchaseAttempt | undefined,
   to: PurchaseAttempt,
   checkout: PurchaseCheckout,
+  reason: AbandonReason,
 ) => {
+  to.checkout = checkout;
+  to.separate = true;
   if (from === undefined) return;
   const lead = leadOf(from);
-  lead.checkout = checkout;
-  if (to.surface !== undefined) {
-    lead.surface = to.surface;
-    lead.surfaceSource = to.surfaceSource;
-  } else {
-    to.surface = lead.surface;
-    to.surfaceSource = lead.surfaceSource;
-  }
-  to.checkout = checkout;
-  tracked.set(to, stateOf(lead));
+  to.openedBy = lead.origin;
+  to.closes = lead;
+  lead.abandonReason ??= reason;
 };
 
-export const trackPurchaseSurfaces = (session: SurfaceSession): (() => void) => {
+const abandonParams = (unit: PurchaseAttempt) =>
+  unit.abandonReason === undefined ? {} : { abandon_reason: unit.abandonReason };
+
+export const trackPurchaseOrigins = (session: OriginSession): (() => void) => {
   installClickCapture();
   const events = purchaseEventsFor(session);
   const unattributed = new Map<string, PurchaseAttempt>();
   const failures = new WeakMap<PurchaseAttempt, WeakSet<object>>();
 
   const attemptFor = (event: PurchaseEvent, referenceName: string, given?: PurchaseAttempt) => {
-    if (given !== undefined) return leadOf(given);
+    if (given !== undefined) return unitOf(given);
     const known = unattributed.get(referenceName);
     if (known !== undefined && event !== "start") return known;
     const fresh: PurchaseAttempt = {};
@@ -203,27 +218,35 @@ export const trackPurchaseSurfaces = (session: SurfaceSession): (() => void) => 
   };
 
   const paramsOf = (
-    lead: PurchaseAttempt,
+    unit: PurchaseAttempt,
     payload: PurchaseEventPayload["start"],
-    reason?: string,
+    extra: Record<string, unknown> = {},
   ): Record<string, unknown> => {
-    if (lead.surface === undefined) stampSurface(session, lead);
+    if (unit.origin === undefined) stampOrigin(session, unit);
     return {
-      surface: lead.surface,
-      surface_source: lead.surfaceSource,
+      origin: unit.origin,
+      origin_source: unit.originSource,
       product_id: productIdOf(payload),
       route: currentRoute(session),
-      ...(lead.checkout === undefined ? {} : { checkout: lead.checkout }),
-      ...(reason === undefined ? {} : { reason }),
+      ...(unit.checkout === undefined ? {} : { checkout: unit.checkout }),
+      ...(unit.openedBy === undefined ? {} : { opened_by: unit.openedBy }),
+      ...extra,
     };
   };
 
   const post = (
     event: keyof typeof PURCHASE_PLACEMENTS,
-    lead: PurchaseAttempt,
+    unit: PurchaseAttempt,
     payload: PurchaseEventPayload["start"],
-    reason?: string,
-  ) => session.customPlacement(PURCHASE_PLACEMENTS[event], paramsOf(lead, payload, reason));
+    extra?: Record<string, unknown>,
+  ) => session.customPlacement(PURCHASE_PLACEMENTS[event], paramsOf(unit, payload, extra));
+
+  const close = (closed: PurchaseAttempt) => {
+    const state = stateOf(closed);
+    if (state.started === undefined || state.ended) return;
+    state.ended = true;
+    post("abandon", closed, state.started, abandonParams(closed));
+  };
 
   const pendingStarts = new Set<() => void>();
   const flushStarts = () => {
@@ -232,27 +255,25 @@ export const trackPurchaseSurfaces = (session: SurfaceSession): (() => void) => 
 
   const settle = (event: "complete" | "abandon") => (payload: PurchaseEventPayload["start"]) => {
     flushStarts();
-    const lead = attemptFor(event, payload.referenceName, payload.attempt);
-    const state = stateOf(lead);
+    const unit = attemptFor(event, payload.referenceName, payload.attempt);
+    const state = stateOf(unit);
     if (state.ended) return;
     state.ended = true;
     if (payload.attempt === undefined) unattributed.delete(payload.referenceName);
-    post(event, lead, payload);
-    if (event === "abandon")
-      abandons.set(session, { productId: productIdOf(payload), at: Date.now() });
-    else abandons.delete(session);
+    post(event, unit, payload, event === "abandon" ? abandonParams(unit) : {});
   };
 
   const unsubscribers = [
     events.on("start", (payload) => {
       const own = attemptFor("start", payload.referenceName, payload.attempt);
-      const params = stateOf(own).started ? undefined : paramsOf(own, payload);
+      const params = paramsOf(own, payload);
       const report = () => {
-        if (!pendingStarts.delete(report) || params === undefined) return;
-        const lead = payload.attempt === undefined ? own : leadOf(payload.attempt);
-        const state = stateOf(lead);
+        if (!pendingStarts.delete(report)) return;
+        const unit = payload.attempt === undefined ? own : unitOf(payload.attempt);
+        const state = stateOf(unit);
         if (state.started) return;
-        state.started = true;
+        state.started = payload;
+        if (unit.closes !== undefined) close(unit.closes);
         session.customPlacement(PURCHASE_PLACEMENTS.start, params);
       };
       pendingStarts.add(report);
@@ -262,13 +283,13 @@ export const trackPurchaseSurfaces = (session: SurfaceSession): (() => void) => 
     events.on("abandon", settle("abandon")),
     events.on("failure", (payload) => {
       flushStarts();
-      const lead = attemptFor("failure", payload.referenceName, payload.attempt);
-      if (stateOf(lead).ended) return;
-      const seen = failures.get(lead) ?? new WeakSet<object>();
-      failures.set(lead, seen);
+      const unit = attemptFor("failure", payload.referenceName, payload.attempt);
+      if (stateOf(unit).ended) return;
+      const seen = failures.get(unit) ?? new WeakSet<object>();
+      failures.set(unit, seen);
       if (seen.has(payload.failure)) return;
       seen.add(payload.failure);
-      post("failure", lead, payload, payload.failure.reason);
+      post("failure", unit, payload, { reason: payload.failure.reason });
     }),
   ];
 

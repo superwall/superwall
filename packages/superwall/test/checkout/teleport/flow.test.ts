@@ -83,7 +83,10 @@ const fakeSession = ({
     postMessage: (message) => posted.push(message),
     purchase: (async (reference: string) => {
       purchases.push(reference);
-      return { status: "completed" };
+      return {
+        status: "completed",
+        product: products(fallbackPrice).productsByReference[reference],
+      };
     }) as never,
     on: ((event: string, handler: () => void) => {
       const set = handlers.get(event) ?? new Set();
@@ -1129,7 +1132,7 @@ describe("a teleport from the app", () => {
       return Promise.resolve({ status: "completed" as const });
     });
     expect(order).toEqual(["teleport_watch_end"]);
-    await expect(outcome).resolves.toEqual({ reference: "annual", reported: true, result: bought });
+    await expect(outcome).resolves.toEqual({ reference: "annual", result: bought });
     expect(teleporter.getStatus()).toEqual({ status: "idle" });
     expect(teleporter.inFlight()).toBe(false);
     expect(events()).not.toContain("stripe_checkout_abandon");
@@ -1159,18 +1162,18 @@ describe("a teleport from the app", () => {
     expect(document.querySelector(".sw-teleport[role=dialog]")).toBeNull();
   });
 
-  it("reports a purchase handed off to the store under the tapped button's surface", async () => {
+  it("reports a purchase handed off to the store as its own, opened by the teleport's button", async () => {
     api({ "checkout/teleport": created, "checkout/teleport/status": { status: "pending" } });
     const { session } = fakeSession();
     const teleporter = appTeleport(session);
     const started: PurchaseAttempt = {
-      surface: "hero",
-      surfaceSource: "data_attribute",
+      origin: "hero",
+      originSource: "data_attribute",
       checkout: "teleport",
     };
     const outcome = teleporter.begin({ productReference: "card", query: {}, attempt: started });
     await settle(1_500);
-    const handed: PurchaseAttempt = { surface: "Monthly", surfaceSource: "button_text" };
+    const handed: PurchaseAttempt = { origin: "Monthly", originSource: "button_text" };
     let seen: PurchaseAttempt | undefined;
     void teleporter.handOff(
       "annual",
@@ -1183,31 +1186,59 @@ describe("a teleport from the app", () => {
     await outcome;
 
     expect(seen).toMatchObject({
-      surface: "Monthly",
-      surfaceSource: "button_text",
+      origin: "Monthly",
+      originSource: "button_text",
       checkout: "teleport_hand_off",
+      openedBy: "hero",
+      separate: true,
+      closes: started,
     });
     expect(leadOf(handed)).toBe(started);
     expect(started).toMatchObject({
-      surface: "Monthly",
-      surfaceSource: "button_text",
-      checkout: "teleport_hand_off",
+      origin: "hero",
+      checkout: "teleport",
+      abandonReason: "handed_off",
     });
   });
 
-  it("marks a purchase paid in the app from its own screen as the in-app fallback", async () => {
+  it("buys in the app from its own screen as a purchase of its own, opened by the teleport's button", async () => {
     api({ "checkout/teleport": created, "checkout/teleport/status": { status: "pending" } });
     const { session } = fakeSession();
     const teleporter = appTeleport(session);
     attach(session);
     await settle();
-    const started: PurchaseAttempt = { surface: "hero", checkout: "teleport" };
+    const seen: [string, PurchaseAttempt | undefined][] = [];
+    const bus = purchaseEventsFor(session);
+    const stops = (["start", "complete"] as const).map((event) =>
+      bus.on(event, ({ attempt }) => seen.push([event, attempt])),
+    );
+    const started: PurchaseAttempt = { origin: "hero", checkout: "teleport" };
     const outcome = teleporter.begin({ productReference: "card", query: {}, attempt: started });
     await settle(1_500);
     document.querySelectorAll<HTMLButtonElement>(".sw-teleport button")[1]?.click();
-    await outcome;
+    const settled = await outcome;
+    if (typeof settled === "object") await settled.result;
+    await settle();
+    for (const stop of stops) stop();
 
-    expect(started).toMatchObject({ surface: "hero", checkout: "teleport_in_app_fallback" });
+    const own = seen[0]?.[1];
+    expect(seen.map(([event, attempt]) => [event, attempt === own])).toEqual([
+      ["start", true],
+      ["complete", true],
+    ]);
+    expect(own).toMatchObject({
+      origin: "sw_teleport_pay_in_app",
+      originSource: "framework",
+      checkout: "teleport_in_app_fallback",
+      openedBy: "hero",
+      closes: started,
+      lead: started,
+    });
+    expect(started).toMatchObject({
+      origin: "hero",
+      checkout: "teleport",
+      abandonReason: "paid_in_app",
+    });
   });
 
   it("offers no fallback the store hasn't priced, nor for a product without one", async () => {
@@ -2603,6 +2634,126 @@ describe("the teleport's presentation, as paywall.js keeps it", () => {
     setVisibility("visible");
     await settle();
     expect(statuses()).toBe(2);
+  });
+});
+
+describe("why a waiting teleport was abandoned", () => {
+  const begun = (reference = "card") => {
+    const { session } = fakeSession();
+    const teleporter = appTeleport(session);
+    attach(session);
+    const attempt: PurchaseAttempt = {
+      origin: "hero",
+      originSource: "data_attribute",
+      checkout: "teleport",
+    };
+    return { session, teleporter, attempt, reference };
+  };
+
+  it("reports the waiting screen's Cancel under its own origin, opened by the teleport's button", async () => {
+    api({ "checkout/teleport": created, "checkout/teleport/status": { status: "pending" } });
+    const { teleporter, attempt } = begun();
+    await settle();
+    const outcome = teleporter.begin({ productReference: "card", query: {}, attempt });
+    await settle(1_500);
+    const cancel = [...document.querySelectorAll<HTMLButtonElement>(".sw-teleport button")].at(-1);
+    cancel?.click();
+
+    await expect(outcome).resolves.toBe("abandoned");
+    expect(attempt).toMatchObject({
+      origin: "sw_teleport_cancel",
+      originSource: "framework",
+      openedBy: "hero",
+      abandonReason: "cancel",
+    });
+  });
+
+  it("keeps the teleport's origin when the shopper reopens it with Continue", async () => {
+    api({ "checkout/teleport": created, "checkout/teleport/status": { status: "pending" } });
+    const { teleporter, attempt } = begun();
+    await settle();
+    void teleporter.begin({ productReference: "card", query: {}, attempt });
+    await settle(1_500);
+    document.querySelector<HTMLButtonElement>(".sw-teleport button")?.click();
+    await settle();
+
+    expect(attempt).toEqual({
+      origin: "hero",
+      originSource: "data_attribute",
+      checkout: "teleport",
+    });
+    teleporter.cancel();
+  });
+
+  it("says the shopper came back unpaid once the grace after a return runs out", async () => {
+    api({ "checkout/teleport": created, "checkout/teleport/status": { status: "pending" } });
+    const { teleporter, attempt } = begun();
+    const outcome = teleporter.begin({ productReference: "card", query: {}, attempt });
+    await settle();
+    teleporter.handleReturn();
+    await settle(20_000);
+
+    await expect(outcome).resolves.toBe("abandoned");
+    expect(attempt).toMatchObject({ origin: "hero", abandonReason: "returned_unpaid" });
+    expect(attempt.openedBy).toBeUndefined();
+  });
+
+  it("says the teleport expired when the backend reports it", async () => {
+    api({ "checkout/teleport": created, "checkout/teleport/status": { status: "expired" } });
+    const { teleporter, attempt } = begun();
+    const outcome = teleporter.begin({ productReference: "card", query: {}, attempt });
+    await settle();
+    await settle(2_000);
+
+    await expect(outcome).resolves.toBe("abandoned");
+    expect(attempt).toMatchObject({ origin: "hero", abandonReason: "expired" });
+  });
+
+  it("says the teleport expired when it runs past its time limit", async () => {
+    api({ "checkout/teleport": created, "checkout/teleport/status": { status: "pending" } });
+    const { teleporter, attempt } = begun();
+    const outcome = teleporter.begin({ productReference: "card", query: {}, attempt });
+    await settle();
+    await settle(TELEPORT_TTL_MS + 5_000);
+
+    await expect(outcome).resolves.toBe("abandoned");
+    expect(attempt.abandonReason).toBe("expired");
+  });
+
+  it("says the teleport was replaced when a tap opens another route", async () => {
+    api({ "checkout/teleport": created, "checkout/teleport/status": { status: "pending" } });
+    const { teleporter, attempt } = begun();
+    const first = teleporter.begin({ productReference: "card", query: {}, attempt });
+    await settle();
+    const second = teleporter.begin({ route: "other", productReference: "card", query: {} });
+    await settle();
+
+    await expect(first).resolves.toBe("abandoned");
+    expect(attempt.abandonReason).toBe("replaced");
+    teleporter.cancel();
+    await second;
+  });
+
+  it("says the trial offer changed when the open teleport couldn't move to it", async () => {
+    api({
+      "checkout/teleport": [created, { teleportId: "v1:tp2", url: "https://acme.superwall.app/x" }],
+      "checkout/teleport/status": { status: "pending" },
+      "checkout/teleport/introductory-offer": { updated: false },
+    });
+    const trial = { eligible: false };
+    const { session } = fakeSession({ trial });
+    const teleporter = appTeleport(session);
+    const attempt: PurchaseAttempt = { origin: "hero", checkout: "teleport" };
+    const first = teleporter.begin({ productReference: "card", query: {}, attempt });
+    await settle();
+    trial.eligible = true;
+    const second = teleporter.begin({ productReference: "card", query: {} });
+    await settle();
+
+    await expect(first).resolves.toBe("abandoned");
+    expect(attempt.abandonReason).toBe("offer_changed");
+    teleporter.cancel();
+    await second;
   });
 });
 

@@ -64,17 +64,17 @@ describe("the store-agnostic checkout API", () => {
     });
   }
 
-  it("passes the button's surface to the form's submit, and nothing without one", () => {
+  it("passes the button's origin to the form's submit, and nothing without one", () => {
     const value = formState();
     render(
       <OtherStoreForm value={value}>
-        <PurchaseButton surface="hero_cta">Pay</PurchaseButton>
+        <PurchaseButton origin="hero_cta">Pay</PurchaseButton>
         <PurchaseButton>Plain</PurchaseButton>
       </OtherStoreForm>,
     );
     fireEvent.click(screen.getByRole("button", { name: "Pay" }));
     fireEvent.click(screen.getByRole("button", { name: "Plain" }));
-    expect(vi.mocked(value.submit).mock.calls).toEqual([[{ surface: "hero_cta" }], []]);
+    expect(vi.mocked(value.submit).mock.calls).toEqual([[{ origin: "hero_cta" }], []]);
   });
 
   it("binds submit straight to a button's onClick", () => {
@@ -92,13 +92,13 @@ describe("the store-agnostic checkout API", () => {
     expect(value.submit).toHaveBeenCalledOnce();
   });
 
-  it("keeps the surface prop off the rendered button", () => {
+  it("keeps the origin prop off the rendered button", () => {
     render(
       <OtherStoreForm value={formState()}>
-        <PurchaseButton surface="hero_cta">Pay</PurchaseButton>
+        <PurchaseButton origin="hero_cta">Pay</PurchaseButton>
       </OtherStoreForm>,
     );
-    expect(screen.getByRole("button", { name: "Pay" }).hasAttribute("surface")).toBe(false);
+    expect(screen.getByRole("button", { name: "Pay" }).hasAttribute("origin")).toBe(false);
   });
 
   it("lets the button's own onClick stop the payment", () => {

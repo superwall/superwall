@@ -110,10 +110,10 @@ export type UseCheckoutResult<TProduct extends SuperwallProduct = SuperwallProdu
 
 export type CheckoutSubmitOptions = {
   /**
-   * Where on the paywall the purchase started, sent as `surface` on the `sw_purchase_*`
-   * placements. Defaults to the form's own `surface`, then what `purchase()` falls back to.
+   * Where on the paywall the purchase started, sent as `origin` on the `sw_purchase_*`
+   * placements. Defaults to the form's own `origin`, then what `purchase()` falls back to.
    */
-  surface?: string;
+  origin?: string;
 };
 
 /**

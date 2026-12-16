@@ -241,13 +241,13 @@ describe("useCustomCheckout", () => {
     expect(seen.at(-1)).toBe("ready");
   });
 
-  it("reports the surface create() was given on the completion, paid with the custom store", async () => {
+  it("reports the origin create() was given on the completion, paid with the custom store", async () => {
     routes({
       "checkout/custom-store/session": [session],
       "checkout/custom-store/status": [{ status: "completed" }],
     });
     const { hook, outgoing } = await render();
-    const checkout = await hook().create("monthly", { surface: "store_sheet" });
+    const checkout = await hook().create("monthly", { origin: "store_sheet" });
     await hook().complete({ ...checkout }, { intervalMs: 1 });
     await flush();
 
@@ -259,29 +259,29 @@ describe("useCustomCheckout", () => {
       [
         "sw_purchase_start",
         expect.objectContaining({
-          surface: "store_sheet",
-          surface_source: "explicit",
+          origin: "store_sheet",
+          origin_source: "explicit",
           checkout: "custom_store",
           product_id: "acme_monthly",
         }),
       ],
       [
         "sw_purchase_complete",
-        expect.objectContaining({ surface: "store_sheet", checkout: "custom_store" }),
+        expect.objectContaining({ origin: "store_sheet", checkout: "custom_store" }),
       ],
     ]);
   });
 
-  it("reports an abandon with the surface the checkout started with", async () => {
+  it("reports an abandon with the origin the checkout started with", async () => {
     routes({ "checkout/custom-store/session": [session] });
     const { hook, outgoing } = await render();
-    const checkout = await hook().create("monthly", { surface: "store_sheet" });
+    const checkout = await hook().create("monthly", { origin: "store_sheet" });
     hook().abandon(checkout);
     await flush();
 
     expect(
       outgoing.flatMap((message) =>
-        message.event_name === "custom_placement" ? [[message.name, message.params.surface]] : [],
+        message.event_name === "custom_placement" ? [[message.name, message.params.origin]] : [],
       ),
     ).toEqual([
       ["sw_purchase_start", "store_sheet"],
@@ -292,14 +292,14 @@ describe("useCustomCheckout", () => {
   it("reports the end of a checkout this page never created against the route", async () => {
     routes({ "checkout/custom-store/session": [session] });
     const { hook, outgoing } = await render();
-    const checkout = await hook().create("monthly", { surface: "store_sheet" });
+    const checkout = await hook().create("monthly", { origin: "store_sheet" });
     hook().abandon({ ...checkout, checkoutContextId: "restored" });
     await flush();
 
     expect(
       outgoing.flatMap((message) =>
         message.event_name === "custom_placement"
-          ? [[message.name, message.params.surface, message.params.surface_source]]
+          ? [[message.name, message.params.origin, message.params.origin_source]]
           : [],
       ),
     ).toEqual([
@@ -311,14 +311,14 @@ describe("useCustomCheckout", () => {
   it("reports a checkout's end once when the page abandons it twice", async () => {
     routes({ "checkout/custom-store/session": [session] });
     const { hook, outgoing } = await render();
-    const checkout = await hook().create("monthly", { surface: "store_sheet" });
+    const checkout = await hook().create("monthly", { origin: "store_sheet" });
     hook().abandon(checkout);
     hook().abandon(checkout);
     await flush();
 
     expect(
       outgoing.flatMap((message) =>
-        message.event_name === "custom_placement" ? [[message.name, message.params.surface]] : [],
+        message.event_name === "custom_placement" ? [[message.name, message.params.origin]] : [],
       ),
     ).toEqual([
       ["sw_purchase_start", "store_sheet"],

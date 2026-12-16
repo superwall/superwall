@@ -9,7 +9,7 @@ import { useSuperwallSession } from "../../provider/context";
 import { readCustomStoreStatus } from "../api/customStore";
 import { asString } from "../api/decode";
 import { purchaseEventsFor, type PurchaseAttempt } from "../events";
-import { stampSurface } from "../surface";
+import { stampOrigin } from "../origin";
 import { hostFor } from "../flow";
 import { hostOf } from "../../host";
 import { startLoading, stopLoading } from "../loading";
@@ -57,10 +57,10 @@ export type CustomCheckoutResult = "completed" | "abandoned" | "timeout";
 
 export type CreateOptions = {
   /**
-   * Where on the paywall the purchase started, sent as `surface` on the `sw_purchase_*`
+   * Where on the paywall the purchase started, sent as `origin` on the `sw_purchase_*`
    * placements. Defaults to what `purchase()` falls back to, such as the clicked button's text.
    */
-  surface?: string;
+  origin?: string;
 };
 
 export type CompleteOptions = {
@@ -103,7 +103,7 @@ const attempted = (checkout: CustomCheckout) => {
  * A custom store checkout the page drives itself, for a store whose own checkout can be shown
  * in the page rather than opened as a link:
  *
- * - `create(product, { surface })` asks Superwall for a checkout and returns it, staying on the page.
+ * - `create(product, { origin })` asks Superwall for a checkout and returns it, staying on the page.
  * - `complete(checkout)` is for when the store's checkout says it's done (after its own
  *   animation): it waits until Superwall sees the purchase, then on a teleport page finishes
  *   as a Stripe purchase does, by the paywall's `teleport.completion` (back to the app, or
@@ -148,7 +148,7 @@ export const useCustomCheckout = () => {
         throw new CustomStoreCheckoutError("A checkout is already being created", "in_flight");
       }
       const attempt: PurchaseAttempt = { checkout: "custom_store" };
-      stampSurface(session, attempt, options.surface);
+      stampOrigin(session, attempt, options.origin);
       purchaseEventsFor(session).emit("start", { referenceName: reference, attempt });
       setStatus("preparing");
       let started: Awaited<ReturnType<typeof requestCustomStoreSession>>;
