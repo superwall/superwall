@@ -103,7 +103,7 @@ export type UseCheckoutResult<TProduct extends SuperwallProduct = SuperwallProdu
    * Pays for the product with what the shopper entered in the form. Bind it
    * to your own button, or use `<PurchaseButton>`.
    */
-  submit: (options?: CheckoutSubmitOptions) => Promise<CheckoutSubmitResult<TProduct>>;
+  submit: CheckoutSubmit<TProduct>;
   /** Why the form's last payment failed, cleared when the next one starts. */
   failure?: CheckoutFailure;
 };
@@ -114,6 +114,15 @@ export type CheckoutSubmitOptions = {
    * placements. Defaults to the form's own `surface`, then what `purchase()` falls back to.
    */
   surface?: string;
+};
+
+/**
+ * `submit()` alone stays bindable as a click handler (`onClick={checkout.submit}`);
+ * the event it then receives is ignored.
+ */
+export type CheckoutSubmit<TProduct extends SuperwallProduct = SuperwallProduct> = {
+  (): Promise<CheckoutSubmitResult<TProduct>>;
+  (options: CheckoutSubmitOptions): Promise<CheckoutSubmitResult<TProduct>>;
 };
 
 export const CheckoutContext = React.createContext<UseCheckoutResult | null>(null);

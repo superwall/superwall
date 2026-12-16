@@ -390,7 +390,11 @@ const Form = ({ reference, product, blocked, stored, callbacks, children }: Form
   };
 
   const submit = async (options: CheckoutSubmitOptions = {}): Promise<CheckoutSubmitResult> => {
-    const surface = captureSurface(session, options.surface ?? callbacks.current.surface);
+    const surface = captureSurface(
+      session,
+      (typeof options.surface === "string" ? options.surface : undefined) ??
+        callbacks.current.surface,
+    );
     const {
       canSubmit: can,
       stripe: client,

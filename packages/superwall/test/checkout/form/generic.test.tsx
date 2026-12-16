@@ -77,6 +77,21 @@ describe("the store-agnostic checkout API", () => {
     expect(vi.mocked(value.submit).mock.calls).toEqual([[{ surface: "hero_cta" }], []]);
   });
 
+  it("binds submit straight to a button's onClick", () => {
+    const value = formState();
+    const BoundButton = () => {
+      const checkout = useCheckout();
+      return <button onClick={checkout.submit}>Bound</button>;
+    };
+    render(
+      <OtherStoreForm value={value}>
+        <BoundButton />
+      </OtherStoreForm>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Bound" }));
+    expect(value.submit).toHaveBeenCalledOnce();
+  });
+
   it("keeps the surface prop off the rendered button", () => {
     render(
       <OtherStoreForm value={formState()}>

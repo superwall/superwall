@@ -44,6 +44,7 @@ export type {
 export { useCheckout } from "./form/useCheckout";
 export type {
   CheckoutAmounts,
+  CheckoutSubmit,
   CheckoutSubmitOptions,
   CheckoutSubmitResult,
   CheckoutUnavailableReason,
