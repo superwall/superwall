@@ -21,6 +21,10 @@ function listOf(value: unknown): string[] {
   return (Array.isArray(value) ? value : [value]).map(String);
 }
 
+export function trimmedValues(value: unknown): string[] {
+  return listOf(value).map((entry) => entry.trim()).filter(Boolean);
+}
+
 export function readResourceFlags(raw: Record<string, unknown>): ResourceFlags {
   const fields: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(raw)) {

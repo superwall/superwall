@@ -7,7 +7,7 @@ import { field, isRecord } from "@/core/json";
 import { UsageError } from "@/program/command";
 import { formatJson } from "@/program/output";
 import { apiCall } from "@/ui/spinner";
-import { textOf } from "./input";
+import { textOf, trimmedValues } from "./input";
 
 type StoreKitSkipReason = "no_identifier" | "other_store" | "no_price";
 
@@ -70,7 +70,7 @@ export async function writeStoreKit(
     listResource(api, "products", scope),
   );
   const outFile = textOf(out) ?? "Superwall.storekit";
-  const { file, written, skipped, consumables } = generateStoreKit(products, { consumables: identifiersOf(consumable) });
+  const { file, written, skipped, consumables } = generateStoreKit(products, { consumables: trimmedValues(consumable) });
   writeFileSync(outFile, `${formatJson(file)}\n`);
   if (context.json) {
     return context.output.data({ path: outFile, products: written, skipped, consumables });
@@ -181,11 +181,6 @@ export function generateStoreKit(products: Row[], options: StoreKitOptions = {})
   };
 
   return { file, written: mapped.length, skipped, consumables };
-}
-
-function identifiersOf(value: unknown): string[] {
-  const values = Array.isArray(value) ? value : value === undefined || value === null ? [] : [value];
-  return values.map((entry) => String(entry).trim()).filter(Boolean);
 }
 
 const CONSUMABLE_REFUSALS: Record<StoreKitSkipReason, string> = {
