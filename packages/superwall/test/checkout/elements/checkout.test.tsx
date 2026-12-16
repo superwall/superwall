@@ -872,7 +872,7 @@ describe("<PurchaseButton>", () => {
   });
 });
 
-describe("<StripeCheckout> purchase surfaces", () => {
+describe("<StripeCheckout> purchase origins", () => {
   const placements = (outgoing: TOutgoingMessage[]) =>
     outgoing.flatMap((message) =>
       message.event_name === "custom_placement"
@@ -880,11 +880,11 @@ describe("<StripeCheckout> purchase surfaces", () => {
         : [],
     );
 
-  it("reports the button's surface over the form's, paid with elements", async () => {
+  it("reports the button's origin over the form's, paid with elements", async () => {
     answerConfirm({ subscriptionId: "sub_1" });
     const { outgoing } = await mount({
-      props: { surface: "checkout_form" },
-      children: <PurchaseButton surface="hero_cta">Subscribe</PurchaseButton>,
+      props: { origin: "checkout_form" },
+      children: <PurchaseButton origin="hero_cta">Subscribe</PurchaseButton>,
     });
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Subscribe" }));
@@ -894,23 +894,23 @@ describe("<StripeCheckout> purchase surfaces", () => {
       {
         name: "sw_purchase_start",
         params: expect.objectContaining({
-          surface: "hero_cta",
-          surface_source: "explicit",
+          origin: "hero_cta",
+          origin_source: "explicit",
           checkout: "elements",
           product_id: "test:price_1:no-trial",
         }),
       },
       {
         name: "sw_purchase_complete",
-        params: expect.objectContaining({ surface: "hero_cta", checkout: "elements" }),
+        params: expect.objectContaining({ origin: "hero_cta", checkout: "elements" }),
       },
     ]);
   });
 
-  it("falls back to the form's surface, then to the clicked button's text", async () => {
+  it("falls back to the form's origin, then to the clicked button's text", async () => {
     answerConfirm({ subscriptionId: "sub_1" });
     const tagged = await mount({
-      props: { surface: "checkout_form" },
+      props: { origin: "checkout_form" },
       children: <PurchaseButton>Subscribe</PurchaseButton>,
     });
     await act(async () => {
@@ -918,8 +918,8 @@ describe("<StripeCheckout> purchase surfaces", () => {
     });
     await settle();
     expect(placements(tagged.outgoing)[0]?.params).toMatchObject({
-      surface: "checkout_form",
-      surface_source: "explicit",
+      origin: "checkout_form",
+      origin_source: "explicit",
     });
     document.body.innerHTML = "";
 
@@ -929,34 +929,34 @@ describe("<StripeCheckout> purchase surfaces", () => {
     });
     await settle();
     expect(placements(plain.outgoing)[0]?.params).toMatchObject({
-      surface: "Start now",
-      surface_source: "button_text",
+      origin: "Start now",
+      origin_source: "button_text",
     });
   });
 
-  it("names a submit() call's surface ahead of the form's", async () => {
+  it("names a submit() call's origin ahead of the form's", async () => {
     answerConfirm({ subscriptionId: "sub_1" });
-    const { checkout, outgoing } = await mount({ props: { surface: "checkout_form" } });
+    const { checkout, outgoing } = await mount({ props: { origin: "checkout_form" } });
     await act(async () => {
-      await checkout().submit({ surface: "sticky_footer" });
+      await checkout().submit({ origin: "sticky_footer" });
     });
     await settle();
-    expect(placements(outgoing)[0]?.params).toMatchObject({ surface: "sticky_footer" });
+    expect(placements(outgoing)[0]?.params).toMatchObject({ origin: "sticky_footer" });
   });
 
   it("starts no placement for a submit that never starts a purchase", async () => {
     stripe.form.submit.mockResolvedValue({ error: { type: "validation_error", message: "x" } });
     const { checkout, outgoing } = await mount();
     await act(async () => {
-      await checkout().submit({ surface: "hero_cta" });
+      await checkout().submit({ origin: "hero_cta" });
     });
     expect(placements(outgoing)).toEqual([]);
   });
 
-  it("reports a wallet payment as express_checkout, whatever the form's surface", async () => {
+  it("reports a wallet payment as express_checkout, whatever the form's origin", async () => {
     answerConfirm({ subscriptionId: "sub_1" });
     const { outgoing } = await mount({
-      props: { surface: "checkout_form" },
+      props: { origin: "checkout_form" },
       children: <ExpressCheckoutElement />,
     });
     const wallet = stripe.express as NonNullable<typeof stripe.express>;
@@ -969,12 +969,12 @@ describe("<StripeCheckout> purchase surfaces", () => {
       [
         "sw_purchase_start",
         expect.objectContaining({
-          surface: "express_checkout",
-          surface_source: "framework",
+          origin: "express_checkout",
+          origin_source: "framework",
           checkout: "elements",
         }),
       ],
-      ["sw_purchase_complete", expect.objectContaining({ surface: "express_checkout" })],
+      ["sw_purchase_complete", expect.objectContaining({ origin: "express_checkout" })],
     ]);
   });
 });

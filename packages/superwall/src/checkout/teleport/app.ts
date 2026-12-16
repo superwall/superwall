@@ -12,7 +12,7 @@ import { attachCheckoutMetadata } from "../api/metadata";
 import { asString } from "../api/decode";
 import { joinAttempt, leadOf, reportWebFailure, type PurchaseAttempt } from "../events";
 import { sameFailure, type CheckoutFailure } from "../failure";
-import { continueAttempt } from "../surface";
+import { continueAttempt } from "../origin";
 import { hostOf } from "../../host";
 import { startLoading, stopLoading } from "../loading";
 import {

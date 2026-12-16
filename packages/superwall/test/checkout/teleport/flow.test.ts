@@ -1159,18 +1159,18 @@ describe("a teleport from the app", () => {
     expect(document.querySelector(".sw-teleport[role=dialog]")).toBeNull();
   });
 
-  it("reports a purchase handed off to the store under the tapped button's surface", async () => {
+  it("reports a purchase handed off to the store under the tapped button's origin", async () => {
     api({ "checkout/teleport": created, "checkout/teleport/status": { status: "pending" } });
     const { session } = fakeSession();
     const teleporter = appTeleport(session);
     const started: PurchaseAttempt = {
-      surface: "hero",
-      surfaceSource: "data_attribute",
+      origin: "hero",
+      originSource: "data_attribute",
       checkout: "teleport",
     };
     const outcome = teleporter.begin({ productReference: "card", query: {}, attempt: started });
     await settle(1_500);
-    const handed: PurchaseAttempt = { surface: "Monthly", surfaceSource: "button_text" };
+    const handed: PurchaseAttempt = { origin: "Monthly", originSource: "button_text" };
     let seen: PurchaseAttempt | undefined;
     void teleporter.handOff(
       "annual",
@@ -1183,14 +1183,14 @@ describe("a teleport from the app", () => {
     await outcome;
 
     expect(seen).toMatchObject({
-      surface: "Monthly",
-      surfaceSource: "button_text",
+      origin: "Monthly",
+      originSource: "button_text",
       checkout: "teleport_hand_off",
     });
     expect(leadOf(handed)).toBe(started);
     expect(started).toMatchObject({
-      surface: "Monthly",
-      surfaceSource: "button_text",
+      origin: "Monthly",
+      originSource: "button_text",
       checkout: "teleport_hand_off",
     });
   });
@@ -1201,13 +1201,13 @@ describe("a teleport from the app", () => {
     const teleporter = appTeleport(session);
     attach(session);
     await settle();
-    const started: PurchaseAttempt = { surface: "hero", checkout: "teleport" };
+    const started: PurchaseAttempt = { origin: "hero", checkout: "teleport" };
     const outcome = teleporter.begin({ productReference: "card", query: {}, attempt: started });
     await settle(1_500);
     document.querySelectorAll<HTMLButtonElement>(".sw-teleport button")[1]?.click();
     await outcome;
 
-    expect(started).toMatchObject({ surface: "hero", checkout: "teleport_in_app_fallback" });
+    expect(started).toMatchObject({ origin: "hero", checkout: "teleport_in_app_fallback" });
   });
 
   it("offers no fallback the store hasn't priced, nor for a product without one", async () => {

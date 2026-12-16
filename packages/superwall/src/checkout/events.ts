@@ -1,6 +1,6 @@
 import type { CheckoutFailure } from "./failure";
 import type { SuperwallProduct, SuperwallPurchaseFailure } from "@superwall/runtime";
-import type { PurchaseCheckout, PurchaseSurfaceSource } from "./surface";
+import type { PurchaseCheckout, PurchaseOriginSource } from "./origin";
 import type { EmbeddedCheckoutSession, PaymentSession } from "./types";
 
 export type CheckoutEventType =
@@ -60,8 +60,8 @@ export type PurchaseAttempt = {
   failure?: CheckoutFailure;
   settled?: boolean;
   reference?: string;
-  surface?: string;
-  surfaceSource?: PurchaseSurfaceSource;
+  origin?: string;
+  originSource?: PurchaseOriginSource;
   checkout?: PurchaseCheckout;
 };
 

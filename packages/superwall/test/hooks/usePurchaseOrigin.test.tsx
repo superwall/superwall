@@ -5,17 +5,16 @@ import { SuperwallProvider } from "../../src";
 import { usePurchase } from "../../src/hooks";
 import { purchaseEventsFor, joinAttempt, type PurchaseAttempt } from "../../src/checkout/events";
 import {
-  ABANDON_WINDOW_MS,
-  captureSurface,
+  captureOrigin,
   checkoutOfMode,
   CLICK_WINDOW_MS,
   continueAttempt,
   currentRoute,
   recordRoute,
-  resolveSurface,
-  stampSurface,
-  trackPurchaseSurfaces,
-} from "../../src/checkout/surface";
+  resolveOrigin,
+  stampOrigin,
+  trackPurchaseOrigins,
+} from "../../src/checkout/origin";
 import type { TOutgoingMessage } from "@superwall/runtime";
 import { createHost, flush, testConfig, type HostProps } from "../helpers";
 
@@ -69,8 +68,8 @@ const buy = async (result: { current: ReturnType<typeof usePurchase> }, referenc
   });
 };
 
-describe("purchase surface placements", () => {
-  it("posts start and complete with the route as the surface when nothing was clicked", async () => {
+describe("purchase origin placements", () => {
+  it("posts start and complete with the route as the origin when nothing was clicked", async () => {
     const { result, placements } = renderPurchase();
     await flush();
     await buy(result);
@@ -80,8 +79,8 @@ describe("purchase surface placements", () => {
         kind: "customPlacement",
         name: "sw_purchase_start",
         params: {
-          surface: "paywall",
-          surface_source: "route",
+          origin: "paywall",
+          origin_source: "route",
           product_id: "pro_3999_year",
           route: "paywall",
           checkout: "store",
@@ -91,8 +90,8 @@ describe("purchase surface placements", () => {
         kind: "customPlacement",
         name: "sw_purchase_complete",
         params: {
-          surface: "paywall",
-          surface_source: "route",
+          origin: "paywall",
+          origin_source: "route",
           product_id: "pro_3999_year",
           route: "paywall",
           checkout: "store",
@@ -101,24 +100,24 @@ describe("purchase surface placements", () => {
     ]);
   });
 
-  it("names a purchase() call's surface over anything clicked, and keeps it off the SDK's purchase", async () => {
+  it("names a purchase() call's origin over anything clicked, and keeps it off the SDK's purchase", async () => {
     const { result, placements, outgoing } = renderPurchase();
     await flush();
-    click('<div data-surface="banner"><button id="b">Go</button></div>', "#b");
+    click('<div data-origin="banner"><button id="b">Go</button></div>', "#b");
     await act(async () => {
-      await result.current.purchase("primary", { surface: " hero_cta " });
+      await result.current.purchase("primary", { origin: " hero_cta " });
     });
 
     expect(placements().map((placement) => placement.params)).toEqual([
-      expect.objectContaining({ surface: "hero_cta", surface_source: "explicit" }),
-      expect.objectContaining({ surface: "hero_cta", surface_source: "explicit" }),
+      expect.objectContaining({ origin: "hero_cta", origin_source: "explicit" }),
+      expect.objectContaining({ origin: "hero_cta", origin_source: "explicit" }),
     ]);
     const purchase = outgoing.find((message) => message.event_name === "purchase");
     expect(purchase).toBeDefined();
     expect(JSON.stringify(purchase)).not.toContain("hero_cta");
   });
 
-  it("resolves the surface when purchase() is called, not when the store answers", async () => {
+  it("resolves the origin when purchase() is called, not when the store answers", async () => {
     let answer: ((outcome: "completed") => void) | undefined;
     const { result, placements } = renderPurchase({
       purchase: () => new Promise((resolve) => (answer = resolve)),
@@ -135,21 +134,21 @@ describe("purchase surface placements", () => {
       await pending;
     });
 
-    expect(placements().map((placement) => placement.params.surface)).toEqual([
+    expect(placements().map((placement) => placement.params.origin)).toEqual([
       "Subscribe",
       "Subscribe",
     ]);
   });
 
-  it("names the clicked element's nearest data-surface", async () => {
+  it("names the clicked element's nearest data-origin", async () => {
     const { result, placements } = renderPurchase();
     await flush();
-    click('<div data-surface="hero_cta"><button><span id="t">Go</span></button></div>', "#t");
+    click('<div data-origin="hero_cta"><button><span id="t">Go</span></button></div>', "#t");
     await buy(result);
 
     expect(placements()[0]?.params).toMatchObject({
-      surface: "hero_cta",
-      surface_source: "data_attribute",
+      origin: "hero_cta",
+      origin_source: "data_attribute",
     });
   });
 
@@ -160,8 +159,8 @@ describe("purchase surface placements", () => {
     await buy(result);
 
     expect(placements()[0]?.params).toMatchObject({
-      surface: "Start free trial",
-      surface_source: "button_text",
+      origin: "Start free trial",
+      origin_source: "button_text",
     });
   });
 
@@ -172,17 +171,17 @@ describe("purchase surface placements", () => {
     advance(CLICK_WINDOW_MS + 1);
     await buy(result);
 
-    expect(placements()[0]?.params).toMatchObject({ surface: "paywall", surface_source: "route" });
+    expect(placements()[0]?.params).toMatchObject({ origin: "paywall", origin_source: "route" });
   });
 
-  it("names a purchase right after an abandon <productId>_abandon, once", async () => {
+  it("never names a purchase after an abandon <productId>_abandon", async () => {
     const { result, placements } = renderPurchase({ purchase: "abandoned" });
     await flush();
     await buy(result);
     advance(1000);
     click("<button id='b'>Claim offer</button>", "#b");
     await buy(result, "secondary");
-    advance(1000);
+    advance(CLICK_WINDOW_MS + 1);
     await buy(result, "secondary");
 
     const names = placements().map((placement) => placement.name);
@@ -195,37 +194,11 @@ describe("purchase surface placements", () => {
       "sw_purchase_abandon",
     ]);
     expect(placements()[2]?.params).toMatchObject({
-      surface: "pro_3999_year_abandon",
-      surface_source: "abandon_follow_up",
+      origin: "Claim offer",
+      origin_source: "button_text",
       product_id: "pro_999_month",
     });
-    expect(placements()[4]?.params).toMatchObject({
-      surface: "pro_999_month_abandon",
-      surface_source: "abandon_follow_up",
-    });
-  });
-
-  it("lets a data-surface win over the abandon follow-up", async () => {
-    const { result, placements } = renderPurchase({ purchase: "abandoned" });
-    await flush();
-    await buy(result);
-    click('<button id="b" data-surface="offer_sheet">Claim</button>', "#b");
-    await buy(result);
-
-    expect(placements()[2]?.params).toMatchObject({
-      surface: "offer_sheet",
-      surface_source: "data_attribute",
-    });
-  });
-
-  it("drops the abandon follow-up after its window", async () => {
-    const { result, placements } = renderPurchase({ purchase: "abandoned" });
-    await flush();
-    await buy(result);
-    advance(ABANDON_WINDOW_MS + 1);
-    await buy(result);
-
-    expect(placements()[2]?.params).toMatchObject({ surface: "paywall", surface_source: "route" });
+    expect(placements()[4]?.params).toMatchObject({ origin: "paywall", origin_source: "route" });
   });
 
   it("reports a store failure with its reason", async () => {
@@ -235,7 +208,7 @@ describe("purchase surface placements", () => {
 
     expect(placements()[1]).toMatchObject({
       name: "sw_purchase_fail",
-      params: { surface: "paywall", product_id: "pro_3999_year", reason: "unknown" },
+      params: { origin: "paywall", product_id: "pro_3999_year", reason: "unknown" },
     });
   });
 });
@@ -247,11 +220,11 @@ const fakeSession = () => ({
   customPlacement: vi.fn<(name: string, params?: Record<string, unknown>) => void>(),
 });
 
-describe("trackPurchaseSurfaces", () => {
-  it("keeps the starting attempt's surface and checkout for a later completion", () => {
+describe("trackPurchaseOrigins", () => {
+  it("keeps the starting attempt's origin and checkout for a later completion", () => {
     const session = fakeSession();
-    const stop = trackPurchaseSurfaces(session);
-    const attempt: PurchaseAttempt = { surface: "hero", surfaceSource: "explicit" };
+    const stop = trackPurchaseOrigins(session);
+    const attempt: PurchaseAttempt = { origin: "hero", originSource: "explicit" };
     attempt.checkout = "teleport";
     const events = purchaseEventsFor(session);
     events.emit("start", { referenceName: "primary", attempt });
@@ -263,8 +236,8 @@ describe("trackPurchaseSurfaces", () => {
       [
         "sw_purchase_start",
         {
-          surface: "hero",
-          surface_source: "explicit",
+          origin: "hero",
+          origin_source: "explicit",
           product_id: "pro_1",
           route: "paywall",
           checkout: "teleport",
@@ -273,8 +246,8 @@ describe("trackPurchaseSurfaces", () => {
       [
         "sw_purchase_complete",
         {
-          surface: "hero",
-          surface_source: "explicit",
+          origin: "hero",
+          origin_source: "explicit",
           product_id: "pro_1",
           route: "offer",
           checkout: "teleport",
@@ -283,11 +256,11 @@ describe("trackPurchaseSurfaces", () => {
     ]);
   });
 
-  it("reports a joined attempt's completion once, with the lead's surface", () => {
+  it("reports a joined attempt's completion once, with the lead's origin", () => {
     const session = fakeSession();
-    const stop = trackPurchaseSurfaces(session);
-    const lead: PurchaseAttempt = { surface: "first", surfaceSource: "explicit" };
-    const joiner: PurchaseAttempt = { surface: "second", surfaceSource: "explicit" };
+    const stop = trackPurchaseOrigins(session);
+    const lead: PurchaseAttempt = { origin: "first", originSource: "explicit" };
+    const joiner: PurchaseAttempt = { origin: "second", originSource: "explicit" };
     const events = purchaseEventsFor(session);
     events.emit("start", { referenceName: "primary", attempt: lead });
     joinAttempt(lead, joiner);
@@ -298,7 +271,7 @@ describe("trackPurchaseSurfaces", () => {
     stop();
 
     expect(
-      session.customPlacement.mock.calls.map(([name, params]) => [name, params?.surface]),
+      session.customPlacement.mock.calls.map(([name, params]) => [name, params?.origin]),
     ).toEqual([
       ["sw_purchase_start", "first"],
       ["sw_purchase_complete", "first"],
@@ -307,9 +280,9 @@ describe("trackPurchaseSurfaces", () => {
 
   it("starts a teleport once when a second call joins it right after its own start", async () => {
     const session = fakeSession();
-    const stop = trackPurchaseSurfaces(session);
-    const lead: PurchaseAttempt = { surface: "first", surfaceSource: "explicit" };
-    const joiner: PurchaseAttempt = { surface: "second", surfaceSource: "explicit" };
+    const stop = trackPurchaseOrigins(session);
+    const lead: PurchaseAttempt = { origin: "first", originSource: "explicit" };
+    const joiner: PurchaseAttempt = { origin: "second", originSource: "explicit" };
     const events = purchaseEventsFor(session);
     events.emit("start", { referenceName: "primary", attempt: lead });
     await Promise.resolve();
@@ -320,22 +293,22 @@ describe("trackPurchaseSurfaces", () => {
     stop();
 
     expect(
-      session.customPlacement.mock.calls.map(([name, params]) => [name, params?.surface]),
+      session.customPlacement.mock.calls.map(([name, params]) => [name, params?.origin]),
     ).toEqual([
       ["sw_purchase_start", "first"],
       ["sw_purchase_complete", "first"],
     ]);
   });
 
-  it("reports a hand-off under the tapped button's surface, starting nothing new", () => {
+  it("reports a hand-off under the tapped button's origin, starting nothing new", () => {
     const session = fakeSession();
-    const stop = trackPurchaseSurfaces(session);
+    const stop = trackPurchaseOrigins(session);
     const teleport: PurchaseAttempt = {
-      surface: "hero",
-      surfaceSource: "data_attribute",
+      origin: "hero",
+      originSource: "data_attribute",
       checkout: "teleport",
     };
-    const handed: PurchaseAttempt = { surface: "Monthly", surfaceSource: "button_text" };
+    const handed: PurchaseAttempt = { origin: "Monthly", originSource: "button_text" };
     const events = purchaseEventsFor(session);
     events.emit("start", { referenceName: "primary", attempt: teleport });
     continueAttempt(teleport, handed, "teleport_hand_off");
@@ -345,14 +318,14 @@ describe("trackPurchaseSurfaces", () => {
     stop();
 
     expect(teleport).toMatchObject({
-      surface: "Monthly",
-      surfaceSource: "button_text",
+      origin: "Monthly",
+      originSource: "button_text",
       checkout: "teleport_hand_off",
     });
     expect(
       session.customPlacement.mock.calls.map(([name, params]) => [
         name,
-        params?.surface,
+        params?.origin,
         params?.checkout,
       ]),
     ).toEqual([
@@ -361,26 +334,26 @@ describe("trackPurchaseSurfaces", () => {
     ]);
   });
 
-  it("gives a hand-off with no surface of its own the teleport's", () => {
-    const teleport: PurchaseAttempt = { surface: "hero", surfaceSource: "data_attribute" };
+  it("gives a hand-off with no origin of its own the teleport's", () => {
+    const teleport: PurchaseAttempt = { origin: "hero", originSource: "data_attribute" };
     const handed: PurchaseAttempt = {};
     continueAttempt(teleport, handed, "teleport_hand_off");
     expect(handed).toEqual({
-      surface: "hero",
-      surfaceSource: "data_attribute",
+      origin: "hero",
+      originSource: "data_attribute",
       checkout: "teleport_hand_off",
     });
   });
 
   it("leaves a hand-off with no teleport attempt as its own purchase", () => {
-    const handed: PurchaseAttempt = { surface: "Monthly", surfaceSource: "button_text" };
+    const handed: PurchaseAttempt = { origin: "Monthly", originSource: "button_text" };
     continueAttempt(undefined, handed, "teleport_hand_off");
-    expect(handed).toEqual({ surface: "Monthly", surfaceSource: "button_text" });
+    expect(handed).toEqual({ origin: "Monthly", originSource: "button_text" });
   });
 
   it("reports each distinct failure, then the completion that follows it", () => {
     const session = fakeSession();
-    const stop = trackPurchaseSurfaces(session);
+    const stop = trackPurchaseOrigins(session);
     const attempt: PurchaseAttempt = {};
     const declined = { reason: "unknown" as const };
     const events = purchaseEventsFor(session);
@@ -412,9 +385,9 @@ describe("trackPurchaseSurfaces", () => {
 
   it("pairs events without an attempt by product reference", () => {
     const session = fakeSession();
-    const stop = trackPurchaseSurfaces(session);
+    const stop = trackPurchaseOrigins(session);
     const events = purchaseEventsFor(session);
-    click('<button id="b" data-surface="store_cta">Buy</button>', "#b");
+    click('<button id="b" data-origin="store_cta">Buy</button>', "#b");
     events.emit("start", { referenceName: "primary" });
     advance(CLICK_WINDOW_MS + 1);
     recordRoute(session, "after");
@@ -423,7 +396,7 @@ describe("trackPurchaseSurfaces", () => {
     stop();
 
     expect(
-      session.customPlacement.mock.calls.map(([name, params]) => [name, params?.surface]),
+      session.customPlacement.mock.calls.map(([name, params]) => [name, params?.origin]),
     ).toEqual([
       ["sw_purchase_start", "store_cta"],
       ["sw_purchase_complete", "store_cta"],
@@ -433,7 +406,7 @@ describe("trackPurchaseSurfaces", () => {
 
   it("falls back to the reference when the product is unknown", () => {
     const session = fakeSession();
-    const stop = trackPurchaseSurfaces(session);
+    const stop = trackPurchaseOrigins(session);
     purchaseEventsFor(session).emit("start", { referenceName: "ghost", attempt: {} });
     stop();
 
@@ -442,27 +415,27 @@ describe("trackPurchaseSurfaces", () => {
 
   it("stops posting once unsubscribed", () => {
     const session = fakeSession();
-    trackPurchaseSurfaces(session)();
+    trackPurchaseOrigins(session)();
     purchaseEventsFor(session).emit("start", { referenceName: "primary", attempt: {} });
 
     expect(session.customPlacement).not.toHaveBeenCalled();
   });
 });
 
-describe("captureSurface", () => {
+describe("captureOrigin", () => {
   it("keeps the button's text from when it was captured", () => {
     click('<button id="b">Start trial</button>', "#b");
-    const surface = captureSurface({});
+    const origin = captureOrigin({});
     document.querySelector("#b")!.textContent = "Processing…";
-    expect(surface()).toEqual({ surface: "Start trial", surfaceSource: "button_text" });
+    expect(origin()).toEqual({ origin: "Start trial", originSource: "button_text" });
   });
 
   it("ignores a click made after capture when there was none before", () => {
     const session = {};
     recordRoute(session, "plans");
-    const surface = captureSurface(session);
-    click('<button id="b" data-surface="later">Later</button>', "#b");
-    expect(surface()).toEqual({ surface: "plans", surfaceSource: "route" });
+    const origin = captureOrigin(session);
+    click('<button id="b" data-origin="later">Later</button>', "#b");
+    expect(origin()).toEqual({ origin: "plans", originSource: "route" });
   });
 });
 
@@ -475,46 +448,46 @@ describe("checkoutOfMode", () => {
   });
 });
 
-describe("resolveSurface", () => {
-  it("prefers a trimmed explicit surface", () => {
-    expect(resolveSurface({}, "  hero ")).toEqual({ surface: "hero", surfaceSource: "explicit" });
+describe("resolveOrigin", () => {
+  it("prefers a trimmed explicit origin", () => {
+    expect(resolveOrigin({}, "  hero ")).toEqual({ origin: "hero", originSource: "explicit" });
   });
 
-  it("ignores a blank explicit surface", () => {
-    expect(resolveSurface({}, "  ")).toEqual({ surface: "paywall", surfaceSource: "route" });
+  it("ignores a blank explicit origin", () => {
+    expect(resolveOrigin({}, "  ")).toEqual({ origin: "paywall", originSource: "route" });
   });
 
   it("reads an aria-label when the button has no text", () => {
     click('<button id="b" aria-label="Subscribe"><svg></svg></button>', "#b");
-    expect(resolveSurface({})).toEqual({ surface: "Subscribe", surfaceSource: "button_text" });
+    expect(resolveOrigin({})).toEqual({ origin: "Subscribe", originSource: "button_text" });
   });
 
   it("falls to the route for a button with no text and no label", () => {
     click('<button id="b"><svg></svg></button>', "#b");
-    expect(resolveSurface({})).toEqual({ surface: "paywall", surfaceSource: "route" });
+    expect(resolveOrigin({})).toEqual({ origin: "paywall", originSource: "route" });
   });
 
   it("ignores a click whose target is not an element", () => {
     fireEvent.click(document);
-    expect(resolveSurface({})).toEqual({ surface: "paywall", surfaceSource: "route" });
+    expect(resolveOrigin({})).toEqual({ origin: "paywall", originSource: "route" });
   });
 
   it("reads an input button's value and caps the text", () => {
     click(`<input id="b" type="submit" value="${"x".repeat(80)}" />`, "#b");
-    expect(resolveSurface({}).surface).toHaveLength(64);
+    expect(resolveOrigin({}).origin).toHaveLength(64);
   });
 
   it("falls to the route when the click hit no button", () => {
     const session = {};
     recordRoute(session, "plans");
     click("<p id='p'>text</p>", "#p");
-    expect(resolveSurface(session)).toEqual({ surface: "plans", surfaceSource: "route" });
+    expect(resolveOrigin(session)).toEqual({ origin: "plans", originSource: "route" });
     expect(currentRoute({})).toBe("paywall");
   });
 
-  it("stamps an explicit surface onto the attempt", () => {
+  it("stamps an explicit origin onto the attempt", () => {
     const plain: PurchaseAttempt = {};
-    stampSurface({}, plain, "hero");
-    expect(plain).toEqual({ surface: "hero", surfaceSource: "explicit" });
+    stampOrigin({}, plain, "hero");
+    expect(plain).toEqual({ origin: "hero", originSource: "explicit" });
   });
 });

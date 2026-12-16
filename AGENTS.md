@@ -259,28 +259,29 @@ The stack, bottom to top — each layer depends only on the one below it:
       attempt (`joinAttempt`): every joined call's callbacks see its events, the
       paywall-wide ones see each once, and the attempt keeps its own failure,
       so clearing the shown failure never changes how a call settles.
-      `surface.ts` turns that bus into analytics: one tracker per session
-      (`trackPurchaseSurfaces`, installed by the provider in `provider/context.ts`) posts
+      `origin.ts` turns that bus into analytics: one tracker per session
+      (`trackPurchaseOrigins`, installed by the provider in `provider/context.ts`) posts
       `custom_placement`s the SDK already tracks, `sw_purchase_start`, then
       `sw_purchase_complete`, `sw_purchase_abandon` or `sw_purchase_fail`
-      (one per distinct failure), each with `surface`, `surface_source`,
+      (one per distinct failure), each with `origin`, `origin_source`,
       `product_id`, `route` (the name `navigation` records beside
       `page_view`), `checkout` and, on a failure, `reason`. They are keyed by
       the lead attempt, so a joined teleport reports once, and prefixed `sw_`
       so a customer's own campaign trigger can't match one. Each entry point
-      stamps `surface` and `checkout` on the attempt it starts:
-      `purchase(product, { surface })`, `<PurchaseButton surface>`,
-      `<StripeCheckout surface>` and
-      `useCustomCheckout().create(product, { surface })` set it
-      (`explicit`); otherwise `resolveSurface` takes, in
-      order, the nearest `data-surface` of the element clicked in the last
-      second (a capture-phase listener), `<productId>_abandon` within two
-      minutes of an abandon, the clicked button's text, then the route. The
+      stamps `origin` and `checkout` on the attempt it starts:
+      `purchase(product, { origin })`, `<PurchaseButton origin>`,
+      `<StripeCheckout origin>` and
+      `useCustomCheckout().create(product, { origin })` set it
+      (`explicit`); otherwise `resolveOrigin` takes, in
+      order, the nearest `data-origin` of the element clicked in the last
+      second (a capture-phase listener), the clicked button's text or
+      `aria-label`, then the route; nothing guesses an abandon follow-up,
+      since a win-back offer's own product already tells it apart. The
       framework's own purchases carry fixed ones (`express_checkout`). A
       teleport's in-app fallback (the waiting screen's pay-in-app button)
-      keeps the teleport's surface with `checkout: teleport_in_app_fallback`;
+      keeps the teleport's origin with `checkout: teleport_in_app_fallback`;
       a store purchase tapped while a teleport waits joins it
-      (`continueAttempt`) and reports the tapped button's surface with
+      (`continueAttempt`) and reports the tapped button's origin with
       `checkout: teleport_hand_off`, so the teleport's end names the button
       that converted. Submission is reported by
       the sheet or wallet the purchase opened, never matched by product. A teleport page's `returnToApp()` after a failed

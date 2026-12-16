@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { paywallClose, paywallOpen } from "@superwall/host";
 import type { ITransport, TOutgoingMessage } from "@superwall/runtime";
 import { SuperwallProvider } from "../../src";
-import { currentRoute } from "../../src/checkout/surface";
+import { currentRoute } from "../../src/checkout/origin";
 import { PaywallRouter, TRANSITION_MS, useRouter, type RouteMap } from "../../src/navigation/index";
 import { useSuperwallSession } from "../../src/provider/context";
 import { createHost, createWrapper, flush, testConfig } from "../helpers";

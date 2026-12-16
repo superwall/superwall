@@ -8,10 +8,10 @@ export type PurchaseButtonProps = Omit<
   /** Runs before the payment. Call `event.preventDefault()` to stop it. */
   onClick?: (event: React.MouseEvent<HTMLButtonElement>) => void;
   /**
-   * Where on the paywall the button sits, sent as `surface` on the `sw_purchase_*` placements.
-   * Defaults to the form's `surface`, then what `purchase()` falls back to, such as its text.
+   * Where on the paywall the button sits, sent as `origin` on the `sw_purchase_*` placements.
+   * Defaults to the form's `origin`, then what `purchase()` falls back to, such as its text.
    */
-  surface?: string;
+  origin?: string;
 };
 
 /**
@@ -28,7 +28,7 @@ export type PurchaseButtonProps = Omit<
 export const PurchaseButton = ({
   disabled,
   onClick,
-  surface,
+  origin,
   children,
   ...props
 }: PurchaseButtonProps) => {
@@ -43,7 +43,7 @@ export const PurchaseButton = ({
       onClick={(event) => {
         onClick?.(event);
         if (!event.defaultPrevented)
-          void (surface === undefined ? checkout.submit() : checkout.submit({ surface }));
+          void (origin === undefined ? checkout.submit() : checkout.submit({ origin }));
       }}
     >
       {children}

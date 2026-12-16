@@ -19,7 +19,7 @@ import type { ProductReference } from "../../hooks";
 import { hostOf } from "../../host";
 import { readStripeError } from "../api/decode";
 import type { PurchaseAttempt } from "../events";
-import { applySurface, captureSurface, FRAMEWORK_SURFACES, type ResolvedSurface } from "../surface";
+import { applyOrigin, captureOrigin, FRAMEWORK_ORIGINS, type ResolvedOrigin } from "../origin";
 import { CheckoutFailureError, type CheckoutFailure } from "../failure";
 import { elementsFor, prefetchSession, purchaseWithElements, sessionsFor } from "../flow";
 import { checkoutModeFor } from "../host/sdk";
@@ -74,20 +74,20 @@ export type StripeCheckoutProps<TProduct extends SuperwallProduct = SuperwallPro
      */
     email?: string;
     /**
-     * Where on the paywall the form sits, sent as `surface` on the `sw_purchase_*` placements
-     * of its purchases; `submit({ surface })` and `<PurchaseButton surface>` take precedence.
+     * Where on the paywall the form sits, sent as `origin` on the `sw_purchase_*` placements
+     * of its purchases; `submit({ origin })` and `<PurchaseButton origin>` take precedence.
      * Defaults to what `purchase()` falls back to: the clicked element's nearest
-     * `data-surface`, a recent abandon, the clicked button's text, then the route's name.
+     * `data-origin`, the clicked button's text or `aria-label`, then the route's name.
      * Express Checkout wallets always report `"express_checkout"`.
      */
-    surface?: string;
+    origin?: string;
     /** The form: Stripe's elements from `superwall/checkout/stripe`, a `<PurchaseButton>`, your own UI. */
     children?: React.ReactNode;
   };
 
-const EXPRESS_SURFACE: ResolvedSurface = {
-  surface: FRAMEWORK_SURFACES.express,
-  surfaceSource: "framework",
+const EXPRESS_ORIGIN: ResolvedOrigin = {
+  origin: FRAMEWORK_ORIGINS.express,
+  originSource: "framework",
 };
 
 const MESSAGES: Record<CheckoutUnavailableReason, string> = {
@@ -356,13 +356,13 @@ const Form = ({ reference, product, blocked, stored, callbacks, children }: Form
 
   const run = (
     collect: () => Promise<CollectedPayment | null>,
-    surface: () => ResolvedSurface,
+    origin: () => ResolvedOrigin,
     purchased: { reference: string; product: SuperwallProduct | undefined } = live.current,
   ): Promise<CheckoutSubmitResult> => {
     const { reference: bought, product: sold } = purchased;
     const { postPurchase, stripeMetadata } = callbacks.current;
     const attempt: PurchaseAttempt = {};
-    applySurface(attempt, surface());
+    applyOrigin(attempt, origin());
     const stop = listenToPurchases(session, () => callbacks.current, attempt);
     busy.current = true;
     setPaying(true);
@@ -390,10 +390,9 @@ const Form = ({ reference, product, blocked, stored, callbacks, children }: Form
   };
 
   const submit = async (options: CheckoutSubmitOptions = {}): Promise<CheckoutSubmitResult> => {
-    const surface = captureSurface(
+    const origin = captureOrigin(
       session,
-      (typeof options.surface === "string" ? options.surface : undefined) ??
-        callbacks.current.surface,
+      (typeof options.origin === "string" ? options.origin : undefined) ?? callbacks.current.origin,
     );
     const {
       canSubmit: can,
@@ -431,11 +430,11 @@ const Form = ({ reference, product, blocked, stored, callbacks, children }: Form
       try {
         collected = collectedOf(result);
       } catch (error) {
-        return run(() => Promise.reject(error), surface, purchased);
+        return run(() => Promise.reject(error), origin, purchased);
       }
       const email = emailOf(collected);
       if (email === undefined) return incomplete(EMAIL_REQUIRED);
-      return run(() => Promise.resolve({ ...collected, email }), surface, purchased);
+      return run(() => Promise.resolve({ ...collected, email }), origin, purchased);
     }
     let checked: Awaited<ReturnType<StripeElements["submit"]>>;
     try {
@@ -450,11 +449,11 @@ const Form = ({ reference, product, blocked, stored, callbacks, children }: Form
     try {
       payment = await collectWith(client, form)();
     } catch (error) {
-      return run(() => Promise.reject(error), surface, purchased);
+      return run(() => Promise.reject(error), origin, purchased);
     }
     const email = emailOf(payment);
     if (email === undefined) return incomplete(EMAIL_REQUIRED);
-    return run(() => Promise.resolve({ ...payment, email }), surface, purchased);
+    return run(() => Promise.resolve({ ...payment, email }), origin, purchased);
   };
 
   const handlers: ExpressHandlers = {
@@ -467,7 +466,7 @@ const Form = ({ reference, product, blocked, stored, callbacks, children }: Form
       const { promise, resolve, reject } = deferredPayment();
       const outcome = run(
         () => promise,
-        () => EXPRESS_SURFACE,
+        () => EXPRESS_ORIGIN,
       );
       express.current = { resolve, reject, outcome };
     },

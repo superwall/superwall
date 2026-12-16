@@ -1,7 +1,7 @@
 import { teleportOf } from "@superwall/runtime";
 import { platformOf } from "../../device";
 import { joinAttempt, type PurchaseAttempt } from "../events";
-import { continueAttempt } from "../surface";
+import { continueAttempt } from "../origin";
 import type { PurchaseOutcome } from "../types";
 import { NAV_QUERY_KEY, TAPPED_PRODUCT_QUERY_KEY } from "./boot";
 import {
