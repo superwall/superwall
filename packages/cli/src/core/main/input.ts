@@ -7,7 +7,7 @@ export interface ResourceFlags {
 }
 
 const OWN_FLAGS = new Set(["app", "project", "d", "dryRun", "yes", "search", "limit", "version"]);
-const LIST_FLAGS = new Set(["entitlement"]);
+const LIST_FLAGS = new Set(["entitlement", "consumable"]);
 
 export function textOf(value: unknown): string | undefined {
   if (typeof value === "number") return String(value);
@@ -19,6 +19,10 @@ export function textOf(value: unknown): string | undefined {
 function listOf(value: unknown): string[] {
   if (value === undefined || value === null) return [];
   return (Array.isArray(value) ? value : [value]).map(String);
+}
+
+export function trimmedValues(value: unknown): string[] {
+  return listOf(value).map((entry) => entry.trim()).filter(Boolean);
 }
 
 export function readResourceFlags(raw: Record<string, unknown>): ResourceFlags {

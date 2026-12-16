@@ -65,7 +65,10 @@ export const command = defineResource({
       summary: "Write a StoreKit configuration file for Xcode",
       effect: "write",
       handler: "resource",
-      flags: [["--out <file>", "Where to write it"]],
+      flags: [
+        ["--out <file>", "Where to write it"],
+        ["--consumable <identifier>", "A one-time product to write as Consumable (repeatable)"],
+      ],
       mcp: false,
     },
   ],
@@ -76,5 +79,6 @@ export const command = defineResource({
     ["products update <id> --trial-days 3", "Give a subscription a 3-day free trial"],
     ["products create --identifier <id> --price 9.99 --period month --entitlement pro", "One that grants pro"],
     ["products create --identifier <id> --app <custom store> --price 9.99 --period month", "One in a custom store"],
+    ["products storekit --consumable coins_100 --consumable coins_500", "A StoreKit file where two coin packs can be bought again"],
   ],
 });
