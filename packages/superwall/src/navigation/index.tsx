@@ -552,11 +552,11 @@ const Router = ({
     if (!fresh && reported.current === top.key) return;
     announced.current = presentation.opens;
     reported.current = top.key;
+    recordRoute(session, name);
     notify.current?.(name);
 
     const before = fresh ? undefined : previous.current;
     const now = Date.now();
-    recordRoute(session, name);
     session.pageView({
       type: before ? direction : "entry",
       name,
