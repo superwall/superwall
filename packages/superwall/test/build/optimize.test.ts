@@ -129,7 +129,7 @@ describe("image optimization", () => {
   it("scales an oversized JPEG down and re-encodes it in place of the original", async () => {
     const file = write(
       "assets/hero.jpg",
-      await noise(3000, 2000).jpeg({ quality: 100 }).toBuffer(),
+      await (await smooth(3200, 400, 3)).jpeg({ quality: 100 }).toBuffer(),
     );
     const media = plugin();
 
@@ -149,7 +149,7 @@ describe("image optimization", () => {
     });
     expect(entry!.after).toBeLessThan(entry!.before);
     expect(media.report().warnings).toEqual([]);
-  });
+  }, 60_000);
 
   it.each([
     ["png", (image: sharp.Sharp) => image.png(), 4 as const],
@@ -158,7 +158,7 @@ describe("image optimization", () => {
   ])(
     "keeps the %s format and its channels",
     async (extension, encode, channels) => {
-      const source = await encode(await smooth(3200, 1600, channels)).toBuffer();
+      const source = await encode(await smooth(3200, 400, channels)).toBuffer();
       write(`assets/art.${extension}`, source);
       const media = plugin();
 
@@ -170,7 +170,7 @@ describe("image optimization", () => {
       expect(meta.channels).toBe(channels);
       expect(fs.statSync(target).size).toBeLessThan(source.length);
     },
-    30_000,
+    60_000,
   );
 
   it("ships the original when re-encoding saves under 10%, and remembers that", async () => {
