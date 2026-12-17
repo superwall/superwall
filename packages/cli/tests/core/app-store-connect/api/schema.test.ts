@@ -267,11 +267,11 @@ test("validateAscBody names what a linkage body gets wrong", () => {
     "missing data: pass the builds id as -d id=<builds id>",
   ]);
   assert.deepEqual(validateAscBody(one, "patch", buildAscBody(one, "patch", path, { name: "x" })), [
-    "unknown field: name — pass the builds id as -d id=<builds id>",
+    'unknown field: "name" — pass the builds id as -d id=<builds id>',
     "missing data: pass the builds id as -d id=<builds id>",
   ]);
   assert.deepEqual(validateAscBody(one, "patch", buildAscBody(one, "patch", path, { id: "B1", note: "x" })), [
-    "unknown field: note — pass the builds id as -d id=<builds id>",
+    'unknown field: "note" — pass the builds id as -d id=<builds id>',
   ]);
   assert.deepEqual(validateAscBody(one, "patch", buildAscBody(one, "patch", path, { id: ["B1", "B2"] })), [
     "data must be {type: builds, id}",
@@ -294,13 +294,13 @@ test("validateAscBody names what a linkage body gets wrong", () => {
 
 test("validateAscBody refuses attributes and relationships the operation doesn't define", () => {
   const body = buildAscBody(OP, "patch", "/v1/things/T1", { name: "x", colour: "red", owner: "O1" });
-  assert.deepEqual(validateAscBody(OP, "patch", body), ["unknown attribute: colour"]);
+  assert.deepEqual(validateAscBody(OP, "patch", body), ['unknown attribute: "colour"']);
   assert.deepEqual(
     validateAscBody(OP, "patch", { data: { type: "things", relationships: { friend: { data: null } } } }),
-    ["unknown relationship: friend"],
+    ['unknown relationship: "friend"'],
   );
   assert.deepEqual(validateAscBody({ dataType: "bares" }, "post", { data: { type: "bares", attributes: { a: 1 } } }), [
-    "unknown attribute: a",
+    'unknown attribute: "a"',
   ]);
 });
 
@@ -309,7 +309,17 @@ test("the reported attribute-wrapped PATCH is now refused instead of reaching Ap
   const found = lookupAscOp("patch", path);
   assert.ok(found);
   const problems = validateAscBody(found.op, "patch", buildAscBody(found.op, "patch", path, { id: "B1" }));
-  assert.deepEqual(problems, ["unknown attribute: id"]);
+  assert.deepEqual(problems, ['unknown attribute: "id"']);
+});
+
+test("a padded attribute name shows its whitespace in the validation error", () => {
+  const path = "/v1/appStoreVersions";
+  const found = lookupAscOp("post", path);
+  assert.ok(found);
+  const body = buildAscBody(found.op, "post", path, { platform: "IOS", " versionString": "1.7", app: "A1" });
+  const problems = validateAscBody(found.op, "post", body);
+  assert.ok(problems.includes("missing required attribute: versionString"));
+  assert.ok(problems.includes('unknown attribute: " versionString"'));
 });
 
 test("renderAscDocs lists top-level resources for an empty query", () => {

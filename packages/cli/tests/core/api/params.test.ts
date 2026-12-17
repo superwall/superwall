@@ -47,3 +47,19 @@ test("parseParams refuses a pair without = and a typed value that isn't JSON", (
       'Invalid -d "count:=ten" - value after := must be JSON (number, true/false, null, "quoted", [...], {...}).',
   });
 });
+
+test("parseParams refuses a key that starts or ends with whitespace, including a nested part", () => {
+  assert.throws(() => parseParams([" versionString=1.7"]), {
+    message:
+      'Invalid -d " versionString=1.7" - the key " versionString" starts with whitespace. If -d and key=value reached the CLI as one argument, pass them as two (`-d key=value`) or joined (`-dkey=value`).',
+  });
+  assert.throws(() => parseParams(["count\t:=1"]), { message: /the key "count\\t" ends with whitespace/ });
+  assert.throws(() => parseParams(["data[ name]=x"]), { message: /the key " name" starts with whitespace/ });
+});
+
+test("parseParams keeps whitespace inside a key", () => {
+  assert.deepEqual(parseParams(["first name=x", "data[display name]=y"]), {
+    "first name": "x",
+    data: { "display name": "y" },
+  });
+});

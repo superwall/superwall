@@ -169,9 +169,9 @@ export function validateAscBody(
   }
   if (op.dataType) {
     for (const name of Object.keys(attrs))
-      if (!op.attributes?.[name]) problems.push(`unknown attribute: ${name}`);
+      if (!op.attributes?.[name]) problems.push(`unknown attribute: ${JSON.stringify(name)}`);
     for (const name of Object.keys(rels))
-      if (!op.relationships?.[name]) problems.push(`unknown relationship: ${name}`);
+      if (!op.relationships?.[name]) problems.push(`unknown relationship: ${JSON.stringify(name)}`);
   }
   problems.push(...validateLinkages(body, rels));
   return problems;
@@ -217,7 +217,7 @@ function validateLinkage(type: string, linkage: "one" | "many", body: Record<str
   const shape = linkage === "many" ? `[{type: ${type}, id}]` : `{type: ${type}, id}`;
   const problems: string[] = [];
   for (const key of Object.keys(body))
-    if (key !== "data") problems.push(`unknown field: ${key} — pass the ${type} id as -d id=<${type} id>`);
+    if (key !== "data") problems.push(`unknown field: ${JSON.stringify(key)} — pass the ${type} id as -d id=<${type} id>`);
   if (!("data" in body)) {
     problems.push(`missing data: pass the ${type} id as -d id=<${type} id>`);
     return problems;
