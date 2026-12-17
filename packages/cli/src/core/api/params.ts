@@ -8,9 +8,18 @@ export function parseParams(pairs: string[] | undefined): Record<string, unknown
     const key = pair.slice(0, typed ? eq - 1 : eq);
     const raw = pair.slice(eq + 1);
     const value = typed ? parseTyped(raw, pair) : raw;
-    assignPath(root, splitKey(key), value);
+    assignPath(root, splitKey(key, pair), value);
   }
   return root;
+}
+
+function refusePadded(part: string, pair: string): void {
+  const edge = /^\s/.test(part) ? "starts" : /\s$/.test(part) ? "ends" : undefined;
+  if (!edge) return;
+  throw new Error(
+    `Invalid -d ${JSON.stringify(pair)} - the key ${JSON.stringify(part)} ${edge} with whitespace. ` +
+      "If -d and key=value reached the CLI as one argument, pass them as two (`-d key=value`) or joined (`-dkey=value`).",
+  );
 }
 
 function parseTyped(raw: string, pair: string): unknown {
@@ -23,11 +32,13 @@ function parseTyped(raw: string, pair: string): unknown {
   }
 }
 
-function splitKey(key: string): string[] {
-  return key
+function splitKey(key: string, pair: string): string[] {
+  const parts = key
     .replace(/\]/g, "")
     .split("[")
     .filter((p) => p !== "");
+  for (const part of parts) refusePadded(part, pair);
+  return parts;
 }
 
 function assignPath(root: Record<string, unknown>, parts: string[], value: unknown): void {
