@@ -49,3 +49,34 @@ test("a raw request the API rejects carries the reference entry to read", async 
   assert.match(message, /treatment/);
   assert.match(message, /superwall api docs \/v2\/campaigns\/\{id\}\/audiences\/\{audience_id\}\/variants post/);
 });
+
+test("a -d key with a space inside reaches the API unchanged, and a padded one is refused before any request", async () => {
+  useHome();
+  const sent = useFetch([
+    { match: "/openapi.json", body: spec },
+    { match: "/v2/campaigns/1/audiences/2/variants", body: { id: "v1" } },
+  ]);
+  await runCommand(post, {
+    json: true,
+    args: { path: "/v2/campaigns/1/audiences/2/variants" },
+    flags: { d: ["type=treatment", "display name=Blue", "meta[launch note]=spring"] },
+    api: api(),
+  });
+  assert.equal(process.exitCode, 0);
+  const request = sent.find((entry) => entry.method === "POST");
+  assert.deepEqual(JSON.parse(request?.body ?? "{}"), {
+    type: "treatment",
+    "display name": "Blue",
+    meta: { "launch note": "spring" },
+  });
+
+  const refusedLog = useFetch([{ match: "/openapi.json", body: spec }]);
+  const refused = await runCommand(post, {
+    json: true,
+    args: { path: "/v2/campaigns/1/audiences/2/variants" },
+    flags: { d: [" type=treatment"] },
+    api: api(),
+  });
+  assert.match((refused.json as { error: { message: string } }).error.message, /the key " type" starts with whitespace/);
+  assert.ok(!refusedLog.some((entry) => entry.method === "POST"));
+});
