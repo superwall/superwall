@@ -28,6 +28,7 @@ export function fakeAscApi(responses: Record<string, unknown> = {}, teams: unkno
     forOrg: (id: string) => ({ ...(api as SuperwallApi), org: { id } }),
     list: async () => [{ id: 2, organization_id: "7", applications: [{ id: 20, platform: "ios" }] }] as never[],
     get: async (path, options) => handle("GET", path, undefined, options) as never,
+    getText: async (path, options) => String(handle("GET", path, undefined, options)),
     post: async (path, body, options) => handle("POST", path, body, options) as never,
     patch: async (path, body, options) => handle("PATCH", path, body, options) as never,
     del: async (path, options) => handle("DELETE", path, options?.body, options) as never,

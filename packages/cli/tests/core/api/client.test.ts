@@ -197,6 +197,22 @@ test("postText() sends a raw text body and returns the raw response", async () =
   );
 });
 
+test("getText() asks for the type it names and returns the body as text", async () => {
+  const calls = mockTextFetch(() => ({ body: "Code,Expires\nABC,2027-01-01\n" }));
+  const api = createSuperwallApi(SESSION);
+  const text = await api.getText("/v2/csv", { headers: { accept: "text/csv" } });
+  assert.equal(text, "Code,Expires\nABC,2027-01-01\n");
+  assert.equal(calls[0]!.init.method, "GET");
+  assert.equal((calls[0]!.init.headers as Record<string, string>).accept, "text/csv");
+  assert.equal((calls[0]!.init.headers as Record<string, string>).authorization, "Bearer sk_test123");
+});
+
+test("getText() without headers asks for JSON, and keeps an empty body", async () => {
+  const calls = mockTextFetch(() => ({ body: "" }));
+  assert.equal(await createSuperwallApi(SESSION).getText("/v2/csv"), "");
+  assert.equal((calls[0]!.init.headers as Record<string, string>).accept, "application/json");
+});
+
 test("every request carries the CLI's User-Agent, or the one the client was made with", async () => {
   const calls = mockFetch(() => ({ body: { data: [], has_more: false } }));
   await createSuperwallApi(SESSION).get("/v2/thing");
@@ -376,6 +392,17 @@ test("a read gives up after a bounded number of retries and says why", async () 
     (error: unknown) => error instanceof ApiError && error.status === 503,
   );
   assert.equal(methods.length, 4);
+});
+
+test("a text read that meets a busy API is retried like any read, and a refusal is an ApiError", async () => {
+  const methods = respond([502, 200]);
+  assert.equal(await api().getText("/v2/csv"), '{"ok":true}');
+  assert.equal(methods.length, 2);
+  respond([406]);
+  await assert.rejects(
+    api().getText("/v2/csv"),
+    (error: unknown) => error instanceof ApiError && error.status === 406 && error.request === "GET /v2/csv",
+  );
 });
 
 test("a write is never retried, since it may already have landed", async () => {

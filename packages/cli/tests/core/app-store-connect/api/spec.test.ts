@@ -245,7 +245,7 @@ test("writeCachedIndex stores the index in the Superwall home and replaces the i
   assert.equal(readCachedIndex(), next);
 });
 
-test("the checked-in fixture index reads back from disk as a current index with its vendor types", () => {
+test("the checked-in fixture index reads back from disk as a current index with its non-JSON types", () => {
   const home = useHome();
   writeFileSync(join(home, "asc-index.json"), JSON.stringify(ASC_FIXTURE));
   const index = findCachedIndex();
@@ -258,6 +258,10 @@ test("the checked-in fixture index reads back from disk as a current index with 
     index?.paths["/v1/diagnosticSignatures/{id}/logs"]?.get?.accept,
     "application/vnd.apple.diagnostic-logs+json",
   );
+  assert.equal(index?.paths["/v1/inAppPurchaseOfferCodeOneTimeUseCodes/{id}/values"]?.get?.accept, "text/csv");
+  assert.equal(index?.paths["/v1/subscriptionOfferCodeOneTimeUseCodes/{id}/values"]?.get?.accept, "text/csv");
+  assert.equal(index?.paths["/v1/financeReports"]?.get?.accept, "application/a-gzip");
+  assert.equal(index?.paths["/v1/salesReports"]?.get?.accept, "application/a-gzip");
 });
 
 test("readCachedIndex asks for a refresh when there is no schema yet", () => {
@@ -350,7 +354,7 @@ test("downloadAscIndex reads a stored entry and defaults a spec without version 
   assert.deepEqual((await downloadAscIndex()).paths, {});
 });
 
-test("downloadAscIndex records the Accept type of a read that answers only in Apple's own JSON", async () => {
+test("downloadAscIndex records the Accept type of a read that answers no plain JSON", async () => {
   const answers = (...types: string[]) => ({
     responses: {
       "400": { content: { "application/json": {} } },
@@ -384,8 +388,8 @@ test("downloadAscIndex records the Accept type of a read that answers only in Ap
     "get /v1/diagnosticSignatures/{id}/logs": "application/vnd.apple.diagnostic-logs+json",
     "get /v1/apps": undefined,
     "get /v1/subscriptionPricePoints/{id}": undefined,
-    "get /v1/financeReports": undefined,
-    "get /v1/subscriptionOfferCodeOneTimeUseCodes/{id}/values": undefined,
+    "get /v1/financeReports": "application/a-gzip",
+    "get /v1/subscriptionOfferCodeOneTimeUseCodes/{id}/values": "text/csv",
     "get /v1/bare": undefined,
     "post /v1/bare": undefined,
   });

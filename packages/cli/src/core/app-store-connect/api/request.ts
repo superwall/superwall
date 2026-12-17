@@ -7,7 +7,7 @@ import { parseParams } from "@/core/api/params";
 import { apiCall } from "@/ui/spinner";
 import { printAscPlan } from "@/core/app-store-connect/resources/print";
 import type { PlannedRequest } from "@/core/app-store-connect/resources/session";
-import { ascProxy, listAscConfigs, withAscKey } from "./client";
+import { ascProxy, ascProxyText, listAscConfigs, withAscKey } from "./client";
 import { withAppleErrors } from "./errors";
 import { formatReplacement, selectReplacement } from "./replaced";
 import { buildAscBody, lookupAscOp, validateAscBody } from "./schema";
@@ -109,11 +109,30 @@ export async function sendAscRequest(
 ): Promise<unknown> {
   const body = await buildAscRequestBody(ctx, verb, path, options);
   const accept = verb === "get" ? await findAscAccept(ctx, path) : undefined;
+  const answer = answerKind(accept);
+  if (answer === "unreadable")
+    throw new Error(`GET ${path} answers ${accept}, and \`asc get\` reads only JSON and text. Nothing was sent.`);
   const { api, teamId } = await resolveAscTarget(ctx, options);
+  if (answer === "text" && accept) {
+    const text = await apiCall(ctx, `GET ${path}`, () => withAppleErrors(() => ascProxyText(api, teamId, path, accept)));
+    return new AscTextAnswer(accept, text);
+  }
   const response = await apiCall(ctx, `${verb.toUpperCase()} ${path}`, () =>
     withAppleErrors(() => ascProxy(api, teamId, verb, path, Object.keys(body).length ? body : undefined, accept)),
   );
   return response ?? { ok: true };
+}
+
+export class AscTextAnswer {
+  constructor(
+    readonly content_type: string,
+    readonly body: string,
+  ) {}
+}
+
+function answerKind(accept: string | undefined): "json" | "text" | "unreadable" {
+  if (accept === undefined || /[/+]json$/.test(accept)) return "json";
+  return accept.startsWith("text/") ? "text" : "unreadable";
 }
 
 async function findAscAccept(ctx: CommandContext, path: string): Promise<string | undefined> {

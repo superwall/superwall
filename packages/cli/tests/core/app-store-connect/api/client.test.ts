@@ -4,6 +4,8 @@ import { createSuperwallApi } from "@/core/api/client";
 import {
   ascProxy,
   ascProxyGet,
+  ascProxyText,
+  withAscKey,
   listAscConfigs,
   createAscConfig,
   removeAscConfig,
@@ -169,4 +171,18 @@ test("ascProxy asks for the media type it is given on a GET, and JSON otherwise"
   await ascProxy(api, "T1", "get", "/v1/apps/1/perfPowerMetrics", undefined, "application/vnd.apple.xcode-metrics+json");
   await ascProxy(api, "T1", "get", "/v1/apps");
   assert.deepEqual(accepts, ["application/vnd.apple.xcode-metrics+json", "application/json"]);
+});
+
+test("ascProxyText reads the proxied path as text with the Accept it is given, signed by the named key", async () => {
+  const seen: { url?: string; headers?: Record<string, string> } = {};
+  globalThis.fetch = (async (input: string | URL, init: RequestInit = {}) => {
+    seen.url = String(input);
+    seen.headers = init.headers as Record<string, string>;
+    return new Response("Code\nABC\n", { status: 200, headers: { "content-type": "text/csv" } });
+  }) as typeof fetch;
+  const text = await ascProxyText(withAscKey(api, "K9"), "T1", "/v1/inAppPurchaseOfferCodeOneTimeUseCodes/X/values", "text/csv");
+  assert.equal(text, "Code\nABC\n");
+  assert.equal(seen.url, "https://api.example.com/v2/organizations/77/app-store-connect/proxy/T1/v1/inAppPurchaseOfferCodeOneTimeUseCodes/X/values");
+  assert.equal(seen.headers?.accept, "text/csv");
+  assert.equal(seen.headers?.["X-Superwall-Asc-Key-Id"], "K9");
 });

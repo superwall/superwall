@@ -113,6 +113,7 @@ export function withAscKey(api: SuperwallApi, keyId: string): SuperwallApi {
   return {
     ...api,
     get: <T>(path: string, options?: ApiOptions) => api.get<T>(path, keyed(options)),
+    getText: (path: string, options?: ApiOptions) => api.getText(path, keyed(options)),
     post: <T>(path: string, body: unknown, options?: ApiOptions) => api.post<T>(path, body, keyed(options)),
     put: <T>(path: string, body: unknown, options?: ApiOptions) => api.put<T>(path, body, keyed(options)),
     patch: <T>(path: string, body: unknown, options?: ApiOptions) => api.patch<T>(path, body, keyed(options)),
@@ -139,6 +140,10 @@ export function ascProxy<T>(
     case "delete":
       return api.del<T>(path, body === undefined ? {} : { body });
   }
+}
+
+export function ascProxyText(api: SuperwallApi, teamId: string, ascPath: string, accept: string): Promise<string> {
+  return api.getText(`${ascBase(api)}/proxy/${teamId}${ascPath}`, { headers: { accept } });
 }
 
 export function ascProxyGet<T>(api: SuperwallApi, teamId: string, ascPath: string): Promise<T> {
