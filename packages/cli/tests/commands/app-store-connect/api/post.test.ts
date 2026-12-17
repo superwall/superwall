@@ -121,7 +121,7 @@ test("a -d the relationship doesn't take is stopped before it reaches Apple", as
     flags: { d: ["build=B1"] },
   });
   assert.equal(process.exitCode, 1);
-  assert.match(refused.said("error")[0] ?? "", /unknown field: build — pass the builds id as -d id=<builds id>/);
+  assert.match(refused.said("error")[0] ?? "", /unknown field: "build" — pass the builds id as -d id=<builds id>/);
   assert.ok(!requests.some((request) => request.method === "POST"));
 });
 

@@ -555,7 +555,7 @@ superwall asc post /v1/subscriptions \
 ```
 
 Fix the value and it goes through. A `-d` key the operation doesn't define is
-refused the same way (`unknown field: <key>`). `--force` sends the body as-is.
+refused the same way (`unknown field: "<key>"`). `--force` sends the body as-is.
 
 A `/relationships/` path takes the related ids with `-d id=<id>`, and the CLI
 builds the linkage body Apple expects: `{"data":{"type":…,"id":…}}` for a
