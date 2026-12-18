@@ -48,6 +48,28 @@ export const missingMessageKeys = (
   });
 };
 
+export type DefaultLocaleCatalog =
+  | { defaultLocale: string; catalog: SuperwallMessages }
+  | { unreadable: string };
+
+export const defaultLocaleCatalog = async (
+  project: Pick<Project, "sharedMessages">,
+  surface: Pick<DiscoveredSurface, "messages">,
+  definition: PaywallDefinition | undefined,
+  load: <T>(file: string | undefined) => Promise<T | undefined> = importDefault,
+): Promise<DefaultLocaleCatalog> => {
+  const defaultLocale = definition?.localization?.defaultLocale ?? "en";
+  let catalog: SuperwallMessages = {};
+  for (const entry of [...project.sharedMessages, ...surface.messages]) {
+    if (entry.locale !== defaultLocale) continue;
+    const messages = await load<SuperwallMessages>(entry.file);
+    if (messages === undefined) return { unreadable: entry.file };
+    catalog = mergeMessages(catalog, messages);
+  }
+  catalog = mergeMessages(catalog, definition?.localization?.messages?.[defaultLocale]);
+  return { defaultLocale, catalog };
+};
+
 export const missingMessageWarnings = async (
   project: Pick<Project, "sharedMessages" | "superwallDir">,
   surface: Pick<DiscoveredSurface, "kind" | "id" | "dir" | "messages">,
@@ -56,20 +78,13 @@ export const missingMessageWarnings = async (
 ): Promise<string[]> => {
   const uses = messageKeyUses(surface);
   if (uses.length === 0) return [];
-  const defaultLocale = definition?.localization?.defaultLocale ?? "en";
-  let catalog: SuperwallMessages = {};
-  for (const entry of [...project.sharedMessages, ...surface.messages]) {
-    if (entry.locale !== defaultLocale) continue;
-    const messages = await load<SuperwallMessages>(entry.file);
-    if (messages === undefined)
-      return [
-        `${surface.kind}s/${surface.id}: could not load ${path.relative(project.superwallDir, entry.file)} to check its t() keys, so missing messages are not reported`,
-      ];
-    catalog = mergeMessages(catalog, messages);
-  }
-  catalog = mergeMessages(catalog, definition?.localization?.messages?.[defaultLocale]);
-  return missingMessageKeys(uses, catalog).map(
+  const loaded = await defaultLocaleCatalog(project, surface, definition, load);
+  if ("unreadable" in loaded)
+    return [
+      `${surface.kind}s/${surface.id}: could not load ${path.relative(project.superwallDir, loaded.unreadable)} to check its t() keys, so missing messages are not reported`,
+    ];
+  return missingMessageKeys(uses, loaded.catalog).map(
     (use) =>
-      `${surface.kind}s/${surface.id}: t("${use.key}") in ${path.relative(project.superwallDir, use.file)}:${use.line} has no message in the default locale (${defaultLocale}), so it renders as "${use.key}"`,
+      `${surface.kind}s/${surface.id}: t("${use.key}") in ${path.relative(project.superwallDir, use.file)}:${use.line} has no message in the default locale (${loaded.defaultLocale}), so it renders as "${use.key}"`,
   );
 };

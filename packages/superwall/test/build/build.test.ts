@@ -529,6 +529,39 @@ describe("per-platform settings", () => {
   });
 });
 
+describe("the trial reminder is written to the paywall's local notifications", () => {
+  it("resolves the default-locale copy and times it from the catalogue's trial", async () => {
+    const built = await buildSnapshot(project(), surface("demo"), {
+      platform: "ios",
+      catalogue: { demo_monthly: { trialPeriodDays: 7 } },
+    });
+    expect(built.settings.local_notifications).toEqual([
+      {
+        type: "TRIAL_STARTED",
+        title: "Your trial ends soon",
+        body: "Keep Pro.",
+        delay: 5 * 86_400_000,
+      },
+    ]);
+  }, 120_000);
+
+  it("warns and writes none when no product has a trial", async () => {
+    const built = await buildSnapshot(project(), surface("demo"), {
+      platform: "ios",
+      catalogue: { demo_monthly: {} },
+    });
+    expect(built.settings.local_notifications).toEqual([]);
+    expect(built.warnings).toContain(
+      "paywalls/demo: notifications.trialReminder is set but none of its products has a free trial in the dashboard, so no reminder is written server-side",
+    );
+  }, 120_000);
+
+  it("leaves the field out of a build without a catalogue", async () => {
+    const built = await buildSnapshot(project(), surface("demo"), {});
+    expect(built.settings).not.toHaveProperty("local_notifications");
+  }, 120_000);
+});
+
 describe("the snapshot's own config carries only its platform's ids", () => {
   const entryFor = (id: string, platform?: string) =>
     fs.readFileSync(

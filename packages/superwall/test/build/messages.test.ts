@@ -7,6 +7,7 @@ import {
   dottedKeysIn,
   messageKeyUses,
   missingMessageKeys,
+  defaultLocaleCatalog,
   missingMessageWarnings,
   sourceFilesOf,
 } from "../../src/build/messages";
@@ -193,5 +194,30 @@ describe("missingMessageWarnings", () => {
       ["a.b", 1, "app/index.tsx"],
       ["c.d", 2, "app/parts/x.ts"],
     ]);
+  });
+});
+
+describe("defaultLocaleCatalog", () => {
+  it("merges shared, surface and definition messages of the default locale only", async () => {
+    const built = project({
+      "messages/de.mjs": `export default { shared: { brand: "Demo" } };`,
+      "paywalls/sale/messages/de.mjs": `export default { sale: { title: "Ein Geschenk" } };`,
+      "paywalls/sale/messages/en.mjs": `export default { sale: { title: "A gift" } };`,
+    });
+    expect(
+      await defaultLocaleCatalog(built.project, built.surface, {
+        localization: { defaultLocale: "de", messages: { de: { sale: { cta: "Holen" } } } },
+      }),
+    ).toEqual({
+      defaultLocale: "de",
+      catalog: { shared: { brand: "Demo" }, sale: { title: "Ein Geschenk", cta: "Holen" } },
+    });
+  });
+
+  it("names the catalog it could not read", async () => {
+    const built = project({ "paywalls/sale/messages/en.mjs": `export default {};` });
+    expect(await defaultLocaleCatalog(built.project, built.surface, undefined, unreadable)).toEqual(
+      { unreadable: path.join(built.surface.dir, "messages/en.mjs") },
+    );
   });
 });
