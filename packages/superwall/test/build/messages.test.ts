@@ -235,7 +235,10 @@ describe("defaultLocaleCatalog", () => {
     });
     expect(
       await defaultLocaleCatalog(built.project, built.surface, {
-        localization: { defaultLocale: "de", messages: { de: { sale: { cta: "Holen" } } } },
+        localization: {
+          defaultLocale: "de",
+          messages: { de: { sale: { cta: "Holen" } }, fr: { sale: { cta: "Obtenir" } } },
+        },
       }),
     ).toEqual({
       defaultLocale: "de",

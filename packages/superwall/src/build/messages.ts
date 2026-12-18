@@ -87,7 +87,7 @@ export const defaultLocaleCatalog = async (
   const defaultLocale = definition?.localization?.defaultLocale ?? "en";
   const loaded = await localeCatalogs(project, surface, definition, load, defaultLocale);
   if ("unreadable" in loaded) return loaded;
-  return { defaultLocale, catalog: loaded.messages[defaultLocale] ?? {} };
+  return { defaultLocale, catalog: loaded.messages[defaultLocale] };
 };
 
 export const missingMessageWarnings = async (
