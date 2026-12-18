@@ -68,6 +68,15 @@ export interface PaywallSettings {
   web_checkout_destination?: "EXTERNAL" | "PAYWALL_EMBEDDED" | "PAYWALL_APPLE_PAY";
   background_color_hex?: string;
   dark_background_color_hex?: string;
+  local_notifications?: PaywallLocalNotification[];
+}
+
+export interface PaywallLocalNotification {
+  type: "TRIAL_STARTED";
+  title: string;
+  subtitle?: string;
+  body: string;
+  delay: number;
 }
 
 export interface BuiltSnapshot {

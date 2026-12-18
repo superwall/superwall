@@ -13,6 +13,7 @@ import {
   configFor,
   type SuperwallPlatform,
 } from "@superwall/runtime";
+import type { LocalNotificationWire } from "./notifications";
 
 export type PaywallPresentationStyleWire =
   | { type: "FULLSCREEN" | "MODAL" | "PUSH" | "NO_ANIMATION" }
@@ -37,6 +38,7 @@ export type PaywallSettings = {
   background_color_hex?: string;
   dark_background_color_hex?: string;
   allowed_hosts?: string[];
+  local_notifications?: LocalNotificationWire[];
 };
 
 const INTRODUCTORY_OFFER_WIRE: Record<

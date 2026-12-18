@@ -31,6 +31,9 @@ describe("the CLI's copy of the settings wire", () => {
       background_color_hex: "#ffffff",
       dark_background_color_hex: "#0d0f12",
       allowed_hosts: ["https://api.example.com"],
+      local_notifications: [
+        { type: "TRIAL_STARTED", title: "T", subtitle: "S", body: "B", delay: 86_400_000 },
+      ],
     };
     const theirs: Required<CliPaywallSettings> = full;
 

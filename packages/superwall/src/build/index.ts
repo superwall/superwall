@@ -26,7 +26,8 @@ import {
 } from "./assets";
 import { assertBundlerBuilds, onRollupWarning } from "./bundler";
 import { entrySource, type EntrySourceOptions } from "./entry";
-import { missingMessageWarnings } from "./messages";
+import { localeCatalogs, missingMessageWarnings } from "./messages";
+import { localNotificationsOf } from "./notifications";
 import { optimizeMedia, type OptimizedAsset } from "./optimize";
 import { prerenderTeleportPages, type TeleportPage } from "./prerender";
 import {
@@ -117,7 +118,19 @@ export const buildSnapshot = async (
   const { definition, config } = await loadSurfaceConfig(surface);
   const products = resolveProductIds(config, surface, platform);
   const billingPlans = resolveBillingPlans(config, surface, platform);
-  const settings = paywallSettingsOf(config, platform);
+  const reminders = await localNotificationsOf(config, platform, {
+    label: `${surface.kind}s/${surface.id}`,
+    superwallDir: project.superwallDir,
+    products,
+    catalogue: options.catalogue,
+    messages: () => localeCatalogs(project, surface, definition),
+  });
+  const settings: PaywallSettings = {
+    ...paywallSettingsOf(config, platform),
+    ...(reminders.notifications === undefined
+      ? {}
+      : { local_notifications: reminders.notifications }),
+  };
   const locales = localesOf(project, surface, definition);
   const messageWarnings = await missingMessageWarnings(project, surface, definition);
 
@@ -266,6 +279,11 @@ export const buildSnapshot = async (
     externalSources: collected.externalSources,
     teleportRoute: route,
     teleportPages: prerendered.pages,
-    warnings: [...messageWarnings, ...optimized.warnings, ...prerendered.warnings],
+    warnings: [
+      ...messageWarnings,
+      ...reminders.warnings,
+      ...optimized.warnings,
+      ...prerendered.warnings,
+    ],
   };
 };
