@@ -118,6 +118,28 @@ test("webhooks attempts --limit 250 follows the iterator across three pages", as
   assert.equal(rows.at(-1)?.id, "atmpt_249");
 });
 
+test("webhooks attempts --search reads every page before --limit trims the matches", async () => {
+  const attempts = (from: number, count: number) =>
+    Array.from({ length: count }, (_, i) => ({ id: `atmpt_${(from + i) % 10 === 0 ? "fail" : "ok"}_${from + i}` }));
+  const log = useFetch([
+    { match: "iterator=it_2", body: { data: attempts(100, 100), has_more: false } },
+    { match: "/attempts?limit=100", body: { data: attempts(0, 100), has_more: true, iterator: "it_2" } },
+  ]);
+  const real = createSuperwallApi({ apiKey: "sk_test", orgName: "Acme", host: "https://api.example.com", createdAt: "now" });
+  const api = { ...fakeResourceApi([]), listIterated: real.listIterated };
+
+  const result = await runLine("webhooks attempts ep_1 --app 5861 --search fail --limit 5 --json", { api });
+
+  assert.deepEqual(
+    log.map((call) => call.url.replace("https://api.example.com", "")),
+    [`${ENDPOINTS}/ep_1/attempts?limit=100`, `${ENDPOINTS}/ep_1/attempts?limit=100&iterator=it_2`],
+  );
+  assert.deepEqual(
+    (result.json as { id: string }[]).map((row) => row.id),
+    ["atmpt_fail_0", "atmpt_fail_10", "atmpt_fail_20", "atmpt_fail_30", "atmpt_fail_40"],
+  );
+});
+
 test("webhooks attempts without --limit reads iterator pages with no cap of its own", async () => {
   const calls: ApiCall[] = [];
   const rows = [{ id: "atmpt_1" }];

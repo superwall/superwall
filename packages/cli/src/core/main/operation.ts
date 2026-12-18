@@ -323,7 +323,7 @@ async function callOperation(
 
   const paged = op.list && spec?.params.some((param) => param.name === "starting_after");
   const iterated = op.list && spec?.params.some((param) => param.in === "query" && param.name === "iterator");
-  const max = limitOf(flags.limit);
+  const max = flags.search ? undefined : limitOf(flags.limit);
   const response = await apiCall(ctx, `${method} ${url}`, () => {
     switch (method) {
       case "GET":
