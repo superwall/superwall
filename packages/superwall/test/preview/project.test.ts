@@ -9,6 +9,8 @@ import {
   buildStudioProjects,
   type ConfigLoader,
 } from "../../src/preview/project";
+import { createOriginSafeAreaReader } from "../../src/preview/origin";
+import { BACKGROUND_STYLE, servedDocument } from "./served";
 
 /**
  * The production loader evaluates config.ts under the tsx runtime the CLI
@@ -337,5 +339,86 @@ describe("per-platform products in the studio payload", () => {
       "superwall/paywalls/site/config.ts": JSON.stringify({ products: { annual: "pro_year" } }),
     });
     expect((await buildStudioProject(unbound, jsonLoader)).surfaces[0]?.platforms).toBeUndefined();
+  });
+});
+
+describe("buildStudioProject origin safe area", () => {
+  const scaffoldOrigins = () =>
+    scaffold({
+      "superwall/paywalls/filled/app/index.tsx": "export default () => null\n",
+      "superwall/paywalls/filled/config.ts": JSON.stringify({}),
+      "superwall/paywalls/offline/app/index.tsx": "export default () => null\n",
+      "superwall/paywalls/offline/config.ts": JSON.stringify({}),
+      "superwall/paywalls/native/app/index.tsx": "export default () => null\n",
+      "superwall/paywalls/native/config.ts": JSON.stringify({}),
+      "superwall/superwall.lock": JSON.stringify({
+        version: 1,
+        apps: {},
+        paywalls: {},
+        funnels: {},
+        origins: {
+          "paywall/filled": { paywallId: "290424", url: "https://runtime.example/doc/filled" },
+          "paywall/offline": { paywallId: "290425", url: "https://runtime.example/doc/offline" },
+          "paywall/native": { path: "App/Paywall.swift", framework: "swiftui" },
+        },
+      }),
+    });
+
+  it("attaches the served safe area to dashboard origins only", async () => {
+    const root = scaffoldOrigins();
+    const fetched: string[] = [];
+    const readOriginSafeArea = createOriginSafeAreaReader((url) => {
+      fetched.push(url);
+      return url.endsWith("/filled")
+        ? Promise.resolve(servedDocument({ safeArea: "FILL" }, BACKGROUND_STYLE))
+        : Promise.reject(new Error("HTTP 500"));
+    });
+
+    const payload = await buildStudioProject(root, jsonLoader, { readOriginSafeArea });
+    const surfaces = Object.fromEntries(payload.surfaces.map((surface) => [surface.id, surface]));
+
+    expect(surfaces.filled?.origin).toEqual({
+      paywallId: "290424",
+      url: "https://runtime.example/doc/filled",
+      safeArea: {
+        status: "read",
+        mode: "fill",
+        background: { light: "#0d0f12", dark: "#000000" },
+      },
+    });
+    expect(surfaces.offline?.origin).toEqual({
+      paywallId: "290425",
+      url: "https://runtime.example/doc/offline",
+      safeArea: {
+        status: "unreadable",
+        reason: "couldn’t fetch https://runtime.example/doc/offline: HTTP 500",
+      },
+    });
+    expect(surfaces.native?.origin).toEqual({ path: "App/Paywall.swift", framework: "swiftui" });
+    expect(fetched.toSorted()).toEqual([
+      "https://runtime.example/doc/filled",
+      "https://runtime.example/doc/offline",
+    ]);
+  });
+
+  it("passes the reader through buildStudioProjects", async () => {
+    const root = scaffoldOrigins();
+    const readOriginSafeArea = createOriginSafeAreaReader(() =>
+      Promise.resolve(servedDocument({ safeArea: "BLACK" })),
+    );
+    const payload = await buildStudioProjects([{ slug: "one", root }], jsonLoader, {
+      readOriginSafeArea,
+    });
+    const filled = payload.surfaces.find((surface) => surface.id === "filled");
+    expect(filled?.origin).toMatchObject({ safeArea: { status: "read", mode: "black" } });
+  });
+
+  it("leaves origins untouched without a reader", async () => {
+    const payload = await buildStudioProject(scaffoldOrigins(), jsonLoader);
+    const filled = payload.surfaces.find((surface) => surface.id === "filled");
+    expect(filled?.origin).toEqual({
+      paywallId: "290424",
+      url: "https://runtime.example/doc/filled",
+    });
   });
 });

@@ -283,6 +283,13 @@ open in portrait, and a host app built with an older iOS SDK runs beside it
 rather than under it, so only `env()` knows the real inset. A host may also
 report `safeAreaInsets` in its device variables; the provider writes them
 as the floors. The studio does this for its iPhone Duo presets.
+A dashboard paywall's "iPhone Duo safe area" setting has no `config.ts`
+equivalent: `superwall migrate` names it in `MIGRATION.md`, and the
+`superwall-framework` migration playbook gives the CSS under
+`:root[data-sw-cutout="strip"]` that ports it. On the Duo presets, Compare ›
+Original draws the original as the dashboard editor's preview does: "Fill
+with background" stops it at the strip and fills the strip with its
+background, "Black" fills it black and rounds the corners that meet it.
 A teleported page runs in the browser, not in the app, so it stamps
 `data-sw-platform="web"` and no idiom or cutout, and ignores the app's
 `safeAreaInsets`: only the browser's `env()` insets apply, as on its

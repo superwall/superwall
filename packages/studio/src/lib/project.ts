@@ -3,7 +3,9 @@ import { parsePresentation } from "./presentation";
 import type {
   StudioAppIdentity,
   StudioCheckout,
+  StudioDuoSafeAreaMode,
   StudioOrigin,
+  StudioOriginSafeArea,
   StudioScreenFramework,
   StudioSurface,
   StudioSurfaceKind,
@@ -92,10 +94,46 @@ const SCREEN_FRAMEWORKS: ReadonlySet<string> = new Set([
   "flutter",
 ]);
 
+const SAFE_AREA_MODES: ReadonlyMap<string, StudioDuoSafeAreaMode> = new Map([
+  ["ignore", "ignore"],
+  ["fill", "fill"],
+  ["black", "black"],
+  ["manual", "manual"],
+]);
+
+const isColor = (value: unknown): value is string =>
+  typeof value === "string" && /^#[0-9a-fA-F]{3,8}$/.test(value);
+
+const parseSafeArea = (value: unknown): StudioOriginSafeArea | undefined => {
+  if (!isRecord(value)) return undefined;
+  if (value.status === "unreadable") {
+    return { status: "unreadable", reason: typeof value.reason === "string" ? value.reason : "" };
+  }
+  if (value.status !== "read") return undefined;
+  const mode = typeof value.mode === "string" ? SAFE_AREA_MODES.get(value.mode) : undefined;
+  const background =
+    isRecord(value.background) && isColor(value.background.light)
+      ? {
+          light: value.background.light,
+          ...(isColor(value.background.dark) ? { dark: value.background.dark } : {}),
+        }
+      : undefined;
+  return {
+    status: "read",
+    ...(mode === undefined ? {} : { mode }),
+    ...(background === undefined ? {} : { background }),
+  };
+};
+
 const parseOrigin = (value: unknown): StudioOrigin | undefined => {
   if (!isRecord(value)) return undefined;
   if (typeof value.paywallId === "string" && typeof value.url === "string") {
-    return { paywallId: value.paywallId, url: value.url };
+    const safeArea = parseSafeArea(value.safeArea);
+    return {
+      paywallId: value.paywallId,
+      url: value.url,
+      ...(safeArea === undefined ? {} : { safeArea }),
+    };
   }
   if (
     typeof value.path === "string" &&

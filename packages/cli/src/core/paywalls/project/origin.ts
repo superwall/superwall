@@ -13,7 +13,17 @@ interface OriginSettings {
   onDeviceCacheEnabled: boolean;
   webCheckoutDestination?: string;
   prepaidCards?: "block";
+  duoSafeArea?: OriginDuoSafeArea;
 }
+
+type OriginDuoSafeArea = "ignore" | "fill" | "black" | "manual";
+
+const DUO_SAFE_AREAS: Record<string, OriginDuoSafeArea> = {
+  IGNORE: "ignore",
+  FILL: "fill",
+  BLACK: "black",
+  MANUAL: "manual",
+};
 
 interface OriginInventory {
   pages: number;
@@ -69,7 +79,8 @@ const ACTIONS = [
   "teleport-to-web",
 ] as const;
 
-const DOCUMENT_SCRIPT = /<script id="vike_pageContext" type="application\/json">([\s\S]*?)<\/script>/;
+const DOCUMENT_SCRIPT =
+  /<script id="vike_pageContext" type="application\/json">([\s\S]*?)<\/script>/;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -162,6 +173,9 @@ export function parseOriginDocument(html: string): OriginDocument | undefined {
       settings.webCheckoutDestination = paywall.webCheckoutDestination;
     }
     if (paywall.prepaidCards === "BLOCKED") settings.prepaidCards = "block";
+    const duoSafeArea =
+      typeof paywall.safeArea === "string" ? DUO_SAFE_AREAS[paywall.safeArea] : undefined;
+    if (duoSafeArea) settings.duoSafeArea = duoSafeArea;
   }
 
   const locales = ofType("paywall_language")
@@ -253,7 +267,8 @@ export function originOf(detail: PaywallDetail, document?: OriginDocument): Orig
     settings: {
       presentation: document?.settings.presentation ?? apiPresentation(detail.presentationStyle),
       featureGating:
-        document?.settings.featureGating ?? (detail.featureGating === "gated" ? "gated" : "nonGated"),
+        document?.settings.featureGating ??
+        (detail.featureGating === "gated" ? "gated" : "nonGated"),
       scrollEnabled: document?.settings.scrollEnabled ?? true,
       gameControllerEnabled: document?.settings.gameControllerEnabled ?? false,
       onDeviceCacheEnabled: document?.settings.onDeviceCacheEnabled ?? true,
@@ -263,6 +278,9 @@ export function originOf(detail: PaywallDetail, document?: OriginDocument): Orig
       ...(document?.settings.prepaidCards === undefined
         ? {}
         : { prepaidCards: document.settings.prepaidCards }),
+      ...(document?.settings.duoSafeArea === undefined
+        ? {}
+        : { duoSafeArea: document.settings.duoSafeArea }),
     },
     background: document?.background,
     locales: document?.locales ?? [],
@@ -350,6 +368,44 @@ export function originConfigSource(origin: OriginPaywall): string {
   return `import { definePaywall } from "superwall/config";\n\nexport default definePaywall({\n${lines.join("\n")}\n});\n`;
 }
 
+const DUO_PRESETS = ["iphone-duo-closed", "iphone-duo-open"] as const;
+
+export const duoComparePaths = (slug: string): string[] =>
+  DUO_PRESETS.map((device) => `/paywall/${slug}?compare=origin&device=${device}`);
+
+const duoCompareSteps = (slug: string): string =>
+  `In \`superwall dev\`, open each of these Studio pages, check it against
+**Original**, then press **Rotate device** and check landscape too:
+
+${duoComparePaths(slug)
+  .map((page) => `- \`${page}\``)
+  .join("\n")}`;
+
+const DUO_SAFE_AREA_LABELS: Record<OriginDuoSafeArea, string> = {
+  ignore: "Ignore",
+  fill: "Fill with background",
+  black: "Black",
+  manual: "Manual",
+};
+
+const duoSafeAreaSection = (origin: OriginPaywall): string => {
+  const mode = origin.settings.duoSafeArea;
+  if (mode !== "fill" && mode !== "black" && mode !== "manual") return "";
+  const carried = mode === "manual" ? "" : " — not carried over";
+  const background = origin.background
+    ? `\n- Background: ${origin.background.light}${origin.background.dark ? ` (dark: ${origin.background.dark})` : ""}`
+    : "";
+  return `
+## iPhone Duo safe area${carried}
+
+- Editor setting: **iPhone Duo safe area: ${DUO_SAFE_AREA_LABELS[mode]}**${background}
+- \`config.ts\` has no setting for it. Port it as the playbook's "iPhone Duo
+  safe area" section describes for this mode.
+
+${duoCompareSteps(origin.slug)}
+`;
+};
+
 const table = (rows: string[][]): string => rows.map((row) => `| ${row.join(" | ")} |`).join("\n");
 
 export function originBrief(origin: OriginPaywall): string {
@@ -411,8 +467,8 @@ ${inventoryText}
 
 Name, platform, products, presentation, feature gating, scrolling, game
 controller, on-device cache${origin.background ? ", background" : ""}${origin.locales.length > 0 ? ", and the locales to provide catalogs for" : ""}. Everything under \`app/\` is the
-starter and has to be rebuilt from the source.
-
+starter and has to be rebuilt from the source.${origin.settings.duoSafeArea === "fill" || origin.settings.duoSafeArea === "black" ? " The iPhone Duo safe area is not carried; see below." : ""}
+${duoSafeAreaSection(origin)}
 ## Done when
 
 - Every page, state and locale of the source is rebuilt, verified side by

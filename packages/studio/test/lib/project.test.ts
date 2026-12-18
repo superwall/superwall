@@ -49,6 +49,41 @@ describe("parseProjectPayload", () => {
     expect(payload.surfaces[1]).not.toHaveProperty("origin");
   });
 
+  it("keeps the Duo safe area the dev server read for a dashboard origin, and drops a malformed one", () => {
+    const origin = (safeArea: unknown) => ({
+      kind: "paywall",
+      id: "rebuilt",
+      routes: [],
+      locales: [],
+      origin: { paywallId: "65920", url: "https://runtime.example/doc/abc", safeArea },
+    });
+    const parsed = (safeArea: unknown) => {
+      const surface = parseProjectPayload({ surfaces: [origin(safeArea)] }).surfaces[0];
+      return surface?.origin && "safeArea" in surface.origin ? surface.origin.safeArea : undefined;
+    };
+    expect(
+      parsed({ status: "read", mode: "fill", background: { light: "#0d0f12", dark: "#000000" } }),
+    ).toEqual({ status: "read", mode: "fill", background: { light: "#0d0f12", dark: "#000000" } });
+    expect(
+      parsed({ status: "read", mode: "black", background: { light: "#fff", dark: 3 } }),
+    ).toEqual({
+      status: "read",
+      mode: "black",
+      background: { light: "#fff" },
+    });
+    expect(parsed({ status: "read", mode: "sideways", background: { light: "red" } })).toEqual({
+      status: "read",
+    });
+    expect(parsed({ status: "read", mode: "constructor" })).toEqual({ status: "read" });
+    expect(parsed({ status: "unreadable", reason: "HTTP 503" })).toEqual({
+      status: "unreadable",
+      reason: "HTTP 503",
+    });
+    expect(parsed({ status: "unreadable" })).toEqual({ status: "unreadable", reason: "" });
+    expect(parsed({ status: "maybe" })).toBeUndefined();
+    expect(parsed("FILL")).toBeUndefined();
+  });
+
   it("keeps the native screen a surface was rebuilt from, and drops an unknown framework", () => {
     const payload = parseProjectPayload({
       surfaces: [

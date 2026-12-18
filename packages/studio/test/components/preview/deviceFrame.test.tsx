@@ -1,3 +1,4 @@
+import type * as React from "react";
 import { act, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHostState, recordingDelegate, type HostState } from "@superwall/host";
@@ -232,6 +233,69 @@ const Stage = ({ width, height }: { width: number; height: number }) => (
     </DevicePlaceholder>
   </div>
 );
+
+describe("DeviceFrame iPhone Duo safe area", () => {
+  const duo = deviceById("iphone-duo-closed");
+  const box = {
+    mode: "fill",
+    insets: { top: 0, right: 84, bottom: 34, left: 0 },
+    strip: "#0d0f12",
+  } as const;
+  const renderDuo = (extra: Partial<React.ComponentProps<typeof DeviceFrame>> = {}) =>
+    render(
+      <DeviceFrame
+        width={duo.width}
+        height={duo.height}
+        title="preview"
+        src="/preview/paywall/a"
+        hostState={initialState}
+        delegate={recordingDelegate()}
+        chrome={duo.chrome}
+        duoSafeArea={box}
+        {...extra}
+      />,
+    );
+
+  it("shrinks the page into the box and paints the strip around it", () => {
+    renderDuo();
+    const frame = frames()[0];
+    expect(frame.getAttribute("width")).toBe(String(duo.width - 84));
+    expect(frame.getAttribute("height")).toBe(String(duo.height));
+    const inset = screen.getByTestId("duo-safe-area");
+    expect(inset.contains(frame)).toBe(true);
+    expect(inset.style.width).toBe(`${duo.width - 84}px`);
+    expect(screen.getByTestId("presentation-page").style.background).toBe("rgb(13, 15, 18)");
+  });
+
+  it("keeps the same iframe when the Duo box comes and goes", () => {
+    const view = renderDuo();
+    const before = frames()[0];
+    const props = {
+      width: duo.width,
+      height: duo.height,
+      title: "preview",
+      src: "/preview/paywall/a",
+      hostState: initialState,
+      delegate: recordingDelegate(),
+      chrome: duo.chrome,
+    };
+    view.rerender(<DeviceFrame {...props} />);
+    expect(screen.queryByTestId("duo-safe-area")).toBeNull();
+    expect(frames()[0]).toBe(before);
+    view.rerender(<DeviceFrame {...props} duoSafeArea={box} />);
+    expect(screen.getByTestId("duo-safe-area").contains(before)).toBe(true);
+    expect(frames()[0]).toBe(before);
+  });
+
+  it("leaves a sheet and a browser page as they are", () => {
+    const view = renderDuo({ presentation: { style: "drawer", height: 50 } });
+    expect(screen.queryByTestId("duo-safe-area")).toBeNull();
+    expect(frames()[0].getAttribute("width")).toBe(String(duo.width));
+    view.unmount();
+    renderDuo({ browser: { kind: "phone", top: 0, bottom: 98, statusBar: 0, right: 0 } });
+    expect(screen.queryByTestId("duo-safe-area")).toBeNull();
+  });
+});
 
 describe("DeviceFrame presentation", () => {
   it("gives a drawer paywall only the drawer's own viewport, over a backdrop", () => {

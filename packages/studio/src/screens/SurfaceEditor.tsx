@@ -58,6 +58,7 @@ import {
   type BrowserLayout,
   type DeviceChromeSpec,
 } from "../lib/devices";
+import { duoSafeAreaHost, type DuoSafeAreaBox } from "../lib/duoSafeArea";
 import { applePayOn, hostStateFor, previewDevice, studioDefaults } from "../lib/host";
 import { percent } from "../lib/canvas";
 import { hostedUrl, originalUrl, surfacePath } from "../lib/preview";
@@ -170,6 +171,8 @@ const StagePane = ({
   browser,
   sheets,
   backTo,
+  duoSafeArea,
+  notice,
 }: {
   label?: string;
   width: number;
@@ -190,6 +193,8 @@ const StagePane = ({
   browser?: BrowserLayout;
   sheets?: PurchaseSheetStore;
   backTo?: string;
+  duoSafeArea?: DuoSafeAreaBox;
+  notice?: { text: string; detail: string };
 }) => {
   const scale = useCanvasScale();
   const [broken, setBroken] = React.useState(false);
@@ -198,10 +203,20 @@ const StagePane = ({
     <div className="flex flex-none flex-col gap-2">
       {label && (
         <span
-          className="origin-bottom-left text-xs whitespace-nowrap text-fg-tertiary"
-          style={{ transform: `scale(${1 / scale})` }}
+          className={`origin-bottom-left text-xs whitespace-nowrap text-fg-tertiary ${notice ? "truncate" : ""}`}
+          style={{
+            transform: `scale(${1 / scale})`,
+            ...(notice ? { maxWidth: width * scale } : {}),
+          }}
+          title={notice?.detail}
         >
           {label}
+          {notice && (
+            <span role="status" className="text-warning-foreground" data-testid="stage-notice">
+              {" · "}
+              {notice.text}
+            </span>
+          )}
         </span>
       )}
       <div className="relative">
@@ -235,6 +250,7 @@ const StagePane = ({
             browser={browser}
             sheets={sheets}
             backTo={backTo}
+            duoSafeArea={duoSafeArea}
           />
         ) : (
           <DevicePlaceholder width={width} height={height}>
@@ -615,6 +631,11 @@ export const SurfaceEditor = ({
       ? versions.find((entry) => entry.version === compareWith.version)
       : undefined;
 
+  const originHost =
+    compareWith?.type === "origin" && surface.origin && !isScreenOrigin(surface.origin)
+      ? duoSafeAreaHost(surface.origin.safeArea, device, landscape, compareWeb, theme)
+      : undefined;
+
   const comparePane =
     compareWith &&
     (compareWith.type === "version"
@@ -826,6 +847,8 @@ export const SurfaceEditor = ({
                   theme={theme}
                   browser={browserFor(comparing.place, compareWeb)}
                   backTo={comparing.place.where === "browser" ? crumbName : undefined}
+                  duoSafeArea={originHost?.status === "inset" ? originHost.box : undefined}
+                  notice={originHost?.status === "unreadable" ? originHost.notice : undefined}
                 />
               )}
               <StagePane

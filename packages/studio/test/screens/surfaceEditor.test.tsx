@@ -465,6 +465,96 @@ describe("SurfaceEditor hosting a published paywall", () => {
     window.history.replaceState({}, "", "/");
   });
 
+  describe("the original on the iPhone Duo", () => {
+    const rebuiltWith = (
+      safeArea: NonNullable<Extract<StudioSurface["origin"], { url: string }>["safeArea"]>,
+    ): StudioSurface => ({
+      ...live,
+      origin: { paywallId: "65920", url: "https://runtime.example/doc/abc", safeArea },
+    });
+    const fill = {
+      status: "read",
+      mode: "fill",
+      background: { light: "#0d0f12", dark: "#222222" },
+    } as const;
+    const openOriginal = (surface: StudioSurface, device: string) => {
+      window.history.replaceState({}, "", `/paywall/${surface.id}?compare=origin&device=${device}`);
+      return renderEditor(
+        <SurfaceEditor
+          source={{ ...source, surfaces: [pushed, surface] }}
+          surface={surface}
+          samples={{}}
+        />,
+      );
+    };
+    const boxOf = (surface: StudioSurface) =>
+      screen
+        .getByTitle(`${surface.id} original`)
+        .closest<HTMLElement>('[data-testid="duo-safe-area"]');
+    afterEach(() => window.history.replaceState({}, "", "/"));
+
+    it("insets a FILL paywall below the camera strip and fills the strip with its background", () => {
+      const surface = rebuiltWith(fill);
+      openOriginal(surface, "iphone-duo-closed");
+      const box = boxOf(surface);
+      expect(box?.style.top).toBe("0px");
+      expect(box?.style.left).toBe("0px");
+      expect(box?.style.width).toBe("382px");
+      expect(box?.style.height).toBe("678px");
+      expect(box?.style.borderRadius).toBe("0");
+      expect(box?.parentElement?.style.background).toBe("rgb(13, 15, 18)");
+      expect(
+        screen.getByTitle(`${surface.id} preview`).closest('[data-testid="duo-safe-area"]'),
+      ).toBeNull();
+    });
+
+    it("follows the strip from the top in portrait to the right in landscape on the open Duo", () => {
+      const surface = rebuiltWith(fill);
+      openOriginal(surface, "iphone-duo-open");
+      expect(boxOf(surface)?.style.top).toBe("82px");
+      expect(boxOf(surface)?.style.width).toBe("669px");
+      expect(boxOf(surface)?.style.height).toBe("869px");
+      fireEvent.click(screen.getByRole("button", { name: "Rotate device" }));
+      expect(boxOf(surface)?.style.top).toBe("0px");
+      expect(boxOf(surface)?.style.width).toBe("867px");
+      expect(boxOf(surface)?.style.height).toBe("669px");
+    });
+
+    it("paints the strip black and rounds the corners that meet it for BLACK", () => {
+      const surface = rebuiltWith({ ...fill, mode: "black" });
+      openOriginal(surface, "iphone-duo-closed");
+      expect(boxOf(surface)?.style.borderRadius).toBe("0 20px 20px 0");
+      expect(boxOf(surface)?.parentElement?.style.background).toBe("rgb(0, 0, 0)");
+    });
+
+    it("leaves IGNORE, MANUAL, no setting and other devices full-bleed", () => {
+      for (const [safeArea, device] of [
+        [{ status: "read", mode: "ignore" }, "iphone-duo-closed"],
+        [{ status: "read", mode: "manual" }, "iphone-duo-open"],
+        [{ status: "read" }, "iphone-duo-closed"],
+        [fill, "iphone-17"],
+      ] as const) {
+        const surface = rebuiltWith(safeArea);
+        const view = openOriginal(surface, device);
+        expect(boxOf(surface)).toBeNull();
+        expect(screen.queryByTestId("stage-notice")).toBeNull();
+        view.unmount();
+      }
+    });
+
+    it("says so on a Duo preset when the dev server couldn't read the setting", () => {
+      const surface = rebuiltWith({ status: "unreadable", reason: "couldn’t fetch it: HTTP 503" });
+      const view = openOriginal(surface, "iphone-duo-closed");
+      const notice = screen.getByTestId("stage-notice");
+      expect(notice.textContent).toContain("Couldn’t read the iPhone Duo safe area");
+      expect(notice.parentElement?.getAttribute("title")).toContain("HTTP 503");
+      expect(boxOf(surface)).toBeNull();
+      view.unmount();
+      openOriginal(surface, "iphone-17");
+      expect(screen.queryByTestId("stage-notice")).toBeNull();
+    });
+  });
+
   it("shows a native screen's simulator screenshot as the original, and offers nothing without one", () => {
     const shot: StudioSurface = {
       ...live,

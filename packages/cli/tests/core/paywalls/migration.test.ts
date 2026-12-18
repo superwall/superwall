@@ -248,6 +248,33 @@ test("a paywall is scaffolded from its served document, bound to its app, and ne
   await assert.rejects(run(), /^Error: `paywalls\/force-update` already exists in superwall — rename or remove it first\.$/);
 });
 
+test("the Duo Studio pages in MIGRATION.md open the surface migrate created", async () => {
+  const { target, run } = scaffoldInto(
+    {
+      "GET /v2/paywalls/255456": { ...PAYWALL, name: "Summer Sale 2026" },
+      "GET /v2/projects": [],
+    },
+    async () => FORCE_UPDATE.replace('"presentationStyle":"FULLSCREEN"', '"safeArea":"FILL","presentationStyle":"FULLSCREEN"'),
+  );
+
+  const origin = await run();
+
+  const surfaces = fs.readdirSync(path.join(target, "paywalls"));
+  assert.deepEqual(surfaces, [origin.slug]);
+  assert.deepEqual(Object.keys(readLock(target).origins ?? {}), [`paywall/${origin.slug}`]);
+  const brief = fs.readFileSync(path.join(target, "paywalls", origin.slug, "MIGRATION.md"), "utf8");
+  const pages = [...brief.matchAll(/`(\/paywall\/[^`]+)`/g)].map((match) => match[1]);
+  assert.deepEqual(pages, [
+    "/paywall/summer-sale-2026?compare=origin&device=iphone-duo-closed",
+    "/paywall/summer-sale-2026?compare=origin&device=iphone-duo-open",
+  ]);
+  for (const page of pages) {
+    const url = new URL(page, "http://studio.test");
+    assert.equal(url.pathname, `/paywall/${surfaces[0]}`);
+    assert.equal(url.searchParams.get("compare"), "origin");
+  }
+});
+
 test("a paywall with no served document records no origin, and an app already in the lock is left alone", async () => {
   const root = scratch("bare-target");
   const calls: RendererCall[] = [];
