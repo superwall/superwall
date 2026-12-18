@@ -377,6 +377,7 @@ const createSession = (options: SuperwallSessionOptions): SuperwallSession => {
     openDeepLink: (link) => post(outgoing.openDeepLink(link)),
     customAction: (name) => post(outgoing.custom(name)),
     customPlacement: (name, params = {}) => post(outgoing.customPlacement(name, params)),
+    purchaseEvent: (name, params = {}) => post(outgoing.purchaseEvent(name, params)),
     setUserAttributes: (attributes) => {
       const entries = Object.entries(attributes).map(([key, value]) => ({
         key,

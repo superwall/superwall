@@ -36,6 +36,14 @@ describe("OutgoingMessageSchema", () => {
     accepts({ event_name: "open_payment_sheet", url: "https://x" });
     accepts({ event_name: "custom", data: "payload" });
     accepts({ event_name: "custom_placement", name: "upsell", params: { source: "footer" } });
+    accepts({
+      event_name: "purchase_event",
+      name: "sw_purchase_start",
+      params: { origin: "hero" },
+    });
+    accepts({ event_name: "purchase_event", name: "sw_purchase_fail", params: {} });
+    rejects({ event_name: "purchase_event", name: "upsell", params: {} });
+    rejects({ event_name: "purchase_event", name: "sw_purchase_start" });
     accepts({ event_name: "request_store_review", review_type: "in-app" });
     rejects({ event_name: "request_store_review", review_type: "email" });
     accepts({ event_name: "user_attribute_updated", attributes: [{ key: "plan", value: "pro" }] });

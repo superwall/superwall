@@ -8,6 +8,7 @@ import type {
   TOutgoingMessage,
   TPermissionStatus,
   TPermissionTypeMessage,
+  TPurchaseEventName,
   TPurchaseReplacementMode,
   TransportKind,
 } from "@superwall/protocol";
@@ -236,6 +237,7 @@ export interface SuperwallSession<out TProduct extends SuperwallProduct = Superw
   openDeepLink: (link: string) => void;
   customAction: (name: string) => void;
   customPlacement: (name: string, params?: Record<string, unknown>) => void;
+  purchaseEvent: (name: TPurchaseEventName, params?: Record<string, unknown>) => void;
   setUserAttributes: (attributes: SuperwallUserAttributes) => void;
   requestStoreReview: (reviewType: Outgoing<"request_store_review">["review_type"]) => void;
   pageView: (input: PageViewInput) => void;

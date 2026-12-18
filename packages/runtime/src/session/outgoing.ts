@@ -1,4 +1,8 @@
-import type { TOutgoingMessage, TPermissionTypeMessage } from "@superwall/protocol";
+import type {
+  TOutgoingMessage,
+  TPermissionTypeMessage,
+  TPurchaseEventName,
+} from "@superwall/protocol";
 import type { SuperwallProduct } from "../products";
 import type { SuperwallPurchaseReplacement } from "./types";
 
@@ -42,6 +46,11 @@ export const customPlacement = (
   name: string,
   params: Record<string, unknown>,
 ): Outgoing<"custom_placement"> => ({ event_name: "custom_placement", name, params });
+
+export const purchaseEvent = (
+  name: TPurchaseEventName,
+  params: Record<string, unknown>,
+): Outgoing<"purchase_event"> => ({ event_name: "purchase_event", name, params });
 
 export const userAttributeUpdated = (
   attributes: Outgoing<"user_attribute_updated">["attributes"],

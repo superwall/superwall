@@ -13,4 +13,5 @@ export type {
   TOutgoingMessage,
   TPermissionStatus,
   TPermissionTypeMessage,
+  TPurchaseEventName,
 } from "@superwall/protocol";

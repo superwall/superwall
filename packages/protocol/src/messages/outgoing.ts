@@ -78,6 +78,21 @@ const customPlacement = z.object({
   params: z.looseObject({}),
 });
 
+export const PurchaseEventNameSchema = z.enum([
+  "sw_purchase_start",
+  "sw_purchase_complete",
+  "sw_purchase_abandon",
+  "sw_purchase_fail",
+]);
+
+export type TPurchaseEventName = z.infer<typeof PurchaseEventNameSchema>;
+
+const purchaseEvent = z.object({
+  event_name: z.literal("purchase_event"),
+  name: PurchaseEventNameSchema,
+  params: z.looseObject({}),
+});
+
 const varClick = z.object({
   event_name: z.literal("var_click"),
   var_name: z.string(),
@@ -275,6 +290,7 @@ export const OutgoingMessageSchema = z.union([
   pageStyles,
   hasSetDom,
   customPlacement,
+  purchaseEvent,
   requestStoreReview,
   initiateWebCheckout,
   scheduleNotification,
