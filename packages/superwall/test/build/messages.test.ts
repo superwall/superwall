@@ -8,9 +8,38 @@ import {
   messageKeyUses,
   missingMessageKeys,
   defaultLocaleCatalog,
+  localeCatalogs,
   missingMessageWarnings,
   sourceFilesOf,
 } from "../../src/build/messages";
+
+describe("localeCatalogs", () => {
+  it("merges every locale's shared, surface and definition messages, and always has the default", async () => {
+    const built = project({
+      "messages/de.mjs": `export default { shared: { brand: "Demo" } };`,
+      "paywalls/sale/messages/de.mjs": `export default { sale: { title: "Ein Geschenk" } };`,
+    });
+    expect(
+      await localeCatalogs(built.project, built.surface, {
+        localization: { defaultLocale: "en", messages: { fr: { sale: { title: "Un cadeau" } } } },
+      }),
+    ).toEqual({
+      defaultLocale: "en",
+      messages: {
+        en: {},
+        de: { shared: { brand: "Demo" }, sale: { title: "Ein Geschenk" } },
+        fr: { sale: { title: "Un cadeau" } },
+      },
+    });
+  });
+
+  it("names the catalog it could not read", async () => {
+    const built = project({ "paywalls/sale/messages/de.mjs": `export default {};` });
+    expect(await localeCatalogs(built.project, built.surface, undefined, unreadable)).toEqual({
+      unreadable: path.join(built.surface.dir, "messages/de.mjs"),
+    });
+  });
+});
 
 const dirs: string[] = [];
 

@@ -26,7 +26,7 @@ import {
 } from "./assets";
 import { assertBundlerBuilds, onRollupWarning } from "./bundler";
 import { entrySource, type EntrySourceOptions } from "./entry";
-import { defaultLocaleCatalog, missingMessageWarnings } from "./messages";
+import { localeCatalogs, missingMessageWarnings } from "./messages";
 import { localNotificationsOf } from "./notifications";
 import { optimizeMedia, type OptimizedAsset } from "./optimize";
 import { prerenderTeleportPages, type TeleportPage } from "./prerender";
@@ -123,7 +123,7 @@ export const buildSnapshot = async (
     superwallDir: project.superwallDir,
     products,
     catalogue: options.catalogue,
-    messages: () => defaultLocaleCatalog(project, surface, definition),
+    messages: () => localeCatalogs(project, surface, definition),
   });
   const settings: PaywallSettings = {
     ...paywallSettingsOf(config, platform),

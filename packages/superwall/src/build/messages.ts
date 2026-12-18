@@ -48,6 +48,32 @@ export const missingMessageKeys = (
   });
 };
 
+export type LocaleCatalogs =
+  | { defaultLocale: string; messages: Record<string, SuperwallMessages> }
+  | { unreadable: string };
+
+export const localeCatalogs = async (
+  project: Pick<Project, "sharedMessages">,
+  surface: Pick<DiscoveredSurface, "messages">,
+  definition: PaywallDefinition | undefined,
+  load: <T>(file: string | undefined) => Promise<T | undefined> = importDefault,
+  only?: string,
+): Promise<LocaleCatalogs> => {
+  const defaultLocale = definition?.localization?.defaultLocale ?? "en";
+  const messages: Record<string, SuperwallMessages> = { [defaultLocale]: {} };
+  for (const entry of [...project.sharedMessages, ...surface.messages]) {
+    if (only !== undefined && entry.locale !== only) continue;
+    const loaded = await load<SuperwallMessages>(entry.file);
+    if (loaded === undefined) return { unreadable: entry.file };
+    messages[entry.locale] = mergeMessages(messages[entry.locale] ?? {}, loaded);
+  }
+  for (const [locale, inline] of Object.entries(definition?.localization?.messages ?? {})) {
+    if (only !== undefined && locale !== only) continue;
+    messages[locale] = mergeMessages(messages[locale] ?? {}, inline);
+  }
+  return { defaultLocale, messages };
+};
+
 export type DefaultLocaleCatalog =
   | { defaultLocale: string; catalog: SuperwallMessages }
   | { unreadable: string };
@@ -59,15 +85,9 @@ export const defaultLocaleCatalog = async (
   load: <T>(file: string | undefined) => Promise<T | undefined> = importDefault,
 ): Promise<DefaultLocaleCatalog> => {
   const defaultLocale = definition?.localization?.defaultLocale ?? "en";
-  let catalog: SuperwallMessages = {};
-  for (const entry of [...project.sharedMessages, ...surface.messages]) {
-    if (entry.locale !== defaultLocale) continue;
-    const messages = await load<SuperwallMessages>(entry.file);
-    if (messages === undefined) return { unreadable: entry.file };
-    catalog = mergeMessages(catalog, messages);
-  }
-  catalog = mergeMessages(catalog, definition?.localization?.messages?.[defaultLocale]);
-  return { defaultLocale, catalog };
+  const loaded = await localeCatalogs(project, surface, definition, load, defaultLocale);
+  if ("unreadable" in loaded) return loaded;
+  return { defaultLocale, catalog: loaded.messages[defaultLocale] ?? {} };
 };
 
 export const missingMessageWarnings = async (

@@ -5,7 +5,7 @@ import {
   type SuperwallConfig,
   type SuperwallPlatform,
 } from "@superwall/runtime";
-import type { DefaultLocaleCatalog } from "./messages";
+import type { LocaleCatalogs } from "./messages";
 import type { ProductCatalogue } from "./products";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -23,13 +23,22 @@ export type LocalNotificationsInput = {
   superwallDir: string;
   products: Readonly<Record<string, string>>;
   catalogue: ProductCatalogue | undefined;
-  messages: () => Promise<DefaultLocaleCatalog>;
+  messages: () => Promise<LocaleCatalogs>;
 };
 
 export type LocalNotificationsResult = {
   notifications?: LocalNotificationWire[];
   warnings: string[];
 };
+
+const CALENDAR_PERIOD_DAYS = 28;
+
+const pageOnly = (label: string, reason: string): LocalNotificationsResult => ({
+  notifications: [],
+  warnings: [
+    `${label}: notifications.trialReminder is not written server-side because ${reason}. SuperwallKit keeps whichever trial reminder it schedules first, so a single server-side copy would replace the page's; only the paywall page schedules it.`,
+  ],
+});
 
 const trialDaysOf = (variables: Readonly<Record<string, unknown>> | undefined) => {
   const days = variables?.trialPeriodDays;
@@ -67,11 +76,16 @@ export const localNotificationsOf = async (
       ],
     };
 
-  const warnings: string[] = [];
   const differing = trials.filter((trial) => trial.days !== first.days);
   if (differing.length > 0)
-    warnings.push(
-      `${input.label}: products have different trial lengths (${trials.map((trial) => `${trial.reference} ${trial.days}d`).join(", ")}); the server-side trial reminder is timed from \`${first.reference}\`'s ${first.days}-day trial`,
+    return pageOnly(
+      input.label,
+      `its products have different trial lengths (${trials.map((trial) => `${trial.reference} ${trial.days}d`).join(", ")})`,
+    );
+  if (first.days >= CALENDAR_PERIOD_DAYS && first.days % 7 !== 0)
+    return pageOnly(
+      input.label,
+      `\`${first.reference}\`'s ${first.days}-day trial is a calendar period whose length varies`,
     );
 
   const before = reminder.beforeTrialEndDays ?? 1;
@@ -80,7 +94,6 @@ export const localNotificationsOf = async (
     return {
       notifications: [],
       warnings: [
-        ...warnings,
         `${input.label}: notifications.trialReminder fires ${before} day(s) before the trial ends, but \`${first.reference}\`'s trial lasts ${first.days} day(s), so no reminder is written server-side`,
       ],
     };
@@ -89,25 +102,34 @@ export const localNotificationsOf = async (
   if ("unreadable" in loaded)
     return {
       warnings: [
-        ...warnings,
         `${input.label}: could not load ${path.relative(input.superwallDir, loaded.unreadable)}, so the trial reminder's copy is unknown and it is not written server-side`,
       ],
     };
-  const { t } = createTranslator(
-    { defaultLocale: loaded.defaultLocale, messages: { [loaded.defaultLocale]: loaded.catalog } },
-    loaded.defaultLocale,
-  );
+  const copyIn = (locale: string) => {
+    const { t } = createTranslator(
+      { defaultLocale: loaded.defaultLocale, messages: loaded.messages },
+      locale,
+    );
+    return {
+      title: t(reminder.title),
+      ...(reminder.subtitle === undefined ? {} : { subtitle: t(reminder.subtitle) }),
+      body: t(reminder.body),
+    };
+  };
+  const copy = copyIn(loaded.defaultLocale);
+  const translated = Object.keys(loaded.messages)
+    .filter((locale) => {
+      const other = copyIn(locale);
+      return (
+        other.title !== copy.title || other.subtitle !== copy.subtitle || other.body !== copy.body
+      );
+    })
+    .toSorted();
+  if (translated.length > 0)
+    return pageOnly(input.label, `its copy is translated (${translated.join(", ")})`);
 
   return {
-    notifications: [
-      {
-        type: "TRIAL_STARTED",
-        title: t(reminder.title),
-        ...(reminder.subtitle === undefined ? {} : { subtitle: t(reminder.subtitle) }),
-        body: t(reminder.body),
-        delay,
-      },
-    ],
-    warnings,
+    notifications: [{ type: "TRIAL_STARTED", ...copy, delay }],
+    warnings: [],
   };
 };

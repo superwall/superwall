@@ -68,8 +68,9 @@ superwall.on("transaction_complete", (message) => {})
 
 The session schedules `trialReminder` when the SDK reports `freeTrial_start`.
 `superwall push` also writes a static reminder to the paywall's server-side
-`local_notifications`, in the default locale; a function-form reminder is
-page-only.
+`local_notifications` when it matches what the page would schedule (the same
+copy in every locale, one trial length); otherwise, and for a function-form
+reminder, it is page-only.
 
 The session detects its host from the page. Pass `transport` to host it
 yourself (tests, tools), or `transportKind` to force one.

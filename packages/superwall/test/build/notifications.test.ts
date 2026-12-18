@@ -1,7 +1,14 @@
 // @vitest-environment node
-import { describe, expect, it, vi } from "vitest";
-import type { SuperwallConfig, SuperwallTrialReminderConfig } from "@superwall/runtime";
-import type { DefaultLocaleCatalog } from "../../src/build/messages";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  configFor,
+  createTranslator,
+  type SuperwallConfig,
+  type SuperwallMessages,
+  type SuperwallTrialReminderConfig,
+} from "@superwall/runtime";
+import { trialReminderFor } from "../../../runtime/src/session/reminders";
+import type { LocaleCatalogs } from "../../src/build/messages";
 import { localNotificationsOf, type LocalNotificationsInput } from "../../src/build/notifications";
 
 const DAY_MS = 86_400_000;
@@ -13,17 +20,30 @@ const input = (overrides: Partial<LocalNotificationsInput> = {}): LocalNotificat
   catalogue: { pro_month: { trialPeriodDays: 7 }, pro_year: { trialPeriodDays: 7 } },
   messages: async () => ({
     defaultLocale: "en",
-    catalog: { notifications: { title: "Trial ends soon", body: "Keep Pro." } },
+    messages: { en: { notifications: { title: "Trial ends soon", body: "Keep Pro." } } },
   }),
   ...overrides,
 });
 
-const unreadable = async (): Promise<DefaultLocaleCatalog> => ({
+const unreadable = async (): Promise<LocaleCatalogs> => ({
   unreadable: "/project/superwall/messages/en.ts",
 });
 
 const withReminder = (trialReminder: SuperwallTrialReminderConfig): SuperwallConfig => ({
   notifications: { trialReminder },
+});
+
+const translatedMessages = async (): Promise<LocaleCatalogs> => ({
+  defaultLocale: "en",
+  messages: {
+    en: { notifications: { title: "Trial ends soon", body: "Keep Pro." } },
+    de: { notifications: { title: "Testphase endet bald" } },
+    fr: {},
+  },
+});
+const otherLocaleMessages = async (): Promise<LocaleCatalogs> => ({
+  defaultLocale: "en",
+  messages: { en: {}, de: { cta: "Weiter" } },
 });
 
 describe("localNotificationsOf", () => {
@@ -137,7 +157,7 @@ describe("localNotificationsOf", () => {
     });
   });
 
-  it("times it from the first product with a trial and warns when lengths differ", async () => {
+  it("times it from the one trial length its products share, ignoring products without a trial", async () => {
     const result = await localNotificationsOf(
       withReminder({ title: "T", body: "B" }),
       "ios",
@@ -146,13 +166,76 @@ describe("localNotificationsOf", () => {
         catalogue: {
           pro_week: {},
           pro_month: { trialPeriodDays: 3 },
-          pro_year: { trialPeriodDays: 14 },
+          pro_year: { trialPeriodDays: 3 },
         },
       }),
     );
-    expect(result.notifications?.[0]?.delay).toBe(2 * DAY_MS);
+    expect(result).toEqual({
+      notifications: [{ type: "TRIAL_STARTED", title: "T", body: "B", delay: 2 * DAY_MS }],
+      warnings: [],
+    });
+  });
+
+  it("leaves it to the page when products have different trial lengths", async () => {
+    const result = await localNotificationsOf(
+      withReminder({ title: "T", body: "B" }),
+      "ios",
+      input({
+        catalogue: { pro_month: { trialPeriodDays: 3 }, pro_year: { trialPeriodDays: 14 } },
+      }),
+    );
+    expect(result).toEqual({
+      notifications: [],
+      warnings: [
+        "paywalls/sale: notifications.trialReminder is not written server-side because its products have different trial lengths (monthly 3d, annual 14d). SuperwallKit keeps whichever trial reminder it schedules first, so a single server-side copy would replace the page's; only the paywall page schedules it.",
+      ],
+    });
+  });
+
+  it("leaves it to the page when the trial is a calendar month or year", async () => {
+    const result = await localNotificationsOf(
+      withReminder({ title: "T", body: "B" }),
+      "ios",
+      input({
+        catalogue: { pro_month: { trialPeriodDays: 30 }, pro_year: { trialPeriodDays: 30 } },
+      }),
+    );
+    expect(result.notifications).toEqual([]);
     expect(result.warnings).toEqual([
-      "paywalls/sale: products have different trial lengths (monthly 3d, annual 14d); the server-side trial reminder is timed from `monthly`'s 3-day trial",
+      expect.stringContaining("`monthly`'s 30-day trial is a calendar period whose length varies"),
+    ]);
+    const fourWeeks = await localNotificationsOf(
+      withReminder({ title: "T", body: "B" }),
+      "ios",
+      input({
+        catalogue: { pro_month: { trialPeriodDays: 28 }, pro_year: { trialPeriodDays: 28 } },
+      }),
+    );
+    expect(fourWeeks.notifications?.[0]?.delay).toBe(27 * DAY_MS);
+  });
+
+  it("leaves it to the page when its copy is translated", async () => {
+    const result = await localNotificationsOf(
+      withReminder({ title: "notifications.title", body: "notifications.body" }),
+      "ios",
+      input({ messages: translatedMessages }),
+    );
+    expect(result).toEqual({
+      notifications: [],
+      warnings: [
+        "paywalls/sale: notifications.trialReminder is not written server-side because its copy is translated (de). SuperwallKit keeps whichever trial reminder it schedules first, so a single server-side copy would replace the page's; only the paywall page schedules it.",
+      ],
+    });
+  });
+
+  it("writes literal copy even when the paywall ships other locales", async () => {
+    const result = await localNotificationsOf(
+      withReminder({ title: "Trial ends soon", body: "Keep Pro." }),
+      "ios",
+      input({ messages: otherLocaleMessages }),
+    );
+    expect(result.notifications).toEqual([
+      { type: "TRIAL_STARTED", title: "Trial ends soon", body: "Keep Pro.", delay: 6 * DAY_MS },
     ]);
   });
 
@@ -181,6 +264,94 @@ describe("localNotificationsOf", () => {
       warnings: [
         "paywalls/sale: could not load messages/en.ts, so the trial reminder's copy is unknown and it is not written server-side",
       ],
+    });
+  });
+
+  describe("never replaces the page's reminder with a different one", () => {
+    afterEach(() => vi.useRealTimers());
+
+    const NOW = Date.parse("2026-12-18T00:00:00Z");
+
+    const pageReminder = (
+      config: SuperwallConfig,
+      catalogs: Record<string, SuperwallMessages>,
+      locale: string,
+      days: number,
+    ) => {
+      const { t } = createTranslator({ defaultLocale: "en", messages: catalogs }, locale);
+      const scheduled = trialReminderFor(
+        configFor(config, "ios"),
+        { event_name: "freeTrial_start", trial_end_date: NOW + days * DAY_MS },
+        { products: [], t, locale, paywallIdentifier: "sale" },
+      );
+      if (scheduled === undefined) return undefined;
+      return {
+        type: scheduled.type,
+        title: scheduled.title,
+        ...(scheduled.subtitle === undefined ? {} : { subtitle: scheduled.subtitle }),
+        body: scheduled.body,
+        delay: scheduled.delay,
+      };
+    };
+
+    const cases: {
+      name: string;
+      reminder: SuperwallTrialReminderConfig;
+      catalogs: Record<string, SuperwallMessages>;
+      trials: Record<string, number>;
+    }[] = [
+      {
+        name: "one locale, one trial length",
+        reminder: {
+          title: "notifications.title",
+          subtitle: "S",
+          body: "notifications.body",
+          beforeTrialEndDays: 2,
+        },
+        catalogs: { en: { notifications: { title: "Trial ends soon", body: "Keep Pro." } } },
+        trials: { pro_month: 7, pro_year: 7 },
+      },
+      {
+        name: "translated copy",
+        reminder: { title: "notifications.title", body: "notifications.body" },
+        catalogs: {
+          en: { notifications: { title: "Trial ends soon", body: "Keep Pro." } },
+          de: { notifications: { title: "Testphase endet bald", body: "Bleib bei Pro." } },
+        },
+        trials: { pro_month: 7, pro_year: 7 },
+      },
+      {
+        name: "per-product trial lengths",
+        reminder: { title: "T", body: "B" },
+        catalogs: { en: {} },
+        trials: { pro_month: 3, pro_year: 14 },
+      },
+    ];
+
+    it.each(cases)("$name", async ({ reminder, catalogs, trials }) => {
+      vi.useFakeTimers();
+      vi.setSystemTime(NOW);
+      const config = withReminder(reminder);
+      const result = await localNotificationsOf(
+        config,
+        "ios",
+        input({
+          catalogue: Object.fromEntries(
+            Object.entries(trials).map(([id, days]) => [id, { trialPeriodDays: days }]),
+          ),
+          messages: async () => ({ defaultLocale: "en", messages: catalogs }),
+        }),
+      );
+      const server = result.notifications?.[0];
+      const page = Object.keys(catalogs).flatMap((locale) =>
+        Object.values(trials).map((days) => pageReminder(config, catalogs, locale, days)),
+      );
+      if (server === undefined) {
+        expect(result.notifications).toEqual([]);
+        expect(new Set(page.map((entry) => JSON.stringify(entry))).size).toBeGreaterThan(1);
+      } else {
+        for (const entry of page) expect(entry).toEqual(server);
+      }
     });
   });
 });
