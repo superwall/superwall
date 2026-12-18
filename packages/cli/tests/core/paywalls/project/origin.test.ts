@@ -224,6 +224,94 @@ test("originBrief names the source, the products to fix, and the inventory", () 
   assert.match(bare, /could not be read/);
 });
 
+const withSafeArea = (safeArea: unknown) =>
+  html(
+    `<script id="vike_pageContext" type="application/json">${JSON.stringify({
+      pageProps: {
+        document: {
+          schema: {},
+          store: { ...store, "paywall:paywall": { ...store["paywall:paywall"], safeArea } },
+        },
+      },
+    })}</script>`,
+  );
+
+test("parseOriginDocument reads the iPhone Duo safe area and originOf keeps it", () => {
+  for (const [served, read] of [
+    ["IGNORE", "ignore"],
+    ["FILL", "fill"],
+    ["BLACK", "black"],
+    ["MANUAL", "manual"],
+  ] as const) {
+    const parsed = parseOriginDocument(withSafeArea(served));
+    assert.equal(parsed?.settings.duoSafeArea, read);
+    assert.equal(originOf(detail, parsed).settings.duoSafeArea, read);
+  }
+  assert.equal(parseOriginDocument(withSafeArea("SIDEWAYS"))?.settings.duoSafeArea, undefined);
+  assert.equal(parseOriginDocument(withSafeArea(1))?.settings.duoSafeArea, undefined);
+  assert.equal(parseOriginDocument(document)?.settings.duoSafeArea, undefined);
+  assert.equal("duoSafeArea" in originOf(detail, parseOriginDocument(document)).settings, false);
+});
+
+test("originConfigSource writes nothing for the iPhone Duo safe area", () => {
+  assert.equal(
+    originConfigSource(originOf(detail, parseOriginDocument(withSafeArea("FILL")))),
+    originConfigSource(originOf(detail, parseOriginDocument(document))),
+  );
+});
+
+test("originBrief states a FILL Duo safe area as not carried over, with the CSS to port it", () => {
+  const brief = originBrief(originOf(detail, parseOriginDocument(withSafeArea("FILL"))));
+  assert.match(brief, /## iPhone Duo safe area — not carried over/);
+  assert.match(brief, /\*\*iPhone Duo safe area: Fill with background\*\*/);
+  assert.match(brief, /The iPhone Duo safe area is not carried; see below\./);
+  assert.match(brief, /:root\[data-sw-cutout="strip"\] body \{/);
+  assert.match(
+    brief,
+    /inset: var\(--sw-safe-area-inset-top\) var\(--sw-safe-area-inset-right\) 0 var\(--sw-safe-area-inset-left\);/,
+  );
+  assert.match(brief, /100dvh - var\(--sw-safe-area-inset-top\)/);
+  assert.match(brief, /iPhone Duo \(Closed\) and \(Open\) presets/);
+  assert.doesNotMatch(brief, /background-color: #000;/);
+  assert.doesNotMatch(brief, /radius/);
+});
+
+test("originBrief paints a BLACK Duo strip black and the paywall in its own background, per scheme", () => {
+  const brief = originBrief(originOf(detail, parseOriginDocument(withSafeArea("BLACK"))));
+  assert.match(brief, /\*\*iPhone Duo safe area: Black\*\*/);
+  assert.match(brief, /:root\[data-sw-cutout="strip"\] \{\n  background-color: #000;\n\}/);
+  assert.match(brief, /background-color: #0d0f12;/);
+  assert.match(brief, /:root\.dark\[data-sw-cutout="strip"\] body \{\n  background-color: #000000;/);
+  assert.match(brief, /border-top-right-radius: min\(20px/);
+  assert.match(brief, /border-bottom-left-radius: min\(20px/);
+
+  const lightOnly = originBrief({
+    ...originOf(detail, parseOriginDocument(withSafeArea("BLACK"))),
+    background: { light: "#ffffff" },
+  });
+  assert.match(lightOnly, /background-color: #ffffff;/);
+  assert.doesNotMatch(lightOnly, /:root\.dark/);
+
+  const unread = originBrief({
+    ...originOf(detail, parseOriginDocument(withSafeArea("BLACK"))),
+    background: undefined,
+  });
+  assert.match(unread, /background-color: <the paywall background>;/);
+});
+
+test("originBrief notes a MANUAL Duo safe area and says nothing for IGNORE or no setting", () => {
+  const manual = originBrief(originOf(detail, parseOriginDocument(withSafeArea("MANUAL"))));
+  assert.match(manual, /## iPhone Duo safe area\n/);
+  assert.match(manual, /\*\*iPhone Duo safe area: Manual\*\*/);
+  assert.doesNotMatch(manual, /not carried/);
+
+  for (const served of [withSafeArea("IGNORE"), document]) {
+    const brief = originBrief(originOf(detail, parseOriginDocument(served)));
+    assert.doesNotMatch(brief, /iPhone Duo/);
+    assert.match(brief, /rebuilt from the source\.\n\n## Done when/);
+  }
+});
+
 test("slugOf makes a directory name out of a dashboard name", () => {
   assert.equal(slugOf("New York Magazine (Template)"), "new-york-magazine");
   assert.equal(slugOf("  Managed Payments | Stripe + IAP  "), "managed-payments-stripe-iap");
