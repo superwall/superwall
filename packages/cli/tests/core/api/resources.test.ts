@@ -507,3 +507,39 @@ test("pushPaywallVersion sends teleport pages as key and html only, and none whe
     teleport_pages: [{ key: "de/annual/1", html: "<main>Jetzt</main>" }],
   });
 });
+
+test("pushPaywallVersion sends the trial reminder's local_notifications, and an empty list so promote clears it", async () => {
+  const calls: Record<string, unknown>[] = [];
+  const api = {
+    post: async (_path: string, body: Record<string, unknown>) => {
+      calls.push(body);
+      return { version: 1, snapshot_id: "s", url: "u" };
+    },
+  } as unknown as SuperwallApi;
+  const base = {
+    presentation_style: { type: "FULLSCREEN" as const },
+    feature_gating: "non_gated" as const,
+    on_device_cache: true,
+    scroll_enabled: true,
+    game_controller_enabled: false,
+  };
+  const reminder = {
+    type: "TRIAL_STARTED" as const,
+    title: "Trial ending soon",
+    subtitle: "Pro",
+    body: "Your trial ends tomorrow.",
+    delay: 6 * 86_400_000,
+  };
+
+  await pushPaywallVersion(api, "1", {
+    html: "<html>",
+    settings: { ...base, local_notifications: [reminder] },
+  });
+  assert.deepEqual(calls[0]?.local_notifications, [reminder]);
+
+  await pushPaywallVersion(api, "1", { html: "<html>", settings: { ...base, local_notifications: [] } });
+  assert.deepEqual(calls[1]?.local_notifications, []);
+
+  await pushPaywallVersion(api, "1", { html: "<html>", settings: base });
+  assert.ok(!("local_notifications" in (calls[2] ?? {})));
+});
