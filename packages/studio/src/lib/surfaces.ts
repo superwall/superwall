@@ -56,8 +56,16 @@ export type StudioScreenFramework =
   | "react-native"
   | "flutter";
 
+export type StudioOriginSafeArea =
+  | {
+      status: "read";
+      mode?: "ignore" | "fill" | "black" | "manual";
+      background?: { light: string; dark?: string };
+    }
+  | { status: "unreadable"; reason: string };
+
 export type StudioOrigin =
-  | { paywallId: string; url: string }
+  | { paywallId: string; url: string; safeArea?: StudioOriginSafeArea }
   | { path: string; framework: StudioScreenFramework; screenshot?: string };
 
 export const SCREEN_FRAMEWORK_LABEL: Record<StudioScreenFramework, string> = {

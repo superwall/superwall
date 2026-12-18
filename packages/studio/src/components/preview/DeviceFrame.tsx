@@ -6,6 +6,7 @@ import { HostedIframe } from "./HostedIframe";
 import { PurchasedAlert } from "../sheets/PurchasedAlert";
 import { PurchaseSheet } from "../sheets/PurchaseSheet";
 import type { BrowserLayout, DeviceChromeSpec } from "../../lib/devices";
+import { insetRect, type DuoSafeAreaBox, type InsetRect } from "../../lib/duoSafeArea";
 import { snapshotPage, type PageSnapshot } from "../../lib/pageSnapshot";
 import { presentationRect, type StudioPresentation } from "../../lib/presentation";
 import type { PurchaseSheet as OpenedSheet, PurchaseSheetStore } from "../../lib/purchaseSheet";
@@ -335,6 +336,26 @@ const usePageColor = (
   return active ? color : undefined;
 };
 
+const InsetBox = ({ inset, children }: React.PropsWithChildren<{ inset: InsetRect | undefined }>) =>
+  inset === undefined ? (
+    children
+  ) : (
+    <div
+      className="absolute overflow-hidden"
+      data-testid="duo-safe-area"
+      style={{
+        top: inset.top,
+        left: inset.left,
+        width: inset.width,
+        height: inset.height,
+        borderRadius: inset.radius,
+        transform: "translateZ(0)",
+      }}
+    >
+      {children}
+    </div>
+  );
+
 type Frame = {
   src: string;
   generation: number;
@@ -356,6 +377,7 @@ export const DeviceFrame = ({
   browser,
   sheets,
   backTo,
+  duoSafeArea,
 }: {
   width: number;
   height: number;
@@ -371,6 +393,7 @@ export const DeviceFrame = ({
   browser?: BrowserLayout;
   sheets?: PurchaseSheetStore;
   backTo?: string;
+  duoSafeArea?: DuoSafeAreaBox;
 }) => {
   const pageRef = React.useRef<HTMLDivElement>(null);
   const screenRef = React.useRef<HTMLDivElement>(null);
@@ -429,6 +452,10 @@ export const DeviceFrame = ({
     height: height - navigationBar - (layout ? layout.top + layout.bottom : 0),
     radius: { top: 0, bottom: 0 },
   };
+  const inset =
+    duoSafeArea === undefined || sheet !== undefined || layout !== undefined
+      ? undefined
+      : insetRect(duoSafeArea, page);
   const dark = theme === "dark";
   const switchRadius = chrome?.radius ?? 0;
   const crumb =
@@ -504,26 +531,29 @@ export const DeviceFrame = ({
             height: page.height,
             borderRadius: `${page.radius.top}px ${page.radius.top}px ${page.radius.bottom}px ${page.radius.bottom}px`,
             boxShadow: sheet ? "0 0 40px rgba(0,0,0,0.25)" : undefined,
+            background: inset ? duoSafeArea?.strip : undefined,
           }}
         >
-          {frames.map((frame) => (
-            <HostedIframe
-              key={frame.generation}
-              hostState={hostState}
-              delegate={delegate}
-              className={`absolute inset-0 border-0 bg-white transition-opacity duration-hover ${
-                frame === visible ? "opacity-100" : "opacity-0"
-              }`}
-              title={title}
-              src={frame.src}
-              backs={backs}
-              width={page.width}
-              height={page.height}
-              onLoad={() => {
-                if (!frame.ready) commit(frame.generation);
-              }}
-            />
-          ))}
+          <InsetBox inset={inset}>
+            {frames.map((frame) => (
+              <HostedIframe
+                key={frame.generation}
+                hostState={hostState}
+                delegate={delegate}
+                className={`absolute inset-0 border-0 bg-white transition-opacity duration-hover ${
+                  frame === visible ? "opacity-100" : "opacity-0"
+                }`}
+                title={title}
+                src={frame.src}
+                backs={backs}
+                width={inset?.width ?? page.width}
+                height={inset?.height ?? page.height}
+                onLoad={() => {
+                  if (!frame.ready) commit(frame.generation);
+                }}
+              />
+            ))}
+          </InsetBox>
         </div>
         {navigationBar > 0 && !sheet && (
           <div
