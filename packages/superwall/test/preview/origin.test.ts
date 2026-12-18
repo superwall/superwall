@@ -46,6 +46,16 @@ describe("parseOriginSafeArea", () => {
       status: "unreadable",
     });
   });
+
+  it("stops looking for the store below a nesting depth the served page never reaches", () => {
+    let context: Record<string, unknown> = { store: {}, schema: {} };
+    for (let depth = 0; depth < 10; depth += 1) context = { next: context };
+    expect(
+      parseOriginSafeArea(
+        `<script id="vike_pageContext" type="application/json">${JSON.stringify(context)}</script>`,
+      ),
+    ).toEqual({ status: "unreadable", reason: "the served paywall document has no store" });
+  });
 });
 
 describe("createOriginSafeAreaReader", () => {
