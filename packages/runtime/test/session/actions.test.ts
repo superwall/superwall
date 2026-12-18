@@ -59,18 +59,6 @@ describe("actions", () => {
     });
     session.customPlacement("bare");
     expect(lastOutgoing(transport)).toMatchObject({ params: {} });
-    session.purchaseEvent("sw_purchase_complete", { origin: "hero", product_id: "pro" });
-    expect(lastOutgoing(transport)).toEqual({
-      event_name: "purchase_event",
-      name: "sw_purchase_complete",
-      params: { origin: "hero", product_id: "pro" },
-    });
-    session.purchaseEvent("sw_purchase_start");
-    expect(lastOutgoing(transport)).toEqual({
-      event_name: "purchase_event",
-      name: "sw_purchase_start",
-      params: {},
-    });
     session.requestStoreReview("in-app");
     expect(lastOutgoing(transport)).toEqual({
       event_name: "request_store_review",

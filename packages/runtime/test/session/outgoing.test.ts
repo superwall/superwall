@@ -16,7 +16,6 @@ describe("outgoing message builders", () => {
     outgoing.openDeepLink("app://settings"),
     outgoing.custom("open_settings"),
     outgoing.customPlacement("upsell_shown", { source: "footer" }),
-    outgoing.purchaseEvent("sw_purchase_start", { origin: "hero" }),
     outgoing.requestStoreReview("in-app"),
     outgoing.hapticFeedback("selection"),
     outgoing.pageView({ type: "entry", name: "index", navigationId: "nav", position: 0 }),

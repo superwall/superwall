@@ -270,13 +270,11 @@ The stack, bottom to top — each layer depends only on the one below it:
       `reason`. They are keyed by the lead attempt, so a joined teleport
       reports once, unless an attempt is `separate` (its own purchase, joined
       only so the teleport's callbacks see it), and prefixed `sw_` so a
-      customer's own campaign trigger can't match one. A hosted web paywall
-      or teleport page (`web-paywall`, `web-teleport`) posts none of them:
-      its page controller turns every `custom_placement` into navigation to
-      `/<name>`, so `sw_purchase_start` would leave checkout for
-      `/404/noRuleMatch`. `place` reads `hostOf()` at each post, since the
-      controller can appear after the provider mounts; the Web SDK iframe
-      keeps them, because its controller forwards them to the merchant page.
+      customer's own campaign trigger can't match one. They go out as
+      placements on every host: the pwn web-paywalls controller records an
+      `sw_` placement (and any placement on a teleport page) as an analytics
+      event and stays on the page, where any other placement on a hosted
+      web paywall navigates to `/<name>`.
       Each entry point
       stamps `origin` and `checkout` on the attempt it starts:
       `purchase(product, { origin })`, `<PurchaseButton origin>`,
