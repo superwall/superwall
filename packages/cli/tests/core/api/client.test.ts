@@ -471,6 +471,55 @@ test("list() stops on an empty page or a row it can't page past", async () => {
   }
 });
 
+test("listIterated() follows the iterator in pages of 100 up to the limit", async () => {
+  const rows = (from: number, count: number) => Array.from({ length: count }, (_, i) => ({ id: from + i }));
+  const calls = mockFetch((url) => {
+    if (url.includes("iterator=it%2F3")) return { body: { data: rows(200, 50), has_more: true, iterator: "it/4" } };
+    if (url.includes("iterator=it_2")) return { body: { data: rows(100, 100), has_more: true, iterator: "it/3" } };
+    return { body: { data: rows(0, 100), has_more: true, iterator: "it_2" } };
+  });
+  const out = await createSuperwallApi(SESSION).listIterated<{ id: number }>("/v2/projects/9/attempts?status=1", 250);
+  assert.equal(out.length, 250);
+  assert.deepEqual(
+    calls.map((call) => call.url.replace("https://api.example.com", "")),
+    [
+      "/v2/projects/9/attempts?status=1&limit=100",
+      "/v2/projects/9/attempts?status=1&limit=100&iterator=it_2",
+      "/v2/projects/9/attempts?status=1&limit=50&iterator=it%2F3",
+    ],
+  );
+});
+
+test("listIterated() without a limit reads every page until has_more is false", async () => {
+  const calls = mockFetch((url) =>
+    url.includes("iterator=")
+      ? { body: { data: [{ id: 2 }], has_more: false, iterator: "it_3" } }
+      : { body: { data: [{ id: 1 }], has_more: true, iterator: "it_2" } },
+  );
+  assert.deepEqual(await createSuperwallApi(SESSION).listIterated("/v2/events"), [{ id: 1 }, { id: 2 }]);
+  assert.equal(calls[0]!.url, "https://api.example.com/v2/events?limit=100");
+  assert.equal(calls.length, 2);
+});
+
+test("listIterated() stops on an empty page, a missing iterator or the page cap", async () => {
+  const empty = mockFetch(() => ({ body: { data: [], has_more: true, iterator: "it_2" } }));
+  assert.deepEqual(await createSuperwallApi(SESSION).listIterated("/v2/events"), []);
+  assert.equal(empty.length, 1);
+  for (const iterator of [undefined, null, ""]) {
+    const calls = mockFetch(() => ({ body: { data: [{ id: 1 }], has_more: true, iterator } }));
+    assert.deepEqual(await createSuperwallApi(SESSION).listIterated("/v2/events"), [{ id: 1 }]);
+    assert.equal(calls.length, 1);
+  }
+  const endless = mockFetch(() => ({ body: { data: [{ id: 1 }], has_more: true, iterator: "it" } }));
+  assert.equal((await createSuperwallApi(SESSION).listIterated("/v2/events")).length, 50);
+  assert.equal(endless.length, 50);
+});
+
+test("listIterated() trims a page longer than it asked for", async () => {
+  mockFetch(() => ({ body: { data: [{ id: 1 }, { id: 2 }, { id: 3 }], has_more: true, iterator: "it_2" } }));
+  assert.deepEqual(await createSuperwallApi(SESSION).listIterated("/v2/events", 2), [{ id: 1 }, { id: 2 }]);
+});
+
 test("superwallApi needs a saved login", async () => {
   useHome();
   try {

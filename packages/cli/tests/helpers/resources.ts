@@ -43,6 +43,11 @@ export function fakeResourceApi(
       const response = responses[`LIST ${path}`];
       return Array.isArray(response) ? response : [];
     },
+    listIterated: async (path: string, max?: number) => {
+      calls.push({ method: "LIST_ITERATED", path, ...(max === undefined ? {} : { body: { max } }) });
+      const response = responses[`LIST_ITERATED ${path}`];
+      return Array.isArray(response) ? response : [];
+    },
     get: (path: string) => answer("GET", path),
     post: (path: string, body: unknown) => answer("POST", path, body),
     put: (path: string, body: unknown) => answer("PUT", path, body),
