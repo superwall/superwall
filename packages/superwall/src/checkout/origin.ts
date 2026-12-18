@@ -1,4 +1,9 @@
-import { productIdFor, type SuperwallConfig, type SuperwallProduct } from "@superwall/runtime";
+import {
+  productIdFor,
+  type SuperwallConfig,
+  type SuperwallProduct,
+  type TPurchaseEventName,
+} from "@superwall/runtime";
 import {
   leadOf,
   purchaseEventsFor,
@@ -44,7 +49,7 @@ export const PURCHASE_PLACEMENTS = {
   failure: "sw_purchase_fail",
 } as const;
 
-const NAVIGATING_HOSTS: ReadonlySet<SuperwallHost> = new Set(["web-paywall", "web-teleport"]);
+const EVENT_HOSTS: ReadonlySet<SuperwallHost> = new Set(["web-paywall", "web-teleport", "web-sdk"]);
 
 export const CLICK_WINDOW_MS = 1000;
 const BUTTON_TEXT_LIMIT = 64;
@@ -56,6 +61,7 @@ type OriginSession = {
     config?: Pick<SuperwallConfig, "products">;
   };
   customPlacement: (name: string, params?: Record<string, unknown>) => void;
+  purchaseEvent: (name: TPurchaseEventName, params?: Record<string, unknown>) => void;
 };
 
 let lastClick: { target: Element; at: number } | undefined;
@@ -238,8 +244,9 @@ export const trackPurchaseOrigins = (session: OriginSession): (() => void) => {
   };
 
   const place = (event: keyof typeof PURCHASE_PLACEMENTS, params: Record<string, unknown>) => {
-    if (NAVIGATING_HOSTS.has(hostOf())) return;
-    session.customPlacement(PURCHASE_PLACEMENTS[event], params);
+    const name = PURCHASE_PLACEMENTS[event];
+    if (EVENT_HOSTS.has(hostOf())) session.purchaseEvent(name, params);
+    else session.customPlacement(name, params);
   };
 
   const post = (

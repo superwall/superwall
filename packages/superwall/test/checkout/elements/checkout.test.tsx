@@ -884,7 +884,7 @@ describe("<StripeCheckout> purchase origins", () => {
     host.current = "browser";
   });
 
-  it("pays on a hosted web paywall without posting a placement that would navigate it", async () => {
+  it("pays on a hosted web paywall, reporting purchase events instead of placements", async () => {
     host.current = "web-paywall";
     answerConfirm({ subscriptionId: "sub_1" });
     const { outgoing } = await mount({
@@ -895,6 +895,24 @@ describe("<StripeCheckout> purchase origins", () => {
     });
     await settle();
     expect(placements(outgoing)).toEqual([]);
+    expect(
+      outgoing.flatMap((message) =>
+        message.event_name === "purchase_event" ? [[message.name, message.params]] : [],
+      ),
+    ).toEqual([
+      [
+        "sw_purchase_start",
+        expect.objectContaining({
+          origin: "hero_cta",
+          origin_source: "explicit",
+          checkout: "elements",
+        }),
+      ],
+      [
+        "sw_purchase_complete",
+        expect.objectContaining({ origin: "hero_cta", checkout: "elements" }),
+      ],
+    ]);
     expect(outgoing.map((message) => message.event_name)).toContain("stripe_checkout_complete");
   });
 
