@@ -20,7 +20,7 @@ const DOCUMENT_SCRIPT =
 
 const FETCH_TIMEOUT_MS = 5000;
 
-export const UNREADABLE_RETRY_MS = 60_000;
+export const REREAD_AFTER_MS = 60_000;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -96,14 +96,27 @@ export const createOriginSafeAreaReader = (
   fetchText: FetchText = fetchDocument,
   now: () => number = Date.now,
 ) => {
-  const reads = new Map<string, { result: Promise<OriginSafeArea>; at: number }>();
+  type Entry = { result: Promise<OriginSafeArea>; at: number; refreshing: boolean };
+  const reads = new Map<string, Entry>();
+  const refresh = (url: string, entry: Entry) => {
+    entry.refreshing = true;
+    void readDocument(fetchText, url).then((next) => {
+      entry.refreshing = false;
+      entry.at = now();
+      if (next.status === "read") entry.result = Promise.resolve(next);
+    });
+  };
   return async (url: string): Promise<OriginSafeArea> => {
     const cached = reads.get(url);
     if (cached) {
       const result = await cached.result;
-      if (result.status === "read" || now() - cached.at < UNREADABLE_RETRY_MS) return result;
+      if (now() - cached.at < REREAD_AFTER_MS) return result;
+      if (result.status === "read") {
+        if (!cached.refreshing) refresh(url, cached);
+        return result;
+      }
     }
-    const entry = { result: readDocument(fetchText, url), at: now() };
+    const entry: Entry = { result: readDocument(fetchText, url), at: now(), refreshing: false };
     reads.set(url, entry);
     return entry.result;
   };

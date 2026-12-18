@@ -1,11 +1,13 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  UNREADABLE_RETRY_MS,
+  REREAD_AFTER_MS,
   createOriginSafeAreaReader,
   fetchDocument,
   parseOriginSafeArea,
 } from "../../src/preview/origin";
 import { BACKGROUND_STYLE, servedDocument } from "./served";
+
+const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 describe("parseOriginSafeArea", () => {
   it("reads each editor Duo safe area mode with the page background", () => {
@@ -47,7 +49,7 @@ describe("parseOriginSafeArea", () => {
 });
 
 describe("createOriginSafeAreaReader", () => {
-  it("fetches each URL once after a successful read", async () => {
+  it("fetches each URL once within the reread window after a successful read", async () => {
     const fetched: string[] = [];
     const read = createOriginSafeAreaReader((url) => {
       fetched.push(url);
@@ -56,6 +58,55 @@ describe("createOriginSafeAreaReader", () => {
     expect(await read("https://runtime.example/doc/a")).toEqual({ status: "read", mode: "fill" });
     expect(await read("https://runtime.example/doc/a")).toEqual({ status: "read", mode: "fill" });
     expect(fetched).toEqual(["https://runtime.example/doc/a"]);
+  });
+
+  it("serves a cached setting at once, then picks up a dashboard change after the reread window", async () => {
+    let served = "FILL";
+    let attempts = 0;
+    let clock = 0;
+    const read = createOriginSafeAreaReader(
+      () => {
+        attempts += 1;
+        return Promise.resolve(servedDocument({ safeArea: served }));
+      },
+      () => clock,
+    );
+    const url = "https://runtime.example/doc/f";
+    expect(await read(url)).toEqual({ status: "read", mode: "fill" });
+    served = "BLACK";
+    clock = REREAD_AFTER_MS - 1;
+    expect(await read(url)).toEqual({ status: "read", mode: "fill" });
+    expect(attempts).toBe(1);
+    clock = REREAD_AFTER_MS;
+    expect(await read(url)).toEqual({ status: "read", mode: "fill" });
+    await settle();
+    expect(await read(url)).toEqual({ status: "read", mode: "black" });
+    expect(attempts).toBe(2);
+  });
+
+  it("keeps the last read setting when a reread fails, and tries again a window later", async () => {
+    let attempts = 0;
+    let clock = 0;
+    const read = createOriginSafeAreaReader(
+      () => {
+        attempts += 1;
+        if (attempts === 2) return Promise.reject(new Error("offline"));
+        return Promise.resolve(servedDocument({ safeArea: attempts === 1 ? "FILL" : "IGNORE" }));
+      },
+      () => clock,
+    );
+    const url = "https://runtime.example/doc/g";
+    expect(await read(url)).toEqual({ status: "read", mode: "fill" });
+    clock = REREAD_AFTER_MS;
+    expect(await read(url)).toEqual({ status: "read", mode: "fill" });
+    await settle();
+    expect(await read(url)).toEqual({ status: "read", mode: "fill" });
+    expect(attempts).toBe(2);
+    clock = 2 * REREAD_AFTER_MS;
+    expect(await read(url)).toEqual({ status: "read", mode: "fill" });
+    await settle();
+    expect(await read(url)).toEqual({ status: "read", mode: "ignore" });
+    expect(attempts).toBe(3);
   });
 
   it("keeps a failed read for the retry window, then fetches again", async () => {
@@ -75,7 +126,7 @@ describe("createOriginSafeAreaReader", () => {
       reason: "couldn’t fetch https://runtime.example/doc/b: HTTP 503",
     };
     expect(await read("https://runtime.example/doc/b")).toEqual(unreadable);
-    clock += UNREADABLE_RETRY_MS - 1;
+    clock += REREAD_AFTER_MS - 1;
     expect(await read("https://runtime.example/doc/b")).toEqual(unreadable);
     expect(attempts).toBe(1);
     clock += 1;
@@ -119,7 +170,7 @@ describe("createOriginSafeAreaReader", () => {
       () => clock,
     );
     expect(await read("https://runtime.example/doc/d")).toMatchObject({ status: "unreadable" });
-    clock = UNREADABLE_RETRY_MS;
+    clock = REREAD_AFTER_MS;
     expect(await read("https://runtime.example/doc/d")).toEqual({ status: "read" });
   });
 });
