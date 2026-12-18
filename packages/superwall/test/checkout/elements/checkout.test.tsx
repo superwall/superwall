@@ -880,6 +880,24 @@ describe("<StripeCheckout> purchase origins", () => {
         : [],
     );
 
+  beforeEach(() => {
+    host.current = "browser";
+  });
+
+  it("pays on a hosted web paywall without posting a placement that would navigate it", async () => {
+    host.current = "web-paywall";
+    answerConfirm({ subscriptionId: "sub_1" });
+    const { outgoing } = await mount({
+      children: <PurchaseButton origin="hero_cta">Subscribe</PurchaseButton>,
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Subscribe" }));
+    });
+    await settle();
+    expect(placements(outgoing)).toEqual([]);
+    expect(outgoing.map((message) => message.event_name)).toContain("stripe_checkout_complete");
+  });
+
   it("reports the button's origin over the form's, paid with elements", async () => {
     answerConfirm({ subscriptionId: "sub_1" });
     const { outgoing } = await mount({
