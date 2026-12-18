@@ -6,7 +6,6 @@ import {
   type PurchaseEvent,
   type PurchaseEventPayload,
 } from "./events";
-import { hostOf, type SuperwallHost } from "../host";
 
 export type PurchaseOriginSource =
   | "explicit"
@@ -43,8 +42,6 @@ export const PURCHASE_PLACEMENTS = {
   abandon: "sw_purchase_abandon",
   failure: "sw_purchase_fail",
 } as const;
-
-const NAVIGATING_HOSTS: ReadonlySet<SuperwallHost> = new Set(["web-paywall", "web-teleport"]);
 
 export const CLICK_WINDOW_MS = 1000;
 const BUTTON_TEXT_LIMIT = 64;
@@ -237,17 +234,12 @@ export const trackPurchaseOrigins = (session: OriginSession): (() => void) => {
     };
   };
 
-  const place = (event: keyof typeof PURCHASE_PLACEMENTS, params: Record<string, unknown>) => {
-    if (NAVIGATING_HOSTS.has(hostOf())) return;
-    session.customPlacement(PURCHASE_PLACEMENTS[event], params);
-  };
-
   const post = (
     event: keyof typeof PURCHASE_PLACEMENTS,
     unit: PurchaseAttempt,
     payload: PurchaseEventPayload["start"],
     extra?: Record<string, unknown>,
-  ) => place(event, paramsOf(unit, payload, extra));
+  ) => session.customPlacement(PURCHASE_PLACEMENTS[event], paramsOf(unit, payload, extra));
 
   const close = (closed: PurchaseAttempt) => {
     const state = stateOf(closed);
@@ -282,7 +274,7 @@ export const trackPurchaseOrigins = (session: OriginSession): (() => void) => {
         if (state.started) return;
         state.started = payload;
         if (unit.closes !== undefined) close(unit.closes);
-        place("start", params);
+        session.customPlacement(PURCHASE_PLACEMENTS.start, params);
       };
       pendingStarts.add(report);
       queueMicrotask(report);

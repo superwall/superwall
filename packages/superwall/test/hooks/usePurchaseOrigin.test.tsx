@@ -702,51 +702,55 @@ const hosts = {
   },
 };
 
-const runAll = async (session: ReturnType<typeof fakeSession>) => {
-  const stop = trackPurchaseOrigins(session);
-  const events = purchaseEventsFor(session);
-  const first: PurchaseAttempt = {};
-  const second: PurchaseAttempt = {};
-  events.emit("start", { referenceName: "primary", attempt: first });
-  await Promise.resolve();
-  events.emit("failure", {
-    referenceName: "primary",
-    attempt: first,
-    failure: { reason: "unknown" },
-  });
-  events.emit("complete", { referenceName: "primary", attempt: first });
-  events.emit("start", { referenceName: "primary", attempt: second });
-  events.emit("abandon", { referenceName: "primary", attempt: second });
-  stop();
-  return session.customPlacement.mock.calls.map(([name]) => name);
-};
-
-describe("purchase placements on web hosts", () => {
+describe("purchase origins by host", () => {
   afterEach(() => {
     delete (window as HostWindow).webPaywallCtrl;
     delete (window as HostWindow).__SW_TELEPORT__;
   });
 
-  it.each(["web-paywall", "web-teleport"] as const)(
-    "posts no sw_purchase placement on %s, where a placement navigates the page",
+  it.each(["web-paywall", "web-teleport", "web-sdk"] as const)(
+    "posts every sw_purchase_* as a placement on %s",
     async (host) => {
       hosts[host]();
-      expect(await runAll(fakeSession())).toEqual([]);
+      const session = fakeSession();
+      const stop = trackPurchaseOrigins(session);
+      const events = purchaseEventsFor(session);
+      const first: PurchaseAttempt = {
+        origin: "hero",
+        originSource: "explicit",
+        checkout: "sheet",
+      };
+      const second: PurchaseAttempt = {};
+      events.emit("start", { referenceName: "primary", attempt: first });
+      await Promise.resolve();
+      events.emit("failure", {
+        referenceName: "primary",
+        attempt: first,
+        failure: { reason: "unknown" },
+      });
+      events.emit("complete", { referenceName: "primary", attempt: first });
+      events.emit("start", { referenceName: "primary", attempt: second });
+      events.emit("abandon", { referenceName: "primary", attempt: second });
+      stop();
+      const calls = session.customPlacement.mock.calls;
+      expect(calls.map(([name]) => name)).toEqual([
+        "sw_purchase_start",
+        "sw_purchase_fail",
+        "sw_purchase_complete",
+        "sw_purchase_start",
+        "sw_purchase_abandon",
+      ]);
+      expect(calls[0]?.[1]).toStrictEqual({
+        origin: "hero",
+        origin_source: "explicit",
+        product_id: "pro_1",
+        route: "paywall",
+        checkout: "sheet",
+      });
     },
   );
 
-  it("still posts every placement under the Web SDK, which forwards them to the merchant page", async () => {
-    hosts["web-sdk"]();
-    expect(await runAll(fakeSession())).toEqual([
-      "sw_purchase_start",
-      "sw_purchase_fail",
-      "sw_purchase_complete",
-      "sw_purchase_start",
-      "sw_purchase_abandon",
-    ]);
-  });
-
-  it("completes a purchase on a hosted web paywall without posting a placement", async () => {
+  it("completes a purchase on a hosted web paywall, posting its placements", async () => {
     hosts["web-paywall"]();
     const { result, placements, outgoing } = renderPurchase();
     await flush();
@@ -755,8 +759,10 @@ describe("purchase placements on web hosts", () => {
       outcome = await result.current.purchase("primary");
     });
 
-    expect(placements()).toEqual([]);
-    expect(outgoing.some((message) => message.event_name === "custom_placement")).toBe(false);
+    expect(placements().map(({ name }) => name)).toEqual([
+      "sw_purchase_start",
+      "sw_purchase_complete",
+    ]);
     expect(outgoing.some((message) => message.event_name === "purchase")).toBe(true);
     expect(outcome).toMatchObject({ status: "completed" });
   });
