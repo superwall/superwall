@@ -66,6 +66,11 @@ const result = await superwall.purchase("primary")
 superwall.on("transaction_complete", (message) => {})
 ```
 
+The session schedules `trialReminder` when the SDK reports `freeTrial_start`.
+`superwall push` also writes a static reminder to the paywall's server-side
+`local_notifications`, in the default locale; a function-form reminder is
+page-only.
+
 The session detects its host from the page. Pass `transport` to host it
 yourself (tests, tools), or `transportKind` to force one.
 
