@@ -267,6 +267,26 @@ describe("DeviceFrame iPhone Duo safe area", () => {
     expect(screen.getByTestId("presentation-page").style.background).toBe("rgb(13, 15, 18)");
   });
 
+  it("keeps the same iframe when the Duo box comes and goes", () => {
+    const view = renderDuo();
+    const before = frames()[0];
+    const props = {
+      width: duo.width,
+      height: duo.height,
+      title: "preview",
+      src: "/preview/paywall/a",
+      hostState: initialState,
+      delegate: recordingDelegate(),
+      chrome: duo.chrome,
+    };
+    view.rerender(<DeviceFrame {...props} />);
+    expect(screen.queryByTestId("duo-safe-area")).toBeNull();
+    expect(frames()[0]).toBe(before);
+    view.rerender(<DeviceFrame {...props} duoSafeArea={box} />);
+    expect(screen.getByTestId("duo-safe-area").contains(before)).toBe(true);
+    expect(frames()[0]).toBe(before);
+  });
+
   it("leaves a sheet and a browser page as they are", () => {
     const view = renderDuo({ presentation: { style: "drawer", height: 50 } });
     expect(screen.queryByTestId("duo-safe-area")).toBeNull();

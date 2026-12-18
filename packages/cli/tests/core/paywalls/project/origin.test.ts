@@ -272,23 +272,33 @@ test("originBrief states a FILL Duo safe area as not carried over, with the CSS 
     /inset: var\(--sw-safe-area-inset-top\) var\(--sw-safe-area-inset-right\) 0 var\(--sw-safe-area-inset-left\);/,
   );
   assert.match(brief, /100dvh - var\(--sw-safe-area-inset-top\)/);
+  assert.match(
+    brief,
+    /:root\[data-sw-cutout="strip"\] \{\n  --sw-inset-top: 0px;\n  --sw-inset-right: 0px;\n  --sw-inset-left: 0px;\n\}/,
+  );
+  assert.match(
+    brief,
+    /:root\[data-sw-cutout="strip"\] \[data-sw-root\] \{\n  min-height: calc\(100dvh - var\(--sw-safe-area-inset-top\)\);\n\}/,
+  );
+  assert.doesNotMatch(brief, /body \{[^}]*--sw-inset/);
   assert.deepEqual(
     [...brief.matchAll(/`(\/paywall\/[^`]+)`/g)].map((match) => match[1]),
     duoComparePaths(slugOf(detail.name ?? "")),
   );
   assert.match(brief, /press \*\*Rotate device\*\* and check landscape too/);
-  assert.doesNotMatch(brief, /background-color: #000;/);
+  assert.doesNotMatch(brief, /background-color: #000/);
   assert.doesNotMatch(brief, /radius/);
 });
 
 test("originBrief paints a BLACK Duo strip black and the paywall in its own background, per scheme", () => {
   const brief = originBrief(originOf(detail, parseOriginDocument(withSafeArea("BLACK"))));
   assert.match(brief, /\*\*iPhone Duo safe area: Black\*\*/);
-  assert.match(brief, /:root\[data-sw-cutout="strip"\] \{\n  background-color: #000;\n\}/);
+  assert.match(brief, /:root\[data-sw-cutout="strip"\] \{\n  background-color: #000 !important;\n  --sw-inset-top: 0px;/);
   assert.match(brief, /background-color: #0d0f12;/);
   assert.match(brief, /:root\.dark\[data-sw-cutout="strip"\] body \{\n  background-color: #000000;/);
   assert.match(brief, /border-top-right-radius: min\(20px/);
   assert.match(brief, /border-bottom-left-radius: min\(20px/);
+  assert.match(brief, /:root\[data-sw-cutout="strip"\] \[data-sw-root\] \{/);
 
   const lightOnly = originBrief({
     ...originOf(detail, parseOriginDocument(withSafeArea("BLACK"))),

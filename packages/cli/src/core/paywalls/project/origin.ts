@@ -387,34 +387,32 @@ const duoSafeAreaSection = (origin: OriginPaywall): string => {
       mode === "fill"
         ? "the strip shows the paywall's background, which `background` in `config.ts` already paints on `<html>`"
         : "the strip is black and the paywall's corners that meet it are rounded at 20px";
-    const css =
-      mode === "fill"
-        ? `:root[data-sw-cutout="strip"] body {
-  position: fixed;
-  inset: var(--sw-safe-area-inset-top) var(--sw-safe-area-inset-right) 0 var(--sw-safe-area-inset-left);
-  margin: 0;
-  overflow: hidden;
+    const shared = `:root[data-sw-cutout="strip"] {${
+      mode === "black"
+        ? `
+  background-color: #000 !important;`
+        : ""
+    }
   --sw-inset-top: 0px;
   --sw-inset-right: 0px;
   --sw-inset-left: 0px;
-}`
-        : `:root[data-sw-cutout="strip"] {
-  background-color: #000;
 }
 
 :root[data-sw-cutout="strip"] body {
   position: fixed;
   inset: var(--sw-safe-area-inset-top) var(--sw-safe-area-inset-right) 0 var(--sw-safe-area-inset-left);
   margin: 0;
-  overflow: hidden;
+  overflow: hidden;`;
+    const css =
+      mode === "fill"
+        ? `${shared}
+}`
+        : `${shared}
   background-color: ${origin.background?.light ?? "<the paywall background>"};
   border-top-left-radius: min(20px, (var(--sw-safe-area-inset-top) + var(--sw-safe-area-inset-left)) * 100);
   border-top-right-radius: min(20px, (var(--sw-safe-area-inset-top) + var(--sw-safe-area-inset-right)) * 100);
   border-bottom-right-radius: min(20px, var(--sw-safe-area-inset-right) * 100);
   border-bottom-left-radius: min(20px, var(--sw-safe-area-inset-left) * 100);
-  --sw-inset-top: 0px;
-  --sw-inset-right: 0px;
-  --sw-inset-left: 0px;
 }${
             origin.background?.dark
               ? `
@@ -424,6 +422,11 @@ const duoSafeAreaSection = (origin: OriginPaywall): string => {
 }`
               : ""
           }`;
+    const fullCss = `${css}
+
+:root[data-sw-cutout="strip"] [data-sw-root] {
+  min-height: calc(100dvh - var(--sw-safe-area-inset-top));
+}`;
     return `
 ## iPhone Duo safe area — not carried over
 
@@ -434,7 +437,7 @@ strip and only pads \`[data-sw-root]\` by the safe area. Port it in the
 paywall's global CSS, which only the Duo matches:
 
 \`\`\`css
-${css}
+${fullCss}
 \`\`\`
 
 Sizes in \`vw\`, \`vh\` or \`dvh\` still measure the whole screen: on the Duo,

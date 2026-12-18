@@ -336,25 +336,29 @@ const usePageColor = (
   return active ? color : undefined;
 };
 
-const InsetBox = ({ inset, children }: React.PropsWithChildren<{ inset: InsetRect | undefined }>) =>
-  inset === undefined ? (
-    children
-  ) : (
-    <div
-      className="absolute overflow-hidden"
-      data-testid="duo-safe-area"
-      style={{
-        top: inset.top,
-        left: inset.left,
-        width: inset.width,
-        height: inset.height,
-        borderRadius: inset.radius,
-        transform: "translateZ(0)",
-      }}
-    >
-      {children}
-    </div>
-  );
+const InsetBox = ({
+  inset,
+  children,
+}: React.PropsWithChildren<{ inset: InsetRect | undefined }>) => (
+  <div
+    className="absolute overflow-hidden"
+    data-testid={inset === undefined ? undefined : "duo-safe-area"}
+    style={
+      inset === undefined
+        ? { inset: 0 }
+        : {
+            top: inset.top,
+            left: inset.left,
+            width: inset.width,
+            height: inset.height,
+            borderRadius: inset.radius,
+            transform: "translateZ(0)",
+          }
+    }
+  >
+    {children}
+  </div>
+);
 
 type Frame = {
   src: string;
