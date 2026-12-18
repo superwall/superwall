@@ -24,6 +24,7 @@ import {
   surfaceDetailsFrom,
 } from "./device";
 import { buildStudioProjects } from "./project";
+import { createOriginSafeAreaReader } from "./origin";
 import {
   findSurface,
   listScreenshots,
@@ -213,6 +214,7 @@ const previewPlugin = (
     return undefined;
   },
   configureServer(server) {
+    const readOriginSafeArea = createOriginSafeAreaReader();
     const pending = new Map<string, ReturnType<typeof setTimeout>>();
     server.httpServer?.once("close", () => {
       for (const timer of pending.values()) clearTimeout(timer);
@@ -258,7 +260,10 @@ const previewPlugin = (
         const url = (req.url ?? "/").split("?")[0];
 
         if (url === "/__studio/project.json") {
-          Promise.all([buildStudioProjects(readProjects(roots)), appScheme])
+          Promise.all([
+            buildStudioProjects(readProjects(roots), undefined, { readOriginSafeArea }),
+            appScheme,
+          ])
             .then(([payload, scheme]) => {
               const network = server.resolvedUrls?.network[0];
               const update = studio?.update?.();

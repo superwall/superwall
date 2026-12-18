@@ -9,6 +9,11 @@ import {
   buildStudioProjects,
   type ConfigLoader,
 } from "../../src/preview/project";
+import {
+  createOriginSafeAreaReader,
+  fetchDocument,
+  parseOriginSafeArea,
+} from "../../src/preview/origin";
 
 /**
  * The production loader evaluates config.ts under the tsx runtime the CLI
@@ -337,5 +342,209 @@ describe("per-platform products in the studio payload", () => {
       "superwall/paywalls/site/config.ts": JSON.stringify({ products: { annual: "pro_year" } }),
     });
     expect((await buildStudioProject(unbound, jsonLoader)).surfaces[0]?.platforms).toBeUndefined();
+  });
+});
+
+const servedDocument = (paywall: Record<string, unknown> | undefined, style = "") =>
+  `<html><head>${style}</head><body><script id="vike_pageContext" type="application/json">${JSON.stringify(
+    {
+      pageProps: {
+        document: {
+          schema: {},
+          store: {
+            "document:document": { typeName: "document" },
+            ...(paywall === undefined
+              ? {}
+              : { "paywall:paywall": { typeName: "paywall", ...paywall } }),
+          },
+        },
+      },
+    },
+  )}</script></body></html>`;
+
+const BACKGROUND_STYLE =
+  "<style>html { background-color: #0d0f12ff } html.dark { background-color: #000000ff }</style>";
+
+describe("parseOriginSafeArea", () => {
+  it("reads each editor Duo safe area mode with the page background", () => {
+    for (const [served, mode] of [
+      ["IGNORE", "ignore"],
+      ["FILL", "fill"],
+      ["BLACK", "black"],
+      ["MANUAL", "manual"],
+    ] as const) {
+      expect(parseOriginSafeArea(servedDocument({ safeArea: served }, BACKGROUND_STYLE))).toEqual({
+        status: "read",
+        mode,
+        background: { light: "#0d0f12", dark: "#000000" },
+      });
+    }
+  });
+
+  it("reads a paywall with no setting as read with no mode", () => {
+    expect(
+      parseOriginSafeArea(servedDocument({}, "<style>html { background-color: #ffffff }</style>")),
+    ).toEqual({ status: "read", background: { light: "#ffffff" } });
+    expect(parseOriginSafeArea(servedDocument({ safeArea: "SIDEWAYS" }))).toEqual({
+      status: "read",
+    });
+  });
+
+  it("calls a document it can't read unreadable, never no setting", () => {
+    expect(parseOriginSafeArea("<html></html>")).toMatchObject({ status: "unreadable" });
+    expect(
+      parseOriginSafeArea('<script id="vike_pageContext" type="application/json">{nope</script>'),
+    ).toMatchObject({ status: "unreadable" });
+    expect(
+      parseOriginSafeArea('<script id="vike_pageContext" type="application/json">{}</script>'),
+    ).toMatchObject({ status: "unreadable" });
+    expect(parseOriginSafeArea(servedDocument(undefined))).toMatchObject({
+      status: "unreadable",
+    });
+  });
+});
+
+describe("createOriginSafeAreaReader", () => {
+  it("fetches each URL once after a successful read", async () => {
+    const fetched: string[] = [];
+    const read = createOriginSafeAreaReader((url) => {
+      fetched.push(url);
+      return Promise.resolve(servedDocument({ safeArea: "FILL" }));
+    });
+    expect(await read("https://runtime.example/doc/a")).toEqual({ status: "read", mode: "fill" });
+    expect(await read("https://runtime.example/doc/a")).toEqual({ status: "read", mode: "fill" });
+    expect(fetched).toEqual(["https://runtime.example/doc/a"]);
+  });
+
+  it("reports a failed fetch as unreadable and tries again next time", async () => {
+    let attempts = 0;
+    const read = createOriginSafeAreaReader(() => {
+      attempts += 1;
+      return attempts === 1
+        ? Promise.reject(new Error("HTTP 503"))
+        : Promise.resolve(servedDocument({ safeArea: "BLACK" }));
+    });
+    expect(await read("https://runtime.example/doc/b")).toEqual({
+      status: "unreadable",
+      reason: "couldn’t fetch https://runtime.example/doc/b: HTTP 503",
+    });
+    expect(await read("https://runtime.example/doc/b")).toEqual({ status: "read", mode: "black" });
+  });
+
+  it("names a rejection that isn't an Error", async () => {
+    const read = createOriginSafeAreaReader(() => Promise.reject("offline"));
+    expect(await read("https://runtime.example/doc/c")).toEqual({
+      status: "unreadable",
+      reason: "couldn’t fetch https://runtime.example/doc/c: offline",
+    });
+  });
+
+  it("doesn't cache a document it couldn't parse", async () => {
+    let attempts = 0;
+    const read = createOriginSafeAreaReader(() => {
+      attempts += 1;
+      return Promise.resolve(attempts === 1 ? "<html></html>" : servedDocument({}));
+    });
+    expect(await read("https://runtime.example/doc/d")).toMatchObject({ status: "unreadable" });
+    expect(await read("https://runtime.example/doc/d")).toEqual({ status: "read" });
+  });
+});
+
+describe("fetchDocument", () => {
+  const realFetch = globalThis.fetch;
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+  });
+
+  it("returns the body of a good response and throws on an error status", async () => {
+    globalThis.fetch = ((url: string) =>
+      Promise.resolve(
+        url.endsWith("/ok")
+          ? new Response("<html>ok</html>", { status: 200 })
+          : new Response("gone", { status: 404 }),
+      )) as typeof fetch;
+    expect(await fetchDocument("https://runtime.example/ok")).toBe("<html>ok</html>");
+    await expect(fetchDocument("https://runtime.example/missing")).rejects.toThrow("HTTP 404");
+  });
+});
+
+describe("buildStudioProject origin safe area", () => {
+  const scaffoldOrigins = () =>
+    scaffold({
+      "superwall/paywalls/filled/app/index.tsx": "export default () => null\n",
+      "superwall/paywalls/filled/config.ts": JSON.stringify({}),
+      "superwall/paywalls/offline/app/index.tsx": "export default () => null\n",
+      "superwall/paywalls/offline/config.ts": JSON.stringify({}),
+      "superwall/paywalls/native/app/index.tsx": "export default () => null\n",
+      "superwall/paywalls/native/config.ts": JSON.stringify({}),
+      "superwall/superwall.lock": JSON.stringify({
+        version: 1,
+        apps: {},
+        paywalls: {},
+        funnels: {},
+        origins: {
+          "paywall/filled": { paywallId: "290424", url: "https://runtime.example/doc/filled" },
+          "paywall/offline": { paywallId: "290425", url: "https://runtime.example/doc/offline" },
+          "paywall/native": { path: "App/Paywall.swift", framework: "swiftui" },
+        },
+      }),
+    });
+
+  it("attaches the served safe area to dashboard origins only", async () => {
+    const root = scaffoldOrigins();
+    const fetched: string[] = [];
+    const readOriginSafeArea = createOriginSafeAreaReader((url) => {
+      fetched.push(url);
+      return url.endsWith("/filled")
+        ? Promise.resolve(servedDocument({ safeArea: "FILL" }, BACKGROUND_STYLE))
+        : Promise.reject(new Error("HTTP 500"));
+    });
+
+    const payload = await buildStudioProject(root, jsonLoader, { readOriginSafeArea });
+    const surfaces = Object.fromEntries(payload.surfaces.map((surface) => [surface.id, surface]));
+
+    expect(surfaces.filled?.origin).toEqual({
+      paywallId: "290424",
+      url: "https://runtime.example/doc/filled",
+      safeArea: {
+        status: "read",
+        mode: "fill",
+        background: { light: "#0d0f12", dark: "#000000" },
+      },
+    });
+    expect(surfaces.offline?.origin).toEqual({
+      paywallId: "290425",
+      url: "https://runtime.example/doc/offline",
+      safeArea: {
+        status: "unreadable",
+        reason: "couldn’t fetch https://runtime.example/doc/offline: HTTP 500",
+      },
+    });
+    expect(surfaces.native?.origin).toEqual({ path: "App/Paywall.swift", framework: "swiftui" });
+    expect(fetched.toSorted()).toEqual([
+      "https://runtime.example/doc/filled",
+      "https://runtime.example/doc/offline",
+    ]);
+  });
+
+  it("passes the reader through buildStudioProjects", async () => {
+    const root = scaffoldOrigins();
+    const readOriginSafeArea = createOriginSafeAreaReader(() =>
+      Promise.resolve(servedDocument({ safeArea: "BLACK" })),
+    );
+    const payload = await buildStudioProjects([{ slug: "one", root }], jsonLoader, {
+      readOriginSafeArea,
+    });
+    const filled = payload.surfaces.find((surface) => surface.id === "filled");
+    expect(filled?.origin).toMatchObject({ safeArea: { status: "read", mode: "black" } });
+  });
+
+  it("leaves origins untouched without a reader", async () => {
+    const payload = await buildStudioProject(scaffoldOrigins(), jsonLoader);
+    const filled = payload.surfaces.find((surface) => surface.id === "filled");
+    expect(filled?.origin).toEqual({
+      paywallId: "290424",
+      url: "https://runtime.example/doc/filled",
+    });
   });
 });

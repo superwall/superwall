@@ -6,9 +6,14 @@ import type { PaywallDefinition } from "../config";
 import { normalizePlatform, productIdFor, productIdsOf } from "@superwall/runtime";
 import { DEFAULT_PARAMS, DEFAULT_USER, defaultDevice } from "@superwall/host/defaults";
 import { discoverProject } from "../discover";
-import { firstBinding, originOf, readLock, type SurfaceOrigin } from "../lock";
+import { firstBinding, isScreenOrigin, originOf, readLock, type SurfaceOrigin } from "../lock";
+import type { OriginSafeArea, OriginSafeAreaReader } from "./origin";
 
 export type ConfigLoader = (file: string) => Promise<PaywallDefinition | undefined>;
+
+export type StudioProjectOptions = { readOriginSafeArea?: OriginSafeAreaReader };
+
+export type StudioSurfaceOrigin = SurfaceOrigin & { safeArea?: OriginSafeArea };
 
 export type StudioSurfacePayload = {
   kind: "paywall" | "funnel";
@@ -23,7 +28,7 @@ export type StudioSurfacePayload = {
   platforms?: string[];
   configFailed?: boolean;
   paywallId?: string;
-  origin?: SurfaceOrigin;
+  origin?: StudioSurfaceOrigin;
   editedAt?: string;
 };
 
@@ -50,9 +55,20 @@ export const SAMPLE_DEFAULTS: {
   params: DEFAULT_PARAMS,
 };
 
+const withSafeArea = async (
+  origin: SurfaceOrigin | undefined,
+  readOriginSafeArea: OriginSafeAreaReader | undefined,
+): Promise<StudioSurfaceOrigin | undefined> => {
+  if (origin === undefined || readOriginSafeArea === undefined || isScreenOrigin(origin)) {
+    return origin;
+  }
+  return { ...origin, safeArea: await readOriginSafeArea(origin.url) };
+};
+
 export const buildStudioProject = async (
   projectRoot: string,
   loadConfig: ConfigLoader = importDefault,
+  options: StudioProjectOptions = {},
 ): Promise<StudioProjectPayload> => {
   const project = discoverProject(projectRoot);
   const lock = readLock(project.superwallDir);
@@ -68,7 +84,10 @@ export const buildStudioProject = async (
         declaredPlatforms(definition?.platforms) ?? (bound.length > 0 ? bound : undefined);
       const platform = normalizePlatform(platforms?.[0]);
       const slots = Object.entries(definition?.products ?? {});
-      const origin = originOf(lock, surface.kind, surface.id);
+      const origin = await withSafeArea(
+        originOf(lock, surface.kind, surface.id),
+        options.readOriginSafeArea,
+      );
 
       const label = typeof definition?.name === "string" ? definition.name.trim() : "";
 
@@ -108,11 +127,12 @@ export const buildStudioProject = async (
 export const buildStudioProjects = async (
   entries: readonly { slug: string; root: string }[],
   loadConfig: ConfigLoader = importDefault,
+  options: StudioProjectOptions = {},
 ): Promise<StudioProjectPayload & { projects: StudioProjectEntry[]; samples: SampleDefaults }> => {
   const built = await Promise.all(
     entries.map(async (entry) => ({
       slug: entry.slug,
-      payload: await buildStudioProject(entry.root, loadConfig),
+      payload: await buildStudioProject(entry.root, loadConfig, options),
     })),
   );
 
