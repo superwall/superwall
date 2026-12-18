@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 import { helpLine, runLine } from "../../helpers/command";
+import { createSuperwallApi } from "@/core/api/client";
 import { restoreFetch, useFetch } from "../../helpers/fetch";
 import { fakeResourceApi, op, writeApiIndex, type ApiCall } from "../../helpers/resources";
 
@@ -17,6 +18,14 @@ beforeEach(() => {
     }),
     op("POST", "/v2/projects/{project_id}/webhook_endpoints/{endpoint_id}/rotate_secret"),
     op("DELETE", "/v2/projects/{project_id}/webhook_endpoints/{endpoint_id}"),
+    op("GET", "/v2/projects/{project_id}/webhook_endpoints/{endpoint_id}/attempts", {
+      params: [
+        { name: "project_id", in: "path", type: "string", required: true },
+        { name: "endpoint_id", in: "path", type: "string", required: true },
+        { name: "limit", in: "query", type: "number", required: false },
+        { name: "iterator", in: "query", type: "string", required: false },
+      ],
+    }),
   ]);
 });
 
@@ -81,4 +90,41 @@ test("webhooks --help lists its operations, and create --help its body", async (
   assert.match(create, /--url <string> +required Where events are sent/);
   assert.match(create, /--event-types <string\[\]>/);
   assert.match(create, /--app <app>/);
+});
+
+test("webhooks attempts --limit 250 follows the iterator across three pages", async () => {
+  const attempts = (from: number, count: number) =>
+    Array.from({ length: count }, (_, i) => ({ id: `atmpt_${from + i}`, status: 0 }));
+  const log = useFetch([
+    { match: "iterator=it_3", body: { data: attempts(200, 50), has_more: true, iterator: "it_4" } },
+    { match: "iterator=it_2", body: { data: attempts(100, 100), has_more: true, iterator: "it_3" } },
+    { match: "/attempts?limit=100", body: { data: attempts(0, 100), has_more: true, iterator: "it_2" } },
+  ]);
+  const real = createSuperwallApi({ apiKey: "sk_test", orgName: "Acme", host: "https://api.example.com", createdAt: "now" });
+  const api = { ...fakeResourceApi([]), listIterated: real.listIterated };
+
+  const result = await runLine("webhooks attempts ep_1 --app 5861 --limit 250 --json", { api });
+
+  assert.deepEqual(
+    log.map((call) => call.url.replace("https://api.example.com", "")),
+    [
+      `${ENDPOINTS}/ep_1/attempts?limit=100`,
+      `${ENDPOINTS}/ep_1/attempts?limit=100&iterator=it_2`,
+      `${ENDPOINTS}/ep_1/attempts?limit=50&iterator=it_3`,
+    ],
+  );
+  const rows = result.json as { id: string }[];
+  assert.equal(rows.length, 250);
+  assert.equal(rows.at(-1)?.id, "atmpt_249");
+});
+
+test("webhooks attempts without --limit reads iterator pages with no cap of its own", async () => {
+  const calls: ApiCall[] = [];
+  const rows = [{ id: "atmpt_1" }];
+  const api = fakeResourceApi(calls, { [`LIST_ITERATED ${ENDPOINTS}/ep_1/attempts`]: rows });
+
+  const result = await runLine("webhooks attempts ep_1 --app 5861 --json", { api });
+
+  assert.deepEqual(calls, [{ method: "LIST_ITERATED", path: `${ENDPOINTS}/ep_1/attempts` }]);
+  assert.deepEqual(result.json, rows);
 });

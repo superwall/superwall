@@ -14,6 +14,14 @@ beforeEach(() => {
       ],
     }),
     op("POST", "/v2/projects/{project_id}/events/{event_id}/retry"),
+    op("GET", "/v2/projects/{project_id}/events/{event_id}/attempts", {
+      params: [
+        { name: "project_id", in: "path", type: "string", required: true },
+        { name: "event_id", in: "path", type: "string", required: true },
+        { name: "limit", in: "query", type: "number", required: false },
+        { name: "iterator", in: "query", type: "string", required: false },
+      ],
+    }),
   ]);
 });
 
@@ -35,7 +43,7 @@ test("events with no operation lists the app's project's recent events, filtered
 
 test("an event's delivery attempts render as a list outside --json", async () => {
   const api = fakeResourceApi([], {
-    "GET /v2/projects/282/events/ev_1/attempts": { attempts: [{ id: "a1", url: "https://acme.dev/hook" }] },
+    "LIST_ITERATED /v2/projects/282/events/ev_1/attempts": [{ id: "a1", url: "https://acme.dev/hook" }],
   });
 
   const result = await runLine("events attempts ev_1 --app 5861", { api });
@@ -68,4 +76,17 @@ test("events --help lists its operations, and list --help its filters", async ()
   assert.match(list, /--event-type <string> +Only this type/);
   assert.match(list, /--app <app>/);
   assert.match(list, /--limit <n>/);
+});
+
+test("events attempts reads iterator pages up to --limit", async () => {
+  const calls: ApiCall[] = [];
+  const rows = [{ id: "atmpt_1" }, { id: "atmpt_2" }];
+  const api = fakeResourceApi(calls, { "LIST_ITERATED /v2/projects/282/events/msg_1/attempts": rows });
+
+  const result = await runLine("events attempts msg_1 --app 5861 --limit 120 --json", { api });
+
+  assert.deepEqual(calls, [
+    { method: "LIST_ITERATED", path: "/v2/projects/282/events/msg_1/attempts", body: { max: 120 } },
+  ]);
+  assert.deepEqual(result.json, rows);
 });

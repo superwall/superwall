@@ -22,7 +22,7 @@ import {
 } from "./catalog";
 import { create, minorUnits } from "./create";
 import { fieldName, type ResourceFlags } from "./input";
-import { list, useApp } from "./list";
+import { limitOf, list, useApp } from "./list";
 import { parseRevenueProvider, updateRevenueProvider } from "./revenue-provider";
 import { renderRows, renderValue, rowsOf } from "./views";
 
@@ -322,9 +322,12 @@ async function callOperation(
   if (op.destructive) await confirm(ctx, flags.yes, `${op.summary}: ${method} ${url}`);
 
   const paged = op.list && spec?.params.some((param) => param.name === "starting_after");
+  const iterated = op.list && spec?.params.some((param) => param.in === "query" && param.name === "iterator");
+  const max = limitOf(flags.limit);
   const response = await apiCall(ctx, `${method} ${url}`, () => {
     switch (method) {
       case "GET":
+        if (iterated) return ctx.api.listIterated(url, max);
         if (paged) return ctx.api.list(url);
         return ctx.api.get(url);
       case "DELETE":
