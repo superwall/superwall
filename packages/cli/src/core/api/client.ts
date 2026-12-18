@@ -173,9 +173,11 @@ export type SuperwallApi = {
   postText(path: string, body: string): Promise<string>;
   getText(path: string, options?: RequestOptions): Promise<string>;
   list<T>(path: string): Promise<T[]>;
+  listIterated<T>(path: string, max?: number): Promise<T[]>;
 };
 
 const PAGE_LIMIT = 50;
+const PAGE_SIZE = 100;
 const GET_RETRIES = 3;
 const RETRYABLE = new Set([429, 502, 503, 504]);
 const DROPPED_ATTEMPTS = 3;
@@ -339,6 +341,20 @@ export const createSuperwallApi = (
         after = String(last.id);
       }
       return out;
+    },
+    async listIterated<T>(path: string, max = Number.POSITIVE_INFINITY) {
+      const out: T[] = [];
+      let iterator: string | undefined;
+      for (let page = 0; page < PAGE_LIMIT && out.length < max; page++) {
+        const sep = path.includes("?") ? "&" : "?";
+        const size = Math.min(PAGE_SIZE, max - out.length);
+        const url = `${path}${sep}limit=${size}${iterator ? `&iterator=${encodeURIComponent(iterator)}` : ""}`;
+        const batch = await api.get<{ data: T[]; has_more?: boolean; iterator?: string | null }>(url);
+        out.push(...batch.data);
+        if (!batch.has_more || batch.data.length === 0 || !batch.iterator) break;
+        iterator = batch.iterator;
+      }
+      return out.slice(0, max);
     },
   };
 
