@@ -34,7 +34,12 @@ const store = {
     type: "text",
     id: "node:t1",
     parentId: "node:p1",
-    props: { text: { type: "liquid", text: "{{ products.primary.price }} / {{ products.primary.period }}" } },
+    props: {
+      text: {
+        type: "liquid",
+        text: "{{ products.primary.price }} / {{ products.primary.period }}",
+      },
+    },
   },
   "node:cta": {
     typeName: "node",
@@ -103,13 +108,18 @@ test("parseOriginDocument reads settings, locales, background and an inventory f
   assert.equal(parsed.inventory.drawers, 1);
   assert.deepEqual(parsed.inventory.nodes, { stack: 6, navigation: 1, drawer: 1, text: 2 });
   assert.deepEqual(parsed.inventory.actions, { purchase: 1, "open-url": 1, "navigate-page": 1 });
-  assert.deepEqual(parsed.inventory.variables, ["products.primary.period", "products.primary.price"]);
+  assert.deepEqual(parsed.inventory.variables, [
+    "products.primary.period",
+    "products.primary.price",
+  ]);
 });
 
 test("parseOriginDocument gives up quietly on a document it cannot read", () => {
   assert.equal(parseOriginDocument("<html></html>"), undefined);
   assert.equal(
-    parseOriginDocument(html('<script id="vike_pageContext" type="application/json">{nope</script>')),
+    parseOriginDocument(
+      html('<script id="vike_pageContext" type="application/json">{nope</script>'),
+    ),
     undefined,
   );
   assert.equal(
@@ -140,7 +150,11 @@ test("originOf prefers the document's settings and falls back to the API row", (
   const withDocument = originOf(detail, parseOriginDocument(document));
   assert.equal(withDocument.slug, "increase-your-revenue");
   assert.equal(withDocument.platform, "ios");
-  assert.deepEqual(withDocument.settings.presentation, { style: "drawer", height: 60, cornerRadius: 24 });
+  assert.deepEqual(withDocument.settings.presentation, {
+    style: "drawer",
+    height: 60,
+    cornerRadius: 24,
+  });
   assert.equal(withDocument.settings.featureGating, "gated");
   assert.deepEqual(withDocument.locales, ["de", "fr"]);
 
@@ -261,57 +275,38 @@ test("originConfigSource writes nothing for the iPhone Duo safe area", () => {
   );
 });
 
-test("originBrief states a FILL Duo safe area as not carried over, with the CSS to port it", () => {
+test("originBrief states a FILL Duo safe area as not carried over and points at the playbook", () => {
   const brief = originBrief(originOf(detail, parseOriginDocument(withSafeArea("FILL"))));
   assert.match(brief, /## iPhone Duo safe area — not carried over/);
   assert.match(brief, /\*\*iPhone Duo safe area: Fill with background\*\*/);
   assert.match(brief, /The iPhone Duo safe area is not carried; see below\./);
-  assert.match(brief, /:root\[data-sw-cutout="strip"\] body \{/);
-  assert.match(
-    brief,
-    /inset: var\(--sw-safe-area-inset-top\) var\(--sw-safe-area-inset-right\) 0 var\(--sw-safe-area-inset-left\);/,
-  );
-  assert.match(brief, /100dvh - var\(--sw-safe-area-inset-top\)/);
-  assert.match(
-    brief,
-    /:root\[data-sw-cutout="strip"\] \{\n  --sw-inset-top: 0px;\n  --sw-inset-right: 0px;\n  --sw-inset-left: 0px;\n\}/,
-  );
-  assert.match(
-    brief,
-    /:root\[data-sw-cutout="strip"\] \[data-sw-root\] \{\n  min-height: calc\(100dvh - var\(--sw-safe-area-inset-top\)\);\n\}/,
-  );
-  assert.doesNotMatch(brief, /body \{[^}]*--sw-inset/);
+  assert.match(brief, /- Background: #0d0f12 \(dark: #000000\)/);
+  assert.match(brief, /playbook's "iPhone Duo\n  safe area" section/);
+  assert.doesNotMatch(brief, /data-sw-cutout|```css|calc\(/);
   assert.deepEqual(
     [...brief.matchAll(/`(\/paywall\/[^`]+)`/g)].map((match) => match[1]),
     duoComparePaths(slugOf(detail.name ?? "")),
   );
   assert.match(brief, /press \*\*Rotate device\*\* and check landscape too/);
-  assert.doesNotMatch(brief, /background-color: #000/);
-  assert.doesNotMatch(brief, /radius/);
 });
 
-test("originBrief paints a BLACK Duo strip black and the paywall in its own background, per scheme", () => {
+test("originBrief states a BLACK Duo safe area with the background it reads, if any", () => {
   const brief = originBrief(originOf(detail, parseOriginDocument(withSafeArea("BLACK"))));
+  assert.match(brief, /## iPhone Duo safe area — not carried over/);
   assert.match(brief, /\*\*iPhone Duo safe area: Black\*\*/);
-  assert.match(brief, /:root\[data-sw-cutout="strip"\] \{\n  background-color: #000 !important;\n  --sw-inset-top: 0px;/);
-  assert.match(brief, /background-color: #0d0f12;/);
-  assert.match(brief, /:root\.dark\[data-sw-cutout="strip"\] body \{\n  background-color: #000000;/);
-  assert.match(brief, /border-top-right-radius: min\(20px/);
-  assert.match(brief, /border-bottom-left-radius: min\(20px/);
-  assert.match(brief, /:root\[data-sw-cutout="strip"\] \[data-sw-root\] \{/);
+  assert.doesNotMatch(brief, /data-sw-cutout/);
 
   const lightOnly = originBrief({
     ...originOf(detail, parseOriginDocument(withSafeArea("BLACK"))),
     background: { light: "#ffffff" },
   });
-  assert.match(lightOnly, /background-color: #ffffff;/);
-  assert.doesNotMatch(lightOnly, /:root\.dark/);
+  assert.match(lightOnly, /- Background: #ffffff\n/);
 
   const unread = originBrief({
     ...originOf(detail, parseOriginDocument(withSafeArea("BLACK"))),
     background: undefined,
   });
-  assert.match(unread, /background-color: <the paywall background>;/);
+  assert.doesNotMatch(unread, /- Background:/);
 });
 
 test("originBrief notes a MANUAL Duo safe area and says nothing for IGNORE or no setting", () => {

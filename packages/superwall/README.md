@@ -284,7 +284,8 @@ rather than under it, so only `env()` knows the real inset. A host may also
 report `safeAreaInsets` in its device variables; the provider writes them
 as the floors. The studio does this for its iPhone Duo presets.
 A dashboard paywall's "iPhone Duo safe area" setting has no `config.ts`
-equivalent: `superwall migrate` names it in `MIGRATION.md` with CSS under
+equivalent: `superwall migrate` names it in `MIGRATION.md`, and the
+`superwall-framework` migration playbook gives the CSS under
 `:root[data-sw-cutout="strip"]` that ports it. On the Duo presets, Compare ›
 Original draws the original as the dashboard editor's preview does: "Fill
 with background" stops it at the strip and fills the strip with its

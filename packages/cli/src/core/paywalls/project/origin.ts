@@ -79,7 +79,8 @@ const ACTIONS = [
   "teleport-to-web",
 ] as const;
 
-const DOCUMENT_SCRIPT = /<script id="vike_pageContext" type="application\/json">([\s\S]*?)<\/script>/;
+const DOCUMENT_SCRIPT =
+  /<script id="vike_pageContext" type="application\/json">([\s\S]*?)<\/script>/;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -266,7 +267,8 @@ export function originOf(detail: PaywallDetail, document?: OriginDocument): Orig
     settings: {
       presentation: document?.settings.presentation ?? apiPresentation(detail.presentationStyle),
       featureGating:
-        document?.settings.featureGating ?? (detail.featureGating === "gated" ? "gated" : "nonGated"),
+        document?.settings.featureGating ??
+        (detail.featureGating === "gated" ? "gated" : "nonGated"),
       scrollEnabled: document?.settings.scrollEnabled ?? true,
       gameControllerEnabled: document?.settings.gameControllerEnabled ?? false,
       onDeviceCacheEnabled: document?.settings.onDeviceCacheEnabled ?? true,
@@ -379,87 +381,29 @@ ${duoComparePaths(slug)
   .map((page) => `- \`${page}\``)
   .join("\n")}`;
 
+const DUO_SAFE_AREA_LABELS: Record<OriginDuoSafeArea, string> = {
+  ignore: "Ignore",
+  fill: "Fill with background",
+  black: "Black",
+  manual: "Manual",
+};
+
 const duoSafeAreaSection = (origin: OriginPaywall): string => {
   const mode = origin.settings.duoSafeArea;
-  if (mode === "fill" || mode === "black") {
-    const label = mode === "fill" ? "Fill with background" : "Black";
-    const strip =
-      mode === "fill"
-        ? "the strip shows the paywall's background, which `background` in `config.ts` already paints on `<html>`"
-        : "the strip is black and the paywall's corners that meet it are rounded at 20px";
-    const shared = `:root[data-sw-cutout="strip"] {${
-      mode === "black"
-        ? `
-  background-color: #000 !important;`
-        : ""
-    }
-  --sw-inset-top: 0px;
-  --sw-inset-right: 0px;
-  --sw-inset-left: 0px;
-}
+  if (mode !== "fill" && mode !== "black" && mode !== "manual") return "";
+  const carried = mode === "manual" ? "" : " — not carried over";
+  const background = origin.background
+    ? `\n- Background: ${origin.background.light}${origin.background.dark ? ` (dark: ${origin.background.dark})` : ""}`
+    : "";
+  return `
+## iPhone Duo safe area${carried}
 
-:root[data-sw-cutout="strip"] body {
-  position: fixed;
-  inset: var(--sw-safe-area-inset-top) var(--sw-safe-area-inset-right) 0 var(--sw-safe-area-inset-left);
-  margin: 0;
-  overflow: hidden;`;
-    const css =
-      mode === "fill"
-        ? `${shared}
-}`
-        : `${shared}
-  background-color: ${origin.background?.light ?? "<the paywall background>"};
-  border-top-left-radius: min(20px, (var(--sw-safe-area-inset-top) + var(--sw-safe-area-inset-left)) * 100);
-  border-top-right-radius: min(20px, (var(--sw-safe-area-inset-top) + var(--sw-safe-area-inset-right)) * 100);
-  border-bottom-right-radius: min(20px, var(--sw-safe-area-inset-right) * 100);
-  border-bottom-left-radius: min(20px, var(--sw-safe-area-inset-left) * 100);
-}${
-            origin.background?.dark
-              ? `
-
-:root.dark[data-sw-cutout="strip"] body {
-  background-color: ${origin.background.dark};
-}`
-              : ""
-          }`;
-    const fullCss = `${css}
-
-:root[data-sw-cutout="strip"] [data-sw-root] {
-  min-height: calc(100dvh - var(--sw-safe-area-inset-top));
-}`;
-    return `
-## iPhone Duo safe area — not carried over
-
-The editor sets **iPhone Duo safe area: ${label}**: on an iPhone Duo
-(\`iPhone19,4\`) the paywall stops at the camera strip, and ${strip}.
-\`config.ts\` has no setting for it; the framework draws full-bleed under the
-strip and only pads \`[data-sw-root]\` by the safe area. Port it in the
-paywall's global CSS, which only the Duo matches:
-
-\`\`\`css
-${fullCss}
-\`\`\`
-
-Sizes in \`vw\`, \`vh\` or \`dvh\` still measure the whole screen: on the Duo,
-compute them from the box instead, as
-\`calc((100dvh - var(--sw-safe-area-inset-top)) * N / 100)\` and
-\`calc((100vw - var(--sw-safe-area-inset-left) - var(--sw-safe-area-inset-right)) * N / 100)\`.
+- Editor setting: **iPhone Duo safe area: ${DUO_SAFE_AREA_LABELS[mode]}**${background}
+- \`config.ts\` has no setting for it. Port it as the playbook's "iPhone Duo
+  safe area" section describes for this mode.
 
 ${duoCompareSteps(origin.slug)}
 `;
-  }
-  if (mode === "manual") {
-    return `
-## iPhone Duo safe area
-
-The editor sets **iPhone Duo safe area: Manual**: the paywall draws under the
-camera strip and pads by \`env(safe-area-inset-*)\` itself. The framework's
-default \`insets: "safe-area"\` already pads \`[data-sw-root]\` by the strip.
-
-${duoCompareSteps(origin.slug)}
-`;
-  }
-  return "";
 };
 
 const table = (rows: string[][]): string => rows.map((row) => `| ${row.join(" | ")} |`).join("\n");
