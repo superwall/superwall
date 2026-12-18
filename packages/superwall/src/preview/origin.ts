@@ -8,17 +8,19 @@ export type OriginSafeArea =
 
 export type FetchText = (url: string) => Promise<string>;
 
-const MODES: Record<string, DuoSafeAreaMode> = {
-  IGNORE: "ignore",
-  FILL: "fill",
-  BLACK: "black",
-  MANUAL: "manual",
-};
+const MODES: ReadonlyMap<string, DuoSafeAreaMode> = new Map([
+  ["IGNORE", "ignore"],
+  ["FILL", "fill"],
+  ["BLACK", "black"],
+  ["MANUAL", "manual"],
+]);
 
 const DOCUMENT_SCRIPT =
   /<script id="vike_pageContext" type="application\/json">([\s\S]*?)<\/script>/;
 
 const FETCH_TIMEOUT_MS = 5000;
+
+export const UNREADABLE_RETRY_MS = 60_000;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -62,7 +64,7 @@ export const parseOriginSafeArea = (html: string): OriginSafeArea => {
   if (!isRecord(paywall)) {
     return { status: "unreadable", reason: "the served paywall document has no paywall record" };
   }
-  const mode = typeof paywall.safeArea === "string" ? MODES[paywall.safeArea] : undefined;
+  const mode = typeof paywall.safeArea === "string" ? MODES.get(paywall.safeArea) : undefined;
   const background = backgroundOf(html);
   return {
     status: "read",
@@ -77,23 +79,33 @@ export const fetchDocument: FetchText = async (url) => {
   return response.text();
 };
 
-export const createOriginSafeAreaReader = (fetchText: FetchText = fetchDocument) => {
-  const read = new Map<string, OriginSafeArea>();
+const readDocument = async (fetchText: FetchText, url: string): Promise<OriginSafeArea> => {
+  let html: string;
+  try {
+    html = await fetchText(url);
+  } catch (error) {
+    return {
+      status: "unreadable",
+      reason: `couldn’t fetch ${url}: ${error instanceof Error ? error.message : String(error)}`,
+    };
+  }
+  return parseOriginSafeArea(html);
+};
+
+export const createOriginSafeAreaReader = (
+  fetchText: FetchText = fetchDocument,
+  now: () => number = Date.now,
+) => {
+  const reads = new Map<string, { result: Promise<OriginSafeArea>; at: number }>();
   return async (url: string): Promise<OriginSafeArea> => {
-    const cached = read.get(url);
-    if (cached) return cached;
-    let html: string;
-    try {
-      html = await fetchText(url);
-    } catch (error) {
-      return {
-        status: "unreadable",
-        reason: `couldn’t fetch ${url}: ${error instanceof Error ? error.message : String(error)}`,
-      };
+    const cached = reads.get(url);
+    if (cached) {
+      const result = await cached.result;
+      if (result.status === "read" || now() - cached.at < UNREADABLE_RETRY_MS) return result;
     }
-    const parsed = parseOriginSafeArea(html);
-    if (parsed.status === "read") read.set(url, parsed);
-    return parsed;
+    const entry = { result: readDocument(fetchText, url), at: now() };
+    reads.set(url, entry);
+    return entry.result;
   };
 };
 

@@ -3,6 +3,7 @@ import { parsePresentation } from "./presentation";
 import type {
   StudioAppIdentity,
   StudioCheckout,
+  StudioDuoSafeAreaMode,
   StudioOrigin,
   StudioOriginSafeArea,
   StudioScreenFramework,
@@ -93,7 +94,12 @@ const SCREEN_FRAMEWORKS: ReadonlySet<string> = new Set([
   "flutter",
 ]);
 
-const SAFE_AREA_MODES: ReadonlySet<string> = new Set(["ignore", "fill", "black", "manual"]);
+const SAFE_AREA_MODES: ReadonlyMap<string, StudioDuoSafeAreaMode> = new Map([
+  ["ignore", "ignore"],
+  ["fill", "fill"],
+  ["black", "black"],
+  ["manual", "manual"],
+]);
 
 const isColor = (value: unknown): value is string =>
   typeof value === "string" && /^#[0-9a-fA-F]{3,8}$/.test(value);
@@ -104,10 +110,7 @@ const parseSafeArea = (value: unknown): StudioOriginSafeArea | undefined => {
     return { status: "unreadable", reason: typeof value.reason === "string" ? value.reason : "" };
   }
   if (value.status !== "read") return undefined;
-  const mode =
-    typeof value.mode === "string" && SAFE_AREA_MODES.has(value.mode)
-      ? (value.mode as NonNullable<Extract<StudioOriginSafeArea, { status: "read" }>["mode"]>)
-      : undefined;
+  const mode = typeof value.mode === "string" ? SAFE_AREA_MODES.get(value.mode) : undefined;
   const background =
     isRecord(value.background) && isColor(value.background.light)
       ? {

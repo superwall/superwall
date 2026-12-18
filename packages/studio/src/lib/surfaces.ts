@@ -56,10 +56,12 @@ export type StudioScreenFramework =
   | "react-native"
   | "flutter";
 
+export type StudioDuoSafeAreaMode = "ignore" | "fill" | "black" | "manual";
+
 export type StudioOriginSafeArea =
   | {
       status: "read";
-      mode?: "ignore" | "fill" | "black" | "manual";
+      mode?: StudioDuoSafeAreaMode;
       background?: { light: string; dark?: string };
     }
   | { status: "unreadable"; reason: string };

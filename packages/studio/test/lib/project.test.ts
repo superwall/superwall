@@ -74,6 +74,7 @@ describe("parseProjectPayload", () => {
     expect(parsed({ status: "read", mode: "sideways", background: { light: "red" } })).toEqual({
       status: "read",
     });
+    expect(parsed({ status: "read", mode: "constructor" })).toEqual({ status: "read" });
     expect(parsed({ status: "unreadable", reason: "HTTP 503" })).toEqual({
       status: "unreadable",
       reason: "HTTP 503",
