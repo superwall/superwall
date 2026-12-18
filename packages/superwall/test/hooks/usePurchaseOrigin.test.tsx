@@ -684,3 +684,80 @@ describe("resolveOrigin", () => {
     expect(plain).toEqual({ origin: "hero", originSource: "explicit" });
   });
 });
+
+type HostWindow = typeof window & {
+  webPaywallCtrl?: { props?: { clientSurface?: unknown } };
+  __SW_TELEPORT__?: unknown;
+};
+
+const hosts = {
+  "web-paywall": () => {
+    (window as HostWindow).webPaywallCtrl = { props: { clientSurface: "web-direct" } };
+  },
+  "web-teleport": () => {
+    (window as HostWindow).__SW_TELEPORT__ = { id: "tp_1", route: "paywall" };
+  },
+  "web-sdk": () => {
+    (window as HostWindow).webPaywallCtrl = { props: { clientSurface: "web-sdk" } };
+  },
+};
+
+const runAll = async (session: ReturnType<typeof fakeSession>) => {
+  const stop = trackPurchaseOrigins(session);
+  const events = purchaseEventsFor(session);
+  const first: PurchaseAttempt = {};
+  const second: PurchaseAttempt = {};
+  events.emit("start", { referenceName: "primary", attempt: first });
+  await Promise.resolve();
+  events.emit("failure", {
+    referenceName: "primary",
+    attempt: first,
+    failure: { reason: "unknown" },
+  });
+  events.emit("complete", { referenceName: "primary", attempt: first });
+  events.emit("start", { referenceName: "primary", attempt: second });
+  events.emit("abandon", { referenceName: "primary", attempt: second });
+  stop();
+  return session.customPlacement.mock.calls.map(([name]) => name);
+};
+
+describe("purchase placements on web hosts", () => {
+  afterEach(() => {
+    delete (window as HostWindow).webPaywallCtrl;
+    delete (window as HostWindow).__SW_TELEPORT__;
+  });
+
+  it.each(["web-paywall", "web-teleport"] as const)(
+    "posts no sw_purchase placement on %s, where a placement navigates the page",
+    async (host) => {
+      hosts[host]();
+      expect(await runAll(fakeSession())).toEqual([]);
+    },
+  );
+
+  it("still posts every placement under the Web SDK, which forwards them to the merchant page", async () => {
+    hosts["web-sdk"]();
+    expect(await runAll(fakeSession())).toEqual([
+      "sw_purchase_start",
+      "sw_purchase_fail",
+      "sw_purchase_complete",
+      "sw_purchase_start",
+      "sw_purchase_abandon",
+    ]);
+  });
+
+  it("completes a purchase on a hosted web paywall without posting a placement", async () => {
+    hosts["web-paywall"]();
+    const { result, placements, outgoing } = renderPurchase();
+    await flush();
+    let outcome: unknown;
+    await act(async () => {
+      outcome = await result.current.purchase("primary");
+    });
+
+    expect(placements()).toEqual([]);
+    expect(outgoing.some((message) => message.event_name === "custom_placement")).toBe(false);
+    expect(outgoing.some((message) => message.event_name === "purchase")).toBe(true);
+    expect(outcome).toMatchObject({ status: "completed" });
+  });
+});
