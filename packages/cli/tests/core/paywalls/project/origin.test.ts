@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { PaywallDetail } from "@/core/api/resources";
 import {
+  duoComparePaths,
   originBrief,
   originConfigSource,
   originOf,
@@ -271,7 +272,11 @@ test("originBrief states a FILL Duo safe area as not carried over, with the CSS 
     /inset: var\(--sw-safe-area-inset-top\) var\(--sw-safe-area-inset-right\) 0 var\(--sw-safe-area-inset-left\);/,
   );
   assert.match(brief, /100dvh - var\(--sw-safe-area-inset-top\)/);
-  assert.match(brief, /iPhone Duo \(Closed\) and \(Open\) presets/);
+  assert.deepEqual(
+    [...brief.matchAll(/`(\/paywall\/[^`]+)`/g)].map((match) => match[1]),
+    duoComparePaths(slugOf(detail.name ?? "")),
+  );
+  assert.match(brief, /press \*\*Rotate device\*\* and check landscape too/);
   assert.doesNotMatch(brief, /background-color: #000;/);
   assert.doesNotMatch(brief, /radius/);
 });
@@ -304,6 +309,7 @@ test("originBrief notes a MANUAL Duo safe area and says nothing for IGNORE or no
   assert.match(manual, /## iPhone Duo safe area\n/);
   assert.match(manual, /\*\*iPhone Duo safe area: Manual\*\*/);
   assert.doesNotMatch(manual, /not carried/);
+  assert.match(manual, /`\/paywall\/[a-z0-9-]+\?compare=origin&device=iphone-duo-open`/);
 
   for (const served of [withSafeArea("IGNORE"), document]) {
     const brief = originBrief(originOf(detail, parseOriginDocument(served)));

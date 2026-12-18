@@ -366,6 +366,19 @@ export function originConfigSource(origin: OriginPaywall): string {
   return `import { definePaywall } from "superwall/config";\n\nexport default definePaywall({\n${lines.join("\n")}\n});\n`;
 }
 
+const DUO_PRESETS = ["iphone-duo-closed", "iphone-duo-open"] as const;
+
+export const duoComparePaths = (slug: string): string[] =>
+  DUO_PRESETS.map((device) => `/paywall/${slug}?compare=origin&device=${device}`);
+
+const duoCompareSteps = (slug: string): string =>
+  `In \`superwall dev\`, open each of these Studio pages, check it against
+**Original**, then press **Rotate device** and check landscape too:
+
+${duoComparePaths(slug)
+  .map((page) => `- \`${page}\``)
+  .join("\n")}`;
+
 const duoSafeAreaSection = (origin: OriginPaywall): string => {
   const mode = origin.settings.duoSafeArea;
   if (mode === "fill" || mode === "black") {
@@ -428,8 +441,8 @@ Sizes in \`vw\`, \`vh\` or \`dvh\` still measure the whole screen: on the Duo,
 compute them from the box instead, as
 \`calc((100dvh - var(--sw-safe-area-inset-top)) * N / 100)\` and
 \`calc((100vw - var(--sw-safe-area-inset-left) - var(--sw-safe-area-inset-right)) * N / 100)\`.
-Check the iPhone Duo (Closed) and (Open) presets, portrait and landscape,
-against **Original**.
+
+${duoCompareSteps(origin.slug)}
 `;
   }
   if (mode === "manual") {
@@ -438,8 +451,9 @@ against **Original**.
 
 The editor sets **iPhone Duo safe area: Manual**: the paywall draws under the
 camera strip and pads by \`env(safe-area-inset-*)\` itself. The framework's
-default \`insets: "safe-area"\` already pads \`[data-sw-root]\` by the strip;
-check the iPhone Duo presets against **Original**.
+default \`insets: "safe-area"\` already pads \`[data-sw-root]\` by the strip.
+
+${duoCompareSteps(origin.slug)}
 `;
   }
   return "";
