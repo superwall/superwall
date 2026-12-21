@@ -1,6 +1,6 @@
 import { UsageError, type CommandContext } from "@/program/command";
 import { renderValue } from "@/core/main/views";
-import { attribute, linkTo } from "./json-api";
+import { attribute, linkTo, relatedId } from "./json-api";
 import { plural } from "./operation";
 import { printAscPlan } from "./print";
 import { createAscSession, type AscSession } from "./session";
@@ -25,6 +25,24 @@ interface SubmissionView {
   id: string;
   state?: string;
   reused: boolean;
+  kept?: SubmissionItem[];
+}
+
+const keyOf = (relationship: string, id: string) => `${relationship} ${id}`;
+
+async function listSubmittedItems(session: AscSession, submission: string, items: readonly SubmissionItem[]): Promise<Set<string>> {
+  const relationships = [...new Set(items.map((item) => item.relationship))];
+  const document = await session.list(`/v1/reviewSubmissions/${submission}/items?include=${relationships.join(",")}&limit=200`);
+  if (!document) throw new Error(`Could not read the items of review submission ${submission}.`);
+  const present = new Set<string>();
+  for (const resource of document.data) {
+    if (attribute(resource, "state") === "REMOVED") continue;
+    for (const relationship of relationships) {
+      const id = relatedId(resource, relationship);
+      if (id) present.add(keyOf(relationship, id));
+    }
+  }
+  return present;
 }
 
 export async function createReviewSubmission(session: AscSession, app: string, platform: string, items: readonly SubmissionItem[]): Promise<SubmissionView> {
@@ -39,7 +57,9 @@ export async function createReviewSubmission(session: AscSession, app: string, p
       "submission",
     ));
   if (!submission) throw new Error("Apple opened no review submission.");
-  for (const item of items) {
+  const present = reused ? await listSubmittedItems(session, reused.id, items) : new Set<string>();
+  const kept = items.filter((item) => present.has(keyOf(item.relationship, item.id)));
+  for (const item of items.filter((candidate) => !present.has(keyOf(candidate.relationship, candidate.id)))) {
     await session.send(
       "post",
       "/v1/reviewSubmissionItems",
@@ -51,7 +71,7 @@ export async function createReviewSubmission(session: AscSession, app: string, p
     data: { type: "reviewSubmissions", id: submission.id, attributes: { submitted: true } },
   });
   const state = submitted ? attribute(submitted, "state") : undefined;
-  return { id: submission.id, ...(state ? { state } : {}), reused: reused !== undefined };
+  return { id: submission.id, ...(state ? { state } : {}), reused: reused !== undefined, ...(kept.length ? { kept } : {}) };
 }
 
 export async function runAscSubmit(ctx: CommandContext<"required">, input: SubmitInput): Promise<void> {

@@ -660,7 +660,10 @@ superwall asc release phased pause 1.3.0 --asc-app com.acme.app
 
 `asc release submit` puts the version in the app's review submission, with any
 `--subscription`, `--iap` or `--group` alongside: Apple reviews an app's first
-in-app purchases only together with a version. `asc versions delete` works only
+in-app purchases only together with a version. A subscription whose group has
+never been approved brings the group's latest version along, in `asc submit` too.
+Both are safe to run again after a failed submit: they reuse the open review
+submission and add only what it is missing. `asc versions delete` works only
 while a version is still editable; it, `asc builds expire` and `asc release
 release` ask first.
 

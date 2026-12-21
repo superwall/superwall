@@ -21,10 +21,11 @@ test("asc release submit takes repeated --subscription, through the parser", asy
     "GET /v1/subscriptions/602?include=group": { data: one("subscriptions", "602", {}, { group: link("subscriptionGroups", "201") }) },
     "GET /v1/subscriptionGroups/201/versions": page([one("subscriptionGroupVersions", "GV1", { version: 1, state: "PREPARE_FOR_SUBMISSION" })]),
     "GET /v1/reviewSubmissions?filter[app]=555&filter[state]=READY_FOR_REVIEW&filter[platform]=IOS&limit=1": page([one("reviewSubmissions", "RS0")]),
+    "GET /v1/reviewSubmissions/RS0/items?include=appStoreVersion,subscriptionGroupVersion,subscriptionVersion&limit=200": page([]),
   });
   const result = await runLine(`asc release submit ${VERSION_ID} --subscription 601 --subscription 602 --dry-run --json`, { api });
   assert.deepEqual(writes(), []);
-  assert.equal((result.json as { requests: unknown[] }).requests.length, 12);
+  assert.equal((result.json as { requests: unknown[] }).requests.length, 13);
 });
 
 test("asc release phased takes its action as an argument, and the tools describe both", async () => {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { command as submit } from "@/commands/app-store-connect/store/submit";
-import { ascRoutes, link, one, page } from "../../../helpers/asc-proxy";
+import { appleError, ascRoutes, link, one, page } from "../../../helpers/asc-proxy";
 import { APP_BY_BUNDLE } from "../../../helpers/asc-store";
 import { runCommand } from "../../../helpers/command";
 
@@ -65,6 +65,7 @@ test("reuses the app's open submission", async () => {
     ...VERSIONS,
     ...APPROVED_GROUP,
     [OPEN]: page([one("reviewSubmissions", "RS0", { state: "READY_FOR_REVIEW" })]),
+    "GET /v1/reviewSubmissions/RS0/items?include=subscriptionVersion&limit=200": page([]),
     "POST /v1/reviewSubmissionItems": { data: one("reviewSubmissionItems", "I") },
     "PATCH /v1/reviewSubmissions/RS0": undefined,
   });
@@ -192,4 +193,44 @@ test("a dry run skips the group lookup for a subscription it has yet to create",
       "PATCH /v1/reviewSubmissions/${submission}",
     ],
   );
+});
+
+test("a retry into the open submission posts only the items it is missing", async () => {
+  const { api, writes } = ascRoutes({
+    ...VERSIONS,
+    [OPEN]: page([one("reviewSubmissions", "RS0", { state: "READY_FOR_REVIEW" })]),
+    "GET /v1/reviewSubmissions/RS0/items?include=subscriptionGroupVersion,subscriptionVersion&limit=200": page([
+      one("reviewSubmissionItems", "I1", { state: "READY_FOR_REVIEW" }, { subscriptionVersion: link("subscriptionVersions", "V1") }),
+      one("reviewSubmissionItems", "I0", { state: "REMOVED" }, { subscriptionGroupVersion: link("subscriptionGroupVersions", "GV1") }),
+    ]),
+    "POST /v1/reviewSubmissionItems": { data: one("reviewSubmissionItems", "I") },
+    "PATCH /v1/reviewSubmissions/RS0": { data: one("reviewSubmissions", "RS0", { state: "WAITING_FOR_REVIEW" }) },
+  });
+  const result = await runCommand(submit, { api, flags: { ascApp: "555", subscription: ["601"] }, json: true });
+  assert.deepEqual(writes(), [
+    item("subscriptionGroupVersion", "subscriptionGroupVersions", "GV1", "RS0"),
+    { method: "PATCH", path: "/v1/reviewSubmissions/RS0", body: { data: { type: "reviewSubmissions", id: "RS0", attributes: { submitted: true } } } },
+  ]);
+  const { reviewSubmission } = result.json as { reviewSubmission: unknown };
+  assert.deepEqual(reviewSubmission, {
+    id: "RS0",
+    state: "WAITING_FOR_REVIEW",
+    reused: true,
+    kept: [{ relationship: "subscriptionVersion", type: "subscriptionVersions", id: "V1" }],
+  });
+});
+
+test("fails when it can't read the open submission's items, and posts nothing", async () => {
+  const read = "GET /v1/reviewSubmissions/RS0/items?include=subscriptionVersion&limit=200";
+  const { api, writes } = ascRoutes({
+    [read]: appleError(read, 500, "UNEXPECTED_ERROR", "An unexpected error occurred on the server side."),
+    ...VERSIONS,
+    ...APPROVED_GROUP,
+    [OPEN]: page([one("reviewSubmissions", "RS0", { state: "READY_FOR_REVIEW" })]),
+    "POST /v1/reviewSubmissionItems": { data: one("reviewSubmissionItems", "I") },
+  });
+  const result = await runCommand(submit, { api, flags: { ascApp: "555", subscription: ["601"] } });
+  assert.equal(result.said("error").length, 1);
+  assert.match(result.said("error")[0] ?? "", /unexpected error/);
+  assert.deepEqual(writes(), []);
 });

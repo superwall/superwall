@@ -9,6 +9,8 @@ export const command = defineAscResource({
   details: `submit adds the version to the app's open review submission, or a new one, with any
 --subscription, --iap or --group alongside, then submits it. Apple reviews an app's first
 in-app purchases and subscriptions only together with a version, so submit them here.
+A subscription whose group has no approved version brings the group's latest version
+along. Run it again after a failed submit: items already in the open submission are kept.
 release releases a version that is pending developer release. phased start turns phased
 release on before the version is released; pause, resume and complete steer it after.`,
   operations: [
