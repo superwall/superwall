@@ -90,8 +90,12 @@ export function pickAsaApp(apps: AsaApp[], flag: string | undefined): AsaApp {
   const [only] = connected;
   if (connected.length === 1 && only) return only;
   if (connected.length === 0) {
+    const basic = apps.filter((a) => a.attributionOnly).map((a) => `${a.name ?? a.id} (${a.id})`);
+    const why = basic.length
+      ? ` ${basic.join(", ")} ${basic.length === 1 ? "is" : "are"} in Basic mode (attribution only); API calls need Advanced mode with a saved Apple Ads API key.`
+      : "";
     throw new Error(
-      "Apple Search Ads isn't connected on any app. Connect it in the dashboard (app → Integrations → Apple Search Ads → Advanced), or pass --app <id>.",
+      `Apple Search Ads isn't connected on any app.${why} Connect it in the dashboard (app → Integrations → Apple Search Ads → Advanced), or pass --app <id>.`,
     );
   }
   const names = connected.map((a) => `${a.name ?? a.id} (${a.id})`).join(", ");

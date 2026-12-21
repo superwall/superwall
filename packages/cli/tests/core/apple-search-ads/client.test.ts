@@ -171,3 +171,22 @@ test("toAsaApp counts a Basic-mode app as attribution only, not connected", () =
     { id: "28827", name: "Shirts", project: "Acme", organizationId: "14145", connected: false, attributionOnly: true },
   );
 });
+
+test("pickAsaApp names Basic-mode apps when none is connected and says what they need", () => {
+  assert.throws(
+    () =>
+      pickAsaApp(
+        [
+          { id: "28827", name: "Shirts", connected: false, attributionOnly: true },
+          { id: "37831", connected: false, attributionOnly: true },
+          { id: "5", name: "Off", connected: false, attributionOnly: false },
+        ],
+        undefined,
+      ),
+    {
+      message:
+        "Apple Search Ads isn't connected on any app. Shirts (28827), 37831 (37831) are in Basic mode (attribution only); API calls need Advanced mode with a saved Apple Ads API key. Connect it in the dashboard (app → Integrations → Apple Search Ads → Advanced), or pass --app <id>.",
+    },
+  );
+  assert.throws(() => pickAsaApp([{ id: "28827", name: "Shirts", connected: false, attributionOnly: true }], undefined), /Shirts \(28827\) is in Basic mode/);
+});

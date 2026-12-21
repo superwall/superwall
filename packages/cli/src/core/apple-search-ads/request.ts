@@ -106,11 +106,14 @@ export async function runAsaKeys(ctx: CommandContext<"required">, { args }: AsaK
   const connected = apps.filter((a) => a.connected);
   if (connected.length === 0) {
     ctx.ui.step("No app has Apple Search Ads connected");
+    for (const app of apps.filter((a) => a.attributionOnly)) {
+      ctx.ui.info(`\`${app.name ?? app.id}\`  attribution only  ${app.id}`);
+    }
     ctx.ui.info(CONNECT_HINT);
     return;
   }
   ctx.ui.step(`${connected.length} of ${apps.length} iOS app${apps.length === 1 ? "" : "s"} connected to Apple Search Ads`);
   for (const app of apps) {
-    ctx.ui.info(`\`${app.name ?? app.id}\`  ${app.connected ? "connected" : "not connected"}  ${app.id}`);
+    ctx.ui.info(`\`${app.name ?? app.id}\`  ${app.connected ? "connected" : app.attributionOnly ? "attribution only" : "not connected"}  ${app.id}`);
   }
 }

@@ -183,3 +183,48 @@ test("asa keys says how to connect when no app is connected, and counts apps in 
   assert.deepEqual(listed.said("step"), ["1 of 2 iOS apps connected to Apple Search Ads"]);
   assert.deepEqual(listed.said("info"), ["`A`  connected  5", "`6`  not connected  6"]);
 });
+
+test("asa keys lists Basic-mode apps as attribution only, not connected", async () => {
+  useHome();
+  const fake = fakeAsaApi();
+  const basicOnly = {
+    ...fake.api,
+    list: async () => [
+      {
+        id: 1,
+        organization_id: "o",
+        applications: [
+          { id: 28827, name: "Shirts", platform: "ios", apple_search_ads_configured: true, apple_search_ads_api_connected: false },
+          { id: 6, name: "Off", platform: "ios" },
+        ],
+      },
+    ],
+  } as unknown as SuperwallApi;
+  const none = await runCommand(asaKeys, { api: basicOnly });
+  assert.deepEqual(none.said("step"), ["No app has Apple Search Ads connected"]);
+  assert.deepEqual(none.said("info"), ["`Shirts`  attribution only  28827", CONNECT_HINT]);
+
+  const mixed = {
+    ...fake.api,
+    list: async () => [
+      {
+        id: 1,
+        organization_id: "o",
+        applications: [
+          { id: 5, name: "A", platform: "ios", apple_search_ads_configured: true, apple_search_ads_api_connected: true },
+          { id: 28827, name: "Shirts", platform: "ios", apple_search_ads_configured: true, apple_search_ads_api_connected: false },
+          { id: 6, name: "Off", platform: "ios" },
+        ],
+      },
+    ],
+  } as unknown as SuperwallApi;
+  const listed = await runCommand(asaKeys, { api: mixed });
+  assert.deepEqual(listed.said("step"), ["1 of 3 iOS apps connected to Apple Search Ads"]);
+  assert.deepEqual(listed.said("info"), ["`A`  connected  5", "`Shirts`  attribution only  28827", "`Off`  not connected  6"]);
+
+  const json = await runCommand(asaKeys, { api: mixed, json: true });
+  assert.deepEqual(
+    (json.json as { connected: boolean; attributionOnly: boolean }[]).map((a) => [a.connected, a.attributionOnly]),
+    [[true, false], [false, true], [false, false]],
+  );
+});
