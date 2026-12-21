@@ -14,6 +14,13 @@ const VERSIONS = {
   "GET /v1/subscriptionGroups/201/versions": page([one("subscriptionGroupVersions", "GV1", { version: 1, state: "PREPARE_FOR_SUBMISSION" })]),
   "GET /v1/subscriptions/601/versions": page([one("subscriptionVersions", "V1", { version: 1, state: "PREPARE_FOR_SUBMISSION" })]),
   "GET /v2/inAppPurchases/701/versions": page([one("inAppPurchaseVersions", "IV1", { version: 1, state: "PREPARE_FOR_SUBMISSION" })]),
+  "GET /v1/subscriptions/601?include=group": { data: one("subscriptions", "601", {}, { group: link("subscriptionGroups", "201") }) },
+};
+const APPROVED_GROUP = {
+  "GET /v1/subscriptionGroups/201/versions": page([
+    one("subscriptionGroupVersions", "GV0", { version: 1, state: "APPROVED" }),
+    one("subscriptionGroupVersions", "GV1", { version: 2, state: "PREPARE_FOR_SUBMISSION" }),
+  ]),
 };
 
 const item = (relationship: string, type: string, id: string, submission: string) => ({
@@ -56,6 +63,7 @@ test("opens a review submission, adds each item's latest version, then submits i
 test("reuses the app's open submission", async () => {
   const { api, writes } = ascRoutes({
     ...VERSIONS,
+    ...APPROVED_GROUP,
     [OPEN]: page([one("reviewSubmissions", "RS0", { state: "READY_FOR_REVIEW" })]),
     "POST /v1/reviewSubmissionItems": { data: one("reviewSubmissionItems", "I") },
     "PATCH /v1/reviewSubmissions/RS0": undefined,
@@ -94,4 +102,94 @@ test("needs the app and something to submit, each with a version", async () => {
   assert.deepEqual(noVersion.said("error"), ["The subscription 602 has no version to submit."]);
   const unopened = await runCommand(submit, { api, flags: { ascApp: "555", subscription: ["601"] } });
   assert.deepEqual(unopened.said("error"), ["Apple opened no review submission."]);
+});
+
+test("adds the group version once, first, for subscriptions whose group has no approved version", async () => {
+  const { api, writes } = ascRoutes({
+    ...VERSIONS,
+    "GET /v1/subscriptions/602/versions": page([one("subscriptionVersions", "V2", { version: 1, state: "PREPARE_FOR_SUBMISSION" })]),
+    "GET /v1/subscriptions/602?include=group": { data: one("subscriptions", "602", {}, { group: link("subscriptionGroups", "201") }) },
+    [OPEN]: page([]),
+    "POST /v1/reviewSubmissions": { data: one("reviewSubmissions", "RS1") },
+    "POST /v1/reviewSubmissionItems": { data: one("reviewSubmissionItems", "I") },
+    "PATCH /v1/reviewSubmissions/RS1": { data: one("reviewSubmissions", "RS1", { state: "WAITING_FOR_REVIEW" }) },
+  });
+  const result = await runCommand(submit, { api, flags: { ascApp: "555", subscription: ["601", "602"] }, json: true });
+  assert.deepEqual(writes().slice(1, -1), [
+    item("subscriptionGroupVersion", "subscriptionGroupVersions", "GV1", "RS1"),
+    item("subscriptionVersion", "subscriptionVersions", "V1", "RS1"),
+    item("subscriptionVersion", "subscriptionVersions", "V2", "RS1"),
+  ]);
+  const { items } = result.json as { items: unknown[] };
+  assert.deepEqual(items[0], {
+    kind: "group",
+    id: "201",
+    version: { id: "GV1", version: 1, state: "PREPARE_FOR_SUBMISSION" },
+    forSubscriptions: ["601", "602"],
+  });
+});
+
+test("adds no group version when the group has an approved one or was passed with --group", async () => {
+  const approved = ascRoutes({
+    ...VERSIONS,
+    ...APPROVED_GROUP,
+    [OPEN]: page([]),
+    "POST /v1/reviewSubmissions": { data: one("reviewSubmissions", "RS1") },
+    "POST /v1/reviewSubmissionItems": { data: one("reviewSubmissionItems", "I") },
+    "PATCH /v1/reviewSubmissions/RS1": undefined,
+  });
+  await runCommand(submit, { api: approved.api, flags: { ascApp: "555", subscription: ["601"] } });
+  assert.deepEqual(approved.writes().slice(1, -1), [item("subscriptionVersion", "subscriptionVersions", "V1", "RS1")]);
+
+  const passed = ascRoutes({
+    ...VERSIONS,
+    [OPEN]: page([]),
+    "POST /v1/reviewSubmissions": { data: one("reviewSubmissions", "RS1") },
+    "POST /v1/reviewSubmissionItems": { data: one("reviewSubmissionItems", "I") },
+    "PATCH /v1/reviewSubmissions/RS1": undefined,
+  });
+  await runCommand(submit, { api: passed.api, flags: { ascApp: "555", group: ["201"], subscription: ["601"] } });
+  assert.deepEqual(passed.writes().slice(1, -1), [
+    item("subscriptionGroupVersion", "subscriptionGroupVersions", "GV1", "RS1"),
+    item("subscriptionVersion", "subscriptionVersions", "V1", "RS1"),
+  ]);
+  assert.equal(passed.sent.filter((request) => request.path === "/v1/subscriptionGroups/201/versions").length, 1);
+});
+
+test("stops before opening a submission when the group has no version it can submit", async () => {
+  const empty = ascRoutes({ ...VERSIONS, "GET /v1/subscriptionGroups/201/versions": page([]) });
+  const none = await runCommand(submit, { api: empty.api, flags: { ascApp: "555", subscription: ["601"] } });
+  assert.deepEqual(none.said("error"), [
+    "Subscription group 201 (of subscription 601) has no approved version and no version to submit. Add its localization first: asc localizations add --group 201 --locale en-US --name <name>.",
+  ]);
+  assert.deepEqual(empty.writes(), []);
+
+  const inReview = ascRoutes({
+    ...VERSIONS,
+    "GET /v1/subscriptionGroups/201/versions": page([one("subscriptionGroupVersions", "GV1", { version: 1, state: "WAITING_FOR_REVIEW" })]),
+  });
+  const waiting = await runCommand(submit, { api: inReview.api, flags: { ascApp: "555", subscription: ["601"] } });
+  assert.deepEqual(waiting.said("error"), [
+    "Subscription group 201 (of subscription 601) has no approved version, and its latest version GV1 is WAITING_FOR_REVIEW, so it can't be submitted now.",
+  ]);
+  assert.deepEqual(inReview.writes(), []);
+
+  const orphan = ascRoutes({ ...VERSIONS, "GET /v1/subscriptions/601?include=group": { data: one("subscriptions", "601") } });
+  const noGroup = await runCommand(submit, { api: orphan.api, flags: { ascApp: "555", subscription: ["601"] } });
+  assert.deepEqual(noGroup.said("error"), ["Apple named no subscription group for subscription 601."]);
+});
+
+test("a dry run skips the group lookup for a subscription it has yet to create", async () => {
+  const { api } = ascRoutes({ [OPEN]: page([]) });
+  const result = await runCommand(submit, { api, flags: { ascApp: "555", subscription: ["${subscription}"], dryRun: true }, json: true });
+  assert.deepEqual(
+    (result.json as { requests: { method: string; path: string }[] }).requests.map((request) => `${request.method} ${request.path}`),
+    [
+      "GET /v1/subscriptions/${subscription}/versions",
+      `${OPEN}`,
+      "POST /v1/reviewSubmissions",
+      "POST /v1/reviewSubmissionItems",
+      "PATCH /v1/reviewSubmissions/${submission}",
+    ],
+  );
 });

@@ -30,6 +30,7 @@ test("submit puts the version and its first in-app products in one review submis
   const { api, writes } = ascRoutes({
     ...SUBMITTABLE,
     "GET /v1/subscriptions/601/versions": page([one("subscriptionVersions", "SV1", { version: 1 })]),
+    "GET /v1/subscriptions/601?include=group": { data: one("subscriptions", "601", {}, { group: link("subscriptionGroups", "201") }) },
     "GET /v2/inAppPurchases/701/versions": page([one("inAppPurchaseVersions", "IV1", { version: 1 })]),
     "GET /v1/subscriptionGroups/201/versions": page([one("subscriptionGroupVersions", "GV1", { version: 1 })]),
     [OPEN]: page([]),
@@ -51,6 +52,44 @@ test("submit puts the version and its first in-app products in one review submis
     { method: "PATCH", path: "/v1/reviewSubmissions/RS1", body: { data: { type: "reviewSubmissions", id: "RS1", attributes: { submitted: true } } } },
   ]);
   assert.deepEqual(result.said("success"), ["Submitted version 1.2.0 with 3 in-app products for review"]);
+});
+
+test("submit adds the group version of a first subscription whose group has no approved version", async () => {
+  const { api, writes } = ascRoutes({
+    ...SUBMITTABLE,
+    "GET /v1/subscriptions/601/versions": page([one("subscriptionVersions", "SV1", { version: 1 })]),
+    "GET /v1/subscriptions/601?include=group": { data: one("subscriptions", "601", {}, { group: link("subscriptionGroups", "201") }) },
+    "GET /v1/subscriptionGroups/201/versions": page([one("subscriptionGroupVersions", "GV1", { version: 1, state: "PREPARE_FOR_SUBMISSION" })]),
+    [OPEN]: page([]),
+    "POST /v1/reviewSubmissions": { data: one("reviewSubmissions", "RS1") },
+    "POST /v1/reviewSubmissionItems": { data: one("reviewSubmissionItems", "I") },
+    "PATCH /v1/reviewSubmissions/RS1": { data: one("reviewSubmissions", "RS1", { state: "WAITING_FOR_REVIEW" }) },
+  });
+  const result = await runCommand(release, { api, words: ["submit", VERSION_ID], flags: { subscription: ["601"] }, json: true });
+  assert.deepEqual(writes().slice(1, -1), [
+    item("appStoreVersion", "appStoreVersions", VERSION_ID),
+    item("subscriptionGroupVersion", "subscriptionGroupVersions", "GV1"),
+    item("subscriptionVersion", "subscriptionVersions", "SV1"),
+  ]);
+  assert.deepEqual((result.json as { addedGroupVersions: unknown }).addedGroupVersions, [
+    { group: "201", version: { id: "GV1", version: 1, state: "PREPARE_FOR_SUBMISSION" }, forSubscriptions: ["601"] },
+  ]);
+});
+
+test("submit adds no group version when the group already has an approved one", async () => {
+  const { api, writes } = ascRoutes({
+    ...SUBMITTABLE,
+    "GET /v1/subscriptions/601/versions": page([one("subscriptionVersions", "SV1", { version: 1 })]),
+    "GET /v1/subscriptions/601?include=group": { data: one("subscriptions", "601", {}, { group: link("subscriptionGroups", "201") }) },
+    "GET /v1/subscriptionGroups/201/versions": page([one("subscriptionGroupVersions", "GV0", { version: 1, state: "APPROVED" })]),
+    [OPEN]: page([]),
+    "POST /v1/reviewSubmissions": { data: one("reviewSubmissions", "RS1") },
+    "POST /v1/reviewSubmissionItems": { data: one("reviewSubmissionItems", "I") },
+    "PATCH /v1/reviewSubmissions/RS1": undefined,
+  });
+  const result = await runCommand(release, { api, words: ["submit", VERSION_ID], flags: { subscription: ["601"] }, json: true });
+  assert.deepEqual(writes().slice(1, -1), [item("appStoreVersion", "appStoreVersions", VERSION_ID), item("subscriptionVersion", "subscriptionVersions", "SV1")]);
+  assert.equal("addedGroupVersions" in (result.json as object), false);
 });
 
 test("submit alone reuses the open submission; a dry run plans every write", async () => {

@@ -4,7 +4,7 @@ import { attribute, linkTo } from "./json-api";
 import { plural } from "./operation";
 import { printAscPlan } from "./print";
 import { createAscSession, type AscSession } from "./session";
-import { selectLatestVersion, KINDS, resolveAscAppId, type ProductKind } from "./targets";
+import { KINDS, resolveAscAppId, resolveSubmitProducts } from "./targets";
 
 interface SubmitInput {
   ascApp: string | undefined;
@@ -55,22 +55,11 @@ export async function createReviewSubmission(session: AscSession, app: string, p
 }
 
 export async function runAscSubmit(ctx: CommandContext<"required">, input: SubmitInput): Promise<void> {
-  const wanted: { kind: ProductKind; id: string }[] = [
-    ...input.group.map((id) => ({ kind: "group" as const, id })),
-    ...input.subscription.map((id) => ({ kind: "subscription" as const, id })),
-    ...input.iap.map((id) => ({ kind: "iap" as const, id })),
-  ];
   if (!input.ascApp) throw new UsageError("Pass --asc-app <id|bundle id>: the App Store app to submit for.");
-  if (wanted.length === 0) throw new UsageError("Say what to submit: --subscription, --group or --iap <id>, each as often as needed.");
+  if (input.group.length + input.subscription.length + input.iap.length === 0) throw new UsageError("Say what to submit: --subscription, --group or --iap <id>, each as often as needed.");
   const session = await createAscSession(ctx, { team: input.team, key: input.key });
   const app = await resolveAscAppId(session, input.ascApp);
-  const items = [];
-  for (const { kind, id } of wanted) {
-    const version = await selectLatestVersion(session, kind, id);
-    if (!version) throw new Error(`The ${KINDS[kind].noun} ${id} has no version to submit.`);
-    items.push({ kind, id, version });
-  }
-
+  const items = await resolveSubmitProducts(session, input);
   const submission = await createReviewSubmission(
     session,
     app,
