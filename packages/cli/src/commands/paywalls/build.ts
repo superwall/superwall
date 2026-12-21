@@ -17,7 +17,7 @@ export const command = defineCommand({
     out: { type: "string", value: "dir", describe: "Directory to write into (default: superwall/.superwall/build)" },
     skipAssetOptimization: {
       type: "boolean",
-      describe: "Ship images and videos as they are, without shrinking the oversized ones first",
+      describe: "Keep original images, videos and fonts without optimizing them",
     },
   },
   examples: [

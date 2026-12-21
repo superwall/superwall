@@ -890,3 +890,35 @@ describe("Rollup warnings from dependencies", () => {
     );
   }, 120_000);
 });
+
+// The fixture is a synthetic two-glyph TrueType face (.notdef and a rectangle).
+it("ships a single WOFF2 copy, retains CSS fallback and only warms the smaller file", async () => {
+  const options = { assetBaseUrl: BASE };
+  const buildFont = () => buildSnapshot(project(), surface("font"), options);
+  const a = await buildFont();
+  const original = byName(a.assets, "box.ttf");
+  const [copy] = a.assets.filter((asset) => asset.mime === "font/woff2");
+  expect(copy).toBeDefined();
+  expect(a.assets).toHaveLength(2);
+  expect(copy!.bytes).toBeLessThan(original.bytes);
+  expect(sha256(copy!.path)).toBe(copy!.sha256);
+  expect(fs.readFileSync(copy!.path).toString("ascii", 0, 4)).toBe("wOF2");
+  expect(a.html).toContain(`${BASE}/${copy!.fileName}`);
+  const css = a.html.match(/<style[^>]*>([^<]*?@font-face[^<]*)<\/style>/)?.[1] ?? "";
+  expect(css.indexOf(copy!.fileName)).toBeGreaterThan(css.indexOf("local("));
+  expect(css.indexOf(original.fileName)).toBeGreaterThan(css.indexOf(copy!.fileName));
+  expect(css).toContain("https://example.com/remote.otf");
+  expect(css).toContain("font-display:swap");
+  expect(css).toContain("truetype");
+  expect(a.html.match(/id="sw-route-assets">([^<]+)/)?.[1]).toBe(
+    JSON.stringify({ index: [], "*": [{ url: `${BASE}/${copy!.fileName}`, as: "font" }] }),
+  );
+  expect((await buildFont()).html).toBe(a.html);
+  const plain = await buildSnapshot(project(), surface("font"), {
+    ...options,
+    optimizeAssets: false,
+  });
+  expect(plain.assets).toHaveLength(1);
+  expect(plain.html).not.toContain(copy!.fileName);
+  expect(plain.html).toContain(original.fileName);
+}, 60000);

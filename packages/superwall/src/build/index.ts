@@ -25,10 +25,11 @@ import {
   type SnapshotAsset,
 } from "./assets";
 import { assertBundlerBuilds, onRollupWarning } from "./bundler";
+import { hostedFonts } from "./fonts";
 import { entrySource, type EntrySourceOptions } from "./entry";
 import { localeCatalogs, missingMessageWarnings } from "./messages";
 import { localNotificationsOf } from "./notifications";
-import { optimizeMedia, type OptimizedAsset } from "./optimize";
+import { optimizeMedia, type MediaReport, type OptimizedAsset } from "./optimize";
 import { prerenderTeleportPages, type TeleportPage } from "./prerender";
 import {
   inlineProductsOf,
@@ -158,12 +159,14 @@ export const buildSnapshot = async (
 
   let collected: CollectedAssets = { assets: [], routes: {}, externalSources: [] };
 
+  const cacheDir = path.join(project.superwallDir, ".superwall/media");
+  const fonts: MediaReport = { optimized: [], warnings: [] };
   const media =
     options.optimizeAssets === false
       ? undefined
       : optimizeMedia({
           root: project.superwallDir,
-          cacheDir: path.join(project.superwallDir, ".superwall/media"),
+          cacheDir,
         });
   const plugins = [
     ...(media === undefined ? [] : [media]),
@@ -215,6 +218,9 @@ export const buildSnapshot = async (
         },
         media?.sourcesOf,
       ),
+      ...(media && assetBaseUrl !== undefined
+        ? [hostedFonts(assetBaseUrl, cacheDir, () => collected, fonts)]
+        : []),
       viteSingleFile({ useRecommendedBuildConfig: false, removeViteModuleLoader: true }),
     ],
     build: {
@@ -236,6 +242,8 @@ export const buildSnapshot = async (
   if (collected.misplaced !== undefined) throw new Error(collected.misplaced);
   const optimized = media?.report() ?? { optimized: [], warnings: [] };
 
+  optimized.optimized.push(...fonts.optimized);
+  optimized.warnings.push(...fonts.warnings);
   const route = teleportOf(config.teleport)?.route;
   const prerendered =
     platform === undefined || route === undefined
