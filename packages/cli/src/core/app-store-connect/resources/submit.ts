@@ -1,6 +1,6 @@
 import { UsageError, type CommandContext } from "@/program/command";
 import { renderValue } from "@/core/main/views";
-import { attribute, linkTo, relatedId } from "./json-api";
+import { attribute, hasLinkage, linkTo, relatedId } from "./json-api";
 import { plural } from "./operation";
 import { printAscPlan } from "./print";
 import { createAscSession, type AscSession } from "./session";
@@ -30,14 +30,20 @@ interface SubmissionView {
 
 const keyOf = (relationship: string, id: string) => `${relationship} ${id}`;
 
-async function listSubmittedItems(session: AscSession, submission: string, items: readonly SubmissionItem[]): Promise<Set<string>> {
-  const relationships = [...new Set(items.map((item) => item.relationship))];
-  const document = await session.list(`/v1/reviewSubmissions/${submission}/items?include=${relationships.join(",")}&limit=200`);
+const ITEM_RELATIONSHIPS = ["appStoreVersion", "subscriptionGroupVersion", "subscriptionVersion", "inAppPurchaseVersion"] as const;
+
+async function listSubmittedItems(session: AscSession, submission: string): Promise<Set<string>> {
+  const document = await session.list(`/v1/reviewSubmissions/${submission}/items?include=${ITEM_RELATIONSHIPS.join(",")}&limit=200`);
   if (!document) throw new Error(`Could not read the items of review submission ${submission}.`);
   const present = new Set<string>();
   for (const resource of document.data) {
     if (attribute(resource, "state") === "REMOVED") continue;
-    for (const relationship of relationships) {
+    if (!ITEM_RELATIONSHIPS.some((relationship) => hasLinkage(resource, relationship))) {
+      throw new Error(
+        `Apple didn't say what item ${resource.id} of review submission ${submission} holds, so nothing was added. Check the submission in App Store Connect, then run this again.`,
+      );
+    }
+    for (const relationship of ITEM_RELATIONSHIPS) {
       const id = relatedId(resource, relationship);
       if (id) present.add(keyOf(relationship, id));
     }
@@ -57,7 +63,7 @@ export async function createReviewSubmission(session: AscSession, app: string, p
       "submission",
     ));
   if (!submission) throw new Error("Apple opened no review submission.");
-  const present = reused ? await listSubmittedItems(session, reused.id, items) : new Set<string>();
+  const present = reused ? await listSubmittedItems(session, reused.id) : new Set<string>();
   const kept = items.filter((item) => present.has(keyOf(item.relationship, item.id)));
   for (const item of items.filter((candidate) => !present.has(keyOf(candidate.relationship, candidate.id)))) {
     await session.send(

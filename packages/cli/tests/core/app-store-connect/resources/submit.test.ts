@@ -9,6 +9,7 @@ afterEach(() => {
   process.exitCode = 0;
 });
 
+const ITEMS = "GET /v1/reviewSubmissions/RS0/items?include=appStoreVersion,subscriptionGroupVersion,subscriptionVersion,inAppPurchaseVersion&limit=200";
 const OPEN = "GET /v1/reviewSubmissions?filter[app]=555&filter[state]=READY_FOR_REVIEW&filter[platform]=IOS&limit=1";
 const VERSIONS = {
   "GET /v1/subscriptionGroups/201/versions": page([one("subscriptionGroupVersions", "GV1", { version: 1, state: "PREPARE_FOR_SUBMISSION" })]),
@@ -65,7 +66,7 @@ test("reuses the app's open submission", async () => {
     ...VERSIONS,
     ...APPROVED_GROUP,
     [OPEN]: page([one("reviewSubmissions", "RS0", { state: "READY_FOR_REVIEW" })]),
-    "GET /v1/reviewSubmissions/RS0/items?include=subscriptionVersion&limit=200": page([]),
+    [ITEMS]: page([]),
     "POST /v1/reviewSubmissionItems": { data: one("reviewSubmissionItems", "I") },
     "PATCH /v1/reviewSubmissions/RS0": undefined,
   });
@@ -199,8 +200,13 @@ test("a retry into the open submission posts only the items it is missing", asyn
   const { api, writes } = ascRoutes({
     ...VERSIONS,
     [OPEN]: page([one("reviewSubmissions", "RS0", { state: "READY_FOR_REVIEW" })]),
-    "GET /v1/reviewSubmissions/RS0/items?include=subscriptionGroupVersion,subscriptionVersion&limit=200": page([
-      one("reviewSubmissionItems", "I1", { state: "READY_FOR_REVIEW" }, { subscriptionVersion: link("subscriptionVersions", "V1") }),
+    [ITEMS]: page([
+      one(
+        "reviewSubmissionItems",
+        "I1",
+        { state: "READY_FOR_REVIEW" },
+        { appStoreVersion: { data: null }, subscriptionGroupVersion: { data: null }, subscriptionVersion: link("subscriptionVersions", "V1"), inAppPurchaseVersion: { data: null } },
+      ),
       one("reviewSubmissionItems", "I0", { state: "REMOVED" }, { subscriptionGroupVersion: link("subscriptionGroupVersions", "GV1") }),
     ]),
     "POST /v1/reviewSubmissionItems": { data: one("reviewSubmissionItems", "I") },
@@ -221,9 +227,8 @@ test("a retry into the open submission posts only the items it is missing", asyn
 });
 
 test("fails when it can't read the open submission's items, and posts nothing", async () => {
-  const read = "GET /v1/reviewSubmissions/RS0/items?include=subscriptionVersion&limit=200";
-  const { api, writes } = ascRoutes({
-    [read]: appleError(read, 500, "UNEXPECTED_ERROR", "An unexpected error occurred on the server side."),
+    const { api, writes } = ascRoutes({
+    [ITEMS]: appleError(ITEMS, 500, "UNEXPECTED_ERROR", "An unexpected error occurred on the server side."),
     ...VERSIONS,
     ...APPROVED_GROUP,
     [OPEN]: page([one("reviewSubmissions", "RS0", { state: "READY_FOR_REVIEW" })]),
@@ -232,5 +237,28 @@ test("fails when it can't read the open submission's items, and posts nothing", 
   const result = await runCommand(submit, { api, flags: { ascApp: "555", subscription: ["601"] } });
   assert.equal(result.said("error").length, 1);
   assert.match(result.said("error")[0] ?? "", /unexpected error/);
+  assert.deepEqual(writes(), []);
+});
+
+test("a retry stops before posting anything when Apple returns an item without its linkage", async () => {
+  const { api, writes } = ascRoutes({
+    ...VERSIONS,
+    ...APPROVED_GROUP,
+    [OPEN]: page([one("reviewSubmissions", "RS0", { state: "READY_FOR_REVIEW" })]),
+    [ITEMS]: page([
+      one(
+        "reviewSubmissionItems",
+        "I1",
+        { state: "READY_FOR_REVIEW" },
+        { subscriptionVersion: { links: { related: "https://api.appstoreconnect.apple.com/v1/reviewSubmissionItems/I1/subscriptionVersion" } } },
+      ),
+    ]),
+    "POST /v1/reviewSubmissionItems": { data: one("reviewSubmissionItems", "I") },
+    "PATCH /v1/reviewSubmissions/RS0": { data: one("reviewSubmissions", "RS0", { state: "WAITING_FOR_REVIEW" }) },
+  });
+  const result = await runCommand(submit, { api, flags: { ascApp: "555", subscription: ["601"] } });
+  assert.deepEqual(result.said("error"), [
+    "Apple didn't say what item I1 of review submission RS0 holds, so nothing was added. Check the submission in App Store Connect, then run this again.",
+  ]);
   assert.deepEqual(writes(), []);
 });
