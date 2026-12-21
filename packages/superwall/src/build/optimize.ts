@@ -190,7 +190,7 @@ const encodeVideo = async (
   }
 };
 
-const writeAtomic = (target: string, data: Buffer): void => {
+export const writeAtomic = (target: string, data: Buffer): void => {
   const pending = temporary(target);
   fs.writeFileSync(pending, data);
   fs.renameSync(pending, target);

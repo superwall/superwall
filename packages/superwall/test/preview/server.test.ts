@@ -69,6 +69,16 @@ describe("the dev server in a folder whose path contains a colon", () => {
     scratch = fs.mkdtempSync(path.join(os.tmpdir(), "superwall-colon-"));
     project = path.join(scratch, ":Documents:Paywalls", "proj");
     fs.cpSync(FIXTURE, project, { recursive: true });
+    // The build tests generate large JPEGs during their own beforeAll.
+    // Preview must also work in isolation, regardless of test file order.
+    const paywalls = path.join(project, "superwall/paywalls");
+    for (const dir of ["oversized/assets", "oversized-stray/components"]) {
+      fs.mkdirSync(path.join(paywalls, dir), { recursive: true });
+      fs.copyFileSync(
+        path.join(paywalls, "localized/assets/pager.en.jpg"),
+        path.join(paywalls, dir, "photo.jpg"),
+      );
+    }
     const modules = path.join(project, "node_modules");
     fs.mkdirSync(modules);
     for (const name of ["react", "react-dom"]) {

@@ -1,0 +1,18 @@
+@font-face {
+  font-family: Box;
+  src:
+    local("Box"),
+    url("../assets/box.ttf") format("truetype");
+  font-display: swap;
+}
+@font-face {
+  font-family: Second;
+  src: url("../assets/box.ttf");
+}
+@font-face {
+  font-family: Remote;
+  src: url("https://example.com/remote.otf");
+}
+h1 {
+  font-family: Box;
+}
