@@ -48,7 +48,16 @@ export interface AsaApp {
   project?: string;
   organizationId?: string;
   connected: boolean;
+  attributionOnly: boolean;
 }
+
+export const asaApiConnected = (app: Application): boolean =>
+  typeof app.apple_search_ads_api_connected === "boolean"
+    ? app.apple_search_ads_api_connected
+    : app.apple_search_ads_configured === true;
+
+export const asaAttributionOnly = (app: Application): boolean =>
+  app.apple_search_ads_configured === true && !asaApiConnected(app);
 
 export const toAsaApp = (project: Project, app: Application): AsaApp => {
   const organizationId = orgIdOf(project);
@@ -57,7 +66,8 @@ export const toAsaApp = (project: Project, app: Application): AsaApp => {
     name: app.name,
     project: project.name,
     ...(organizationId ? { organizationId } : {}),
-    connected: app.apple_search_ads_configured === true,
+    connected: asaApiConnected(app),
+    attributionOnly: asaAttributionOnly(app),
   };
 };
 

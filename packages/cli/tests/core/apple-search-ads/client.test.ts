@@ -1,7 +1,16 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { createSuperwallApi } from "@/core/api/client";
-import { asaProxy, asaUpstreamPath, listAsaApps, pickAsaApp, type AsaApp } from "@/core/apple-search-ads/client";
+import {
+  asaApiConnected,
+  asaAttributionOnly,
+  asaProxy,
+  asaUpstreamPath,
+  listAsaApps,
+  pickAsaApp,
+  toAsaApp,
+  type AsaApp,
+} from "@/core/apple-search-ads/client";
 import type { Session } from "@/core/account/storage";
 import { restoreFetch } from "../../helpers/fetch";
 
@@ -92,15 +101,15 @@ test("listAsaApps flattens iOS apps with their connection state", async () => {
   });
   const apps = await listAsaApps(api);
   assert.deepEqual(apps, [
-    { id: "10", name: "Acme iOS", project: "Acme", connected: true },
-    { id: "13", name: "Acme iOS 2", project: "Acme", connected: false },
+    { id: "10", name: "Acme iOS", project: "Acme", connected: true, attributionOnly: false },
+    { id: "13", name: "Acme iOS 2", project: "Acme", connected: false, attributionOnly: false },
   ]);
 });
 
 test("pickAsaApp resolves the flag, the single connected app, or explains", () => {
   const apps: AsaApp[] = [
-    { id: "10", name: "Acme iOS", connected: true },
-    { id: "13", name: "Other", connected: false },
+    { id: "10", name: "Acme iOS", connected: true, attributionOnly: false },
+    { id: "13", name: "Other", connected: false, attributionOnly: false },
   ];
   assert.equal(pickAsaApp(apps, "13").id, "13");
   assert.equal(pickAsaApp(apps, "Acme iOS").id, "10");
@@ -108,7 +117,7 @@ test("pickAsaApp resolves the flag, the single connected app, or explains", () =
   assert.throws(() => pickAsaApp(apps, "99"), /No iOS app 99/);
   assert.throws(() => pickAsaApp([apps[1]!], undefined), /isn't connected on any app/);
   assert.throws(
-    () => pickAsaApp([apps[0]!, { id: "20", name: "Two", connected: true }], undefined),
+    () => pickAsaApp([apps[0]!, { id: "20", name: "Two", connected: true, attributionOnly: false }], undefined),
     /connected on several apps \(Acme iOS \(10\), Two \(20\)\)/,
   );
 });
@@ -126,13 +135,39 @@ test("asaProxy sends an empty object for a body-less POST and a PUT's body as gi
 test("listAsaApps treats an app without a platform as iOS and keeps its project's organization", async () => {
   record({ data: [{ id: 1, name: "Acme", organization_id: 4, applications: [{ id: 10 }] }] });
   assert.deepEqual(await listAsaApps(api), [
-    { id: "10", name: undefined, project: "Acme", organizationId: "4", connected: false },
+    { id: "10", name: undefined, project: "Acme", organizationId: "4", connected: false, attributionOnly: false },
   ]);
 });
 
 test("pickAsaApp names unnamed apps by id when several are connected", () => {
   assert.throws(
-    () => pickAsaApp([{ id: "10", connected: true }, { id: "20", name: "Two", connected: true }], undefined),
+    () => pickAsaApp([{ id: "10", connected: true, attributionOnly: false }, { id: "20", name: "Two", connected: true, attributionOnly: false }], undefined),
     { message: "Apple Search Ads is connected on several apps (10 (10), Two (20)). Pass --app <id>." },
+  );
+});
+
+test("asaApiConnected trusts the API-connected field and falls back to the configured flag without it", () => {
+  assert.equal(asaApiConnected({ id: 1, apple_search_ads_configured: true, apple_search_ads_api_connected: true }), true);
+  assert.equal(asaApiConnected({ id: 1, apple_search_ads_configured: true, apple_search_ads_api_connected: false }), false);
+  assert.equal(asaApiConnected({ id: 1, apple_search_ads_configured: false, apple_search_ads_api_connected: true }), true);
+  assert.equal(asaApiConnected({ id: 1, apple_search_ads_configured: true }), true);
+  assert.equal(asaApiConnected({ id: 1, apple_search_ads_configured: false }), false);
+  assert.equal(asaApiConnected({ id: 1 }), false);
+});
+
+test("asaAttributionOnly marks a configured app the proxy won't accept", () => {
+  assert.equal(asaAttributionOnly({ id: 1, apple_search_ads_configured: true, apple_search_ads_api_connected: false }), true);
+  assert.equal(asaAttributionOnly({ id: 1, apple_search_ads_configured: true, apple_search_ads_api_connected: true }), false);
+  assert.equal(asaAttributionOnly({ id: 1, apple_search_ads_configured: true }), false);
+  assert.equal(asaAttributionOnly({ id: 1, apple_search_ads_configured: false, apple_search_ads_api_connected: false }), false);
+});
+
+test("toAsaApp counts a Basic-mode app as attribution only, not connected", () => {
+  assert.deepEqual(
+    toAsaApp(
+      { id: 1, name: "Acme", organization_id: 14145 },
+      { id: 28827, name: "Shirts", apple_search_ads_configured: true, apple_search_ads_api_connected: false },
+    ),
+    { id: "28827", name: "Shirts", project: "Acme", organizationId: "14145", connected: false, attributionOnly: true },
   );
 });
