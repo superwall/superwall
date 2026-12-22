@@ -103,7 +103,13 @@ const Row = ({
   );
 };
 
-const AddAttribute = ({ onAdd }: { onAdd: (key: string, value: unknown) => void }) => {
+const AddRow = ({
+  noun,
+  onAdd,
+}: {
+  noun: string;
+  onAdd: (key: string, value: unknown) => void;
+}) => {
   const [key, setKey] = React.useState("");
   const [value, setValue] = React.useState("");
   const name = key.trim();
@@ -119,18 +125,18 @@ const AddAttribute = ({ onAdd }: { onAdd: (key: string, value: unknown) => void 
         setValue("");
       }}
     >
-      <span className="text-xs font-medium text-fg-tertiary">Add attribute</span>
+      <span className="text-xs font-medium text-fg-tertiary">{`Add ${noun}`}</span>
       <div className="flex gap-2">
         <input
           className="sw-input sw-input--sm min-w-0 flex-1"
-          aria-label="New attribute key"
+          aria-label={`New ${noun} key`}
           placeholder="key"
           value={key}
           onChange={(event) => setKey(event.target.value)}
         />
         <input
           className="sw-input sw-input--sm min-w-0 flex-1"
-          aria-label="New attribute value"
+          aria-label={`New ${noun} value`}
           placeholder="value"
           value={value}
           onChange={(event) => setValue(event.target.value)}
@@ -261,20 +267,31 @@ export const VariablesPanel = ({
   const matching = (rows: VariableRow[]) =>
     needle === "" ? rows : rows.filter((row) => row.path.toLowerCase().includes(needle));
   const written = (groups.user ?? []).some((row) => row.origin === "written");
-  const userFooter = needle === "" && (
-    <>
-      <AddAttribute onAdd={(key, value) => update("user", `user.${key}`, value)} />
-      {written && onClearWritten && (
-        <button
-          type="button"
-          className="sw-btn sw-btn--plain self-start text-xs"
-          onClick={onClearWritten}
-        >
-          Clear written
-        </button>
-      )}
-    </>
-  );
+  const footers: Partial<Record<VariableGroup, React.ReactNode>> =
+    needle === ""
+      ? {
+          user: (
+            <>
+              <AddRow
+                noun="attribute"
+                onAdd={(key, value) => update("user", `user.${key}`, value)}
+              />
+              {written && onClearWritten && (
+                <button
+                  type="button"
+                  className="sw-btn sw-btn--plain self-start text-xs"
+                  onClick={onClearWritten}
+                >
+                  Clear written
+                </button>
+              )}
+            </>
+          ),
+          params: (
+            <AddRow noun="param" onAdd={(key, value) => update("params", `params.${key}`, value)} />
+          ),
+        }
+      : {};
   const shown = GROUPS.filter(
     (group) => needle === "" || matching(groups[group.key] ?? []).length > 0,
   );
@@ -310,7 +327,7 @@ export const VariablesPanel = ({
               : (overrides[group.key] as Record<string, unknown> | undefined)?.[leaf(path)]
           }
           onChange={(path, value) => update(group.key, path, value)}
-          footer={group.key === "user" ? userFooter || undefined : undefined}
+          footer={footers[group.key]}
         />
       ))}
     </div>
