@@ -11,7 +11,7 @@ afterEach(() => {
 test("asa keys list reports which apps are connected, as JSON and as rows", async () => {
   const json = await runCommand(asaKeys, { args: { action: "list" }, json: true, api: fakeAsaApi().api });
   assert.deepEqual(json.json, [
-    { id: "5", name: "Acme iOS", project: "Acme", organizationId: "org-1", connected: true },
+    { id: "5", name: "Acme iOS", project: "Acme", organizationId: "org-1", connected: true, attributionOnly: false },
   ]);
   assert.deepEqual(
     json.calls.map((c) => c.method),

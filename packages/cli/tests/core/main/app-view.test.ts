@@ -126,6 +126,15 @@ test("apps get says why Apple could not be asked about the notification URL, or 
   assert.match(unknown, /Search Ads\s+not connected/);
 });
 
+test("apps get shows Search Ads as connected only when the proxy will accept the app", () => {
+  const row = (app: Record<string, unknown>) =>
+    plain(renderApp({ app: { id: 7, platform: "ios", ...app }, project: { id: "282" }, organization: {} }));
+  assert.match(row({ apple_search_ads_configured: true, apple_search_ads_api_connected: true }), /Search Ads\s+✓ connected/);
+  assert.match(row({ apple_search_ads_configured: true, apple_search_ads_api_connected: false }), /Search Ads\s+attribution only/);
+  assert.match(row({ apple_search_ads_configured: false, apple_search_ads_api_connected: false }), /Search Ads\s+not connected/);
+  assert.match(row({ apple_search_ads_configured: true }), /Search Ads\s+✓ connected/);
+});
+
 test("apps get shows an Android app's package name, its state, revenue counted and support details", () => {
   const text = plain(
     renderApp({

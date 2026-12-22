@@ -13,6 +13,7 @@ export interface Application {
   team_id?: string;
   application_icon?: string | null;
   apple_search_ads_configured?: boolean;
+  apple_search_ads_api_connected?: boolean;
 }
 
 export interface Project {

@@ -48,7 +48,18 @@ export interface AsaApp {
   project?: string;
   organizationId?: string;
   connected: boolean;
+  attributionOnly: boolean;
 }
+
+type AsaFlags = { id: string | number; apple_search_ads_configured?: unknown; apple_search_ads_api_connected?: unknown };
+
+export const asaApiConnected = (app: AsaFlags): boolean =>
+  typeof app.apple_search_ads_api_connected === "boolean"
+    ? app.apple_search_ads_api_connected
+    : app.apple_search_ads_configured === true;
+
+export const asaAttributionOnly = (app: AsaFlags): boolean =>
+  app.apple_search_ads_configured === true && !asaApiConnected(app);
 
 export const toAsaApp = (project: Project, app: Application): AsaApp => {
   const organizationId = orgIdOf(project);
@@ -57,7 +68,8 @@ export const toAsaApp = (project: Project, app: Application): AsaApp => {
     name: app.name,
     project: project.name,
     ...(organizationId ? { organizationId } : {}),
-    connected: app.apple_search_ads_configured === true,
+    connected: asaApiConnected(app),
+    attributionOnly: asaAttributionOnly(app),
   };
 };
 
@@ -80,8 +92,12 @@ export function pickAsaApp(apps: AsaApp[], flag: string | undefined): AsaApp {
   const [only] = connected;
   if (connected.length === 1 && only) return only;
   if (connected.length === 0) {
+    const attribution = apps.filter((a) => a.attributionOnly).map((a) => `${a.name ?? a.id} (${a.id})`);
+    const why = attribution.length
+      ? ` ${attribution.join(", ")} ${attribution.length === 1 ? "has" : "have"} attribution only, without a complete Apple Ads API key; API calls need Advanced mode with the Client ID, Team ID and Key ID saved.`
+      : "";
     throw new Error(
-      "Apple Search Ads isn't connected on any app. Connect it in the dashboard (app → Integrations → Apple Search Ads → Advanced), or pass --app <id>.",
+      `Apple Search Ads isn't connected on any app.${why} Connect it in the dashboard (app → Integrations → Apple Search Ads → Advanced), or pass --app <id>.`,
     );
   }
   const names = connected.map((a) => `${a.name ?? a.id} (${a.id})`).join(", ");
