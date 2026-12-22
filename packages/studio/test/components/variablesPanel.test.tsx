@@ -182,3 +182,63 @@ describe("the User group", () => {
     expect(screen.queryByText("Nothing here for this paywall.")).toBeNull();
   });
 });
+
+describe("the Params group", () => {
+  const params = { params: [{ path: "params.event_name", value: "campaign_trigger" }] };
+  const openParams = () => fireEvent.click(screen.getByRole("button", { name: /^Params/ }));
+
+  it("adds a param with a typed value, and only once the key is named", () => {
+    const onChange = vi.fn();
+    render(<VariablesPanel overrides={{ params: { a: 1 } }} groups={params} onChange={onChange} />);
+    openParams();
+    const add = screen.getByRole("button", { name: "Add" }) as HTMLButtonElement;
+    const key = screen.getByRole("textbox", { name: "New param key" }) as HTMLInputElement;
+    const value = screen.getByRole("textbox", { name: "New param value" });
+    expect(screen.getByText("Add param")).toBeTruthy();
+    expect(add.disabled).toBe(true);
+
+    for (const [typed, sent] of [
+      ["3", 3],
+      ["true", true],
+      ["pro", "pro"],
+    ] as const) {
+      fireEvent.change(key, { target: { value: " needed " } });
+      fireEvent.change(value, { target: { value: typed } });
+      fireEvent.click(add);
+      expect(onChange).toHaveBeenLastCalledWith({ params: { a: 1, needed: sent } });
+      expect(key.value).toBe("");
+    }
+  });
+
+  it("keeps an added param while its value is emptied, and Reset removes it", () => {
+    const onChange = vi.fn();
+    render(
+      <VariablesPanel
+        overrides={{ params: { item: "sword" } }}
+        groups={{ params: [{ path: "params.item", value: undefined, origin: "added" }] }}
+        onChange={onChange}
+      />,
+    );
+    openParams();
+    expect(screen.getByText("Added here")).toBeTruthy();
+    fireEvent.change(screen.getByRole("textbox", { name: "params.item" }), {
+      target: { value: "" },
+    });
+    expect(onChange).toHaveBeenLastCalledWith({ params: { item: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Reset params.item" }));
+    expect(onChange).toHaveBeenLastCalledWith({ params: {} });
+  });
+
+  it("offers Add param with no params at all, and hides it while searching", () => {
+    const { rerender } = render(<VariablesPanel overrides={{}} groups={{}} onChange={() => {}} />);
+    openParams();
+    expect(screen.getByRole("textbox", { name: "New param key" })).toBeTruthy();
+
+    rerender(<VariablesPanel overrides={{}} groups={params} onChange={() => {}} />);
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search variables" }), {
+      target: { value: "event" },
+    });
+    expect(screen.getByRole("textbox", { name: "params.event_name" })).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: "New param key" })).toBeNull();
+  });
+});
