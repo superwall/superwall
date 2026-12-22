@@ -162,7 +162,7 @@ test("asaAttributionOnly marks a configured app the proxy won't accept", () => {
   assert.equal(asaAttributionOnly({ id: 1, apple_search_ads_configured: false, apple_search_ads_api_connected: false }), false);
 });
 
-test("toAsaApp counts a Basic-mode app as attribution only, not connected", () => {
+test("toAsaApp counts a configured app without a complete API key as attribution only, not connected", () => {
   assert.deepEqual(
     toAsaApp(
       { id: 1, name: "Acme", organization_id: 14145 },
@@ -172,7 +172,7 @@ test("toAsaApp counts a Basic-mode app as attribution only, not connected", () =
   );
 });
 
-test("pickAsaApp names Basic-mode apps when none is connected and says what they need", () => {
+test("pickAsaApp names attribution-only apps without claiming their mode, and says what they need", () => {
   assert.throws(
     () =>
       pickAsaApp(
@@ -185,8 +185,8 @@ test("pickAsaApp names Basic-mode apps when none is connected and says what they
       ),
     {
       message:
-        "Apple Search Ads isn't connected on any app. Shirts (28827), 37831 (37831) are in Basic mode (attribution only); API calls need Advanced mode with a saved Apple Ads API key. Connect it in the dashboard (app → Integrations → Apple Search Ads → Advanced), or pass --app <id>.",
+        "Apple Search Ads isn't connected on any app. Shirts (28827), 37831 (37831) have attribution only, without a complete Apple Ads API key; API calls need Advanced mode with the Client ID, Team ID and Key ID saved. Connect it in the dashboard (app → Integrations → Apple Search Ads → Advanced), or pass --app <id>.",
     },
   );
-  assert.throws(() => pickAsaApp([{ id: "28827", name: "Shirts", connected: false, attributionOnly: true }], undefined), /Shirts \(28827\) is in Basic mode/);
+  assert.throws(() => pickAsaApp([{ id: "28827", name: "Shirts", connected: false, attributionOnly: true }], undefined), /Shirts \(28827\) has attribution only, without a complete Apple Ads API key/);
 });

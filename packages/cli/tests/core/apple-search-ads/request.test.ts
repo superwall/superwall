@@ -184,7 +184,7 @@ test("asa keys says how to connect when no app is connected, and counts apps in 
   assert.deepEqual(listed.said("info"), ["`A`  connected  5", "`6`  not connected  6"]);
 });
 
-test("asa keys lists Basic-mode apps as attribution only, not connected", async () => {
+test("asa keys lists configured apps without a complete API key as attribution only, not connected", async () => {
   useHome();
   const fake = fakeAsaApi();
   const basicOnly = {
