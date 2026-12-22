@@ -15,7 +15,7 @@ import {
 import type { SuperwallApi } from "@/core/api/client";
 import { appNotFound, findApplication, findProject, projectNotAnApp } from "@/core/api/lookup";
 import { orgIdOf } from "@/core/api/orgs";
-import { platformLabel, type Application, type Row } from "@/core/api/resources";
+import { platformLabel, type Row } from "@/core/api/resources";
 import { asaApiConnected, asaAttributionOnly } from "@/core/apple-search-ads/client";
 import { describeNotificationUrl } from "@/core/app-store-connect/notification-url";
 import { apiCall } from "@/ui/spinner";
@@ -97,7 +97,7 @@ async function findAppView(ctx: CommandContext<"required">, ref: string | undefi
 
 const ok = (text: string) => `${pc.green("✓")} ${text}`;
 
-const searchAdsLine = (app: Application): string =>
+const searchAdsLine = (app: App): string =>
   asaApiConnected(app) ? ok("connected") : pc.dim(asaAttributionOnly(app) ? "attribution only" : "not connected");
 const missing = (text: string, fix?: string) =>
   `${pc.red("✗")} ${text}${fix ? `   ${pc.dim(fix)}` : ""}`;
@@ -183,7 +183,7 @@ export function renderApp(view: AppView): string {
         ["In-App Purchase key", keyLine(view.integrations?.in_app_purchase_configuration, fix)],
         ["Notification URL", notificationLine(view, fix)],
         ["Superwall's URL", view.notification_url ? pc.dim(view.notification_url) : ""],
-        ["Search Ads", searchAdsLine(app as unknown as Application)],
+        ["Search Ads", searchAdsLine(app)],
       ]),
     );
   }

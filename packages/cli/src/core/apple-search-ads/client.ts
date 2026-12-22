@@ -51,12 +51,14 @@ export interface AsaApp {
   attributionOnly: boolean;
 }
 
-export const asaApiConnected = (app: Application): boolean =>
+type AsaFlags = { id: string | number; apple_search_ads_configured?: unknown; apple_search_ads_api_connected?: unknown };
+
+export const asaApiConnected = (app: AsaFlags): boolean =>
   typeof app.apple_search_ads_api_connected === "boolean"
     ? app.apple_search_ads_api_connected
     : app.apple_search_ads_configured === true;
 
-export const asaAttributionOnly = (app: Application): boolean =>
+export const asaAttributionOnly = (app: AsaFlags): boolean =>
   app.apple_search_ads_configured === true && !asaApiConnected(app);
 
 export const toAsaApp = (project: Project, app: Application): AsaApp => {
