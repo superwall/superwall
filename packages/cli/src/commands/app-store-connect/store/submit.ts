@@ -7,7 +7,9 @@ export const command = defineCommand({
   summary: "Submit subscriptions, groups and in-app purchases for App Review",
   details: `Adds the latest version of each to the app's open review submission, or a new one,
 then submits it. Apple reviews a first subscription or in-app purchase together with
-an app version.
+an app version. A subscription whose group has no approved version brings the group's
+latest version along. Run it again after a failed submit: items already in the open
+submission are kept.
 
 Starts Apple review for products/groups and submits the review submission. This is an outbound workflow transition, not only creation of a local draft.`,
   flags: {

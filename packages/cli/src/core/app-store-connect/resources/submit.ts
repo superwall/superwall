@@ -1,10 +1,10 @@
 import { UsageError, type CommandContext } from "@/program/command";
 import { renderValue } from "@/core/main/views";
-import { attribute, linkTo } from "./json-api";
+import { attribute, hasLinkage, linkTo, relatedId } from "./json-api";
 import { plural } from "./operation";
 import { printAscPlan } from "./print";
 import { createAscSession, type AscSession } from "./session";
-import { selectLatestVersion, KINDS, resolveAscAppId, type ProductKind } from "./targets";
+import { KINDS, resolveAscAppId, resolveSubmitProducts } from "./targets";
 
 interface SubmitInput {
   ascApp: string | undefined;
@@ -25,6 +25,30 @@ interface SubmissionView {
   id: string;
   state?: string;
   reused: boolean;
+  kept?: SubmissionItem[];
+}
+
+const keyOf = (relationship: string, id: string) => `${relationship} ${id}`;
+
+const ITEM_RELATIONSHIPS = ["appStoreVersion", "subscriptionGroupVersion", "subscriptionVersion", "inAppPurchaseVersion"] as const;
+
+async function listSubmittedItems(session: AscSession, submission: string): Promise<Set<string>> {
+  const document = await session.list(`/v1/reviewSubmissions/${submission}/items?include=${ITEM_RELATIONSHIPS.join(",")}&limit=200`);
+  if (!document) throw new Error(`Could not read the items of review submission ${submission}.`);
+  const present = new Set<string>();
+  for (const resource of document.data) {
+    if (attribute(resource, "state") === "REMOVED") continue;
+    if (!ITEM_RELATIONSHIPS.some((relationship) => hasLinkage(resource, relationship))) {
+      throw new Error(
+        `Apple didn't say what item ${resource.id} of review submission ${submission} holds, so nothing was added. Check the submission in App Store Connect, then run this again.`,
+      );
+    }
+    for (const relationship of ITEM_RELATIONSHIPS) {
+      const id = relatedId(resource, relationship);
+      if (id) present.add(keyOf(relationship, id));
+    }
+  }
+  return present;
 }
 
 export async function createReviewSubmission(session: AscSession, app: string, platform: string, items: readonly SubmissionItem[]): Promise<SubmissionView> {
@@ -39,7 +63,9 @@ export async function createReviewSubmission(session: AscSession, app: string, p
       "submission",
     ));
   if (!submission) throw new Error("Apple opened no review submission.");
-  for (const item of items) {
+  const present = reused ? await listSubmittedItems(session, reused.id) : new Set<string>();
+  const kept = items.filter((item) => present.has(keyOf(item.relationship, item.id)));
+  for (const item of items.filter((candidate) => !present.has(keyOf(candidate.relationship, candidate.id)))) {
     await session.send(
       "post",
       "/v1/reviewSubmissionItems",
@@ -51,26 +77,15 @@ export async function createReviewSubmission(session: AscSession, app: string, p
     data: { type: "reviewSubmissions", id: submission.id, attributes: { submitted: true } },
   });
   const state = submitted ? attribute(submitted, "state") : undefined;
-  return { id: submission.id, ...(state ? { state } : {}), reused: reused !== undefined };
+  return { id: submission.id, ...(state ? { state } : {}), reused: reused !== undefined, ...(kept.length ? { kept } : {}) };
 }
 
 export async function runAscSubmit(ctx: CommandContext<"required">, input: SubmitInput): Promise<void> {
-  const wanted: { kind: ProductKind; id: string }[] = [
-    ...input.group.map((id) => ({ kind: "group" as const, id })),
-    ...input.subscription.map((id) => ({ kind: "subscription" as const, id })),
-    ...input.iap.map((id) => ({ kind: "iap" as const, id })),
-  ];
   if (!input.ascApp) throw new UsageError("Pass --asc-app <id|bundle id>: the App Store app to submit for.");
-  if (wanted.length === 0) throw new UsageError("Say what to submit: --subscription, --group or --iap <id>, each as often as needed.");
+  if (input.group.length + input.subscription.length + input.iap.length === 0) throw new UsageError("Say what to submit: --subscription, --group or --iap <id>, each as often as needed.");
   const session = await createAscSession(ctx, { team: input.team, key: input.key });
   const app = await resolveAscAppId(session, input.ascApp);
-  const items = [];
-  for (const { kind, id } of wanted) {
-    const version = await selectLatestVersion(session, kind, id);
-    if (!version) throw new Error(`The ${KINDS[kind].noun} ${id} has no version to submit.`);
-    items.push({ kind, id, version });
-  }
-
+  const items = await resolveSubmitProducts(session, input);
   const submission = await createReviewSubmission(
     session,
     app,
