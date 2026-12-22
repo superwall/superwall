@@ -373,6 +373,50 @@ describe("SurfaceEditor hosting a published paywall", () => {
     expect(JSON.stringify(variables)).not.toContain("onboarding_focus");
   });
 
+  it("sends a param added in the panel, keeps it across a reload, and Reset removes it", () => {
+    renderEditor(<SurfaceEditor source={source} surface={live} samples={{}} />);
+    const host = hostOf(preview());
+    host.ping();
+    fireEvent.click(screen.getByRole("button", { name: /^Variables/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Params/ }));
+
+    const add = (key: string, value: string) => {
+      fireEvent.change(screen.getByRole("textbox", { name: "New param key" }), {
+        target: { value: key },
+      });
+      fireEvent.change(screen.getByRole("textbox", { name: "New param value" }), {
+        target: { value },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    };
+
+    add("needed", "3");
+    expect(screen.getByText("Added here")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Params\s*1 set/ })).toBeTruthy();
+    expect(host.sent().at(-1)?.[0]).toMatchObject({
+      event_name: "template_variables",
+      variables: { params: { needed: 3, event_name: "campaign_trigger" } },
+    });
+
+    add("event_name", "level_up");
+    expect(screen.getAllByRole("textbox", { name: "params.event_name" })).toHaveLength(1);
+    expect(screen.getAllByText("Added here")).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Reload preview" }));
+    const again = hostOf(preview());
+    again.ping();
+    expect(again.sent()[0]?.[0]).toMatchObject({
+      variables: { params: { needed: 3, event_name: "level_up" } },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Reset params.needed" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reset params.event_name" }));
+    expect(screen.queryByRole("textbox", { name: "params.needed" })).toBeNull();
+    const [latest] = again.sent().at(-1) ?? [];
+    expect(latest).toMatchObject({ variables: { params: { event_name: "campaign_trigger" } } });
+    expect(JSON.stringify(latest)).not.toContain("needed");
+  });
+
   it("lists only the locales the host knows", () => {
     renderEditor(<SurfaceEditor source={source} surface={live} samples={{}} />);
     expect(screen.queryByLabelText("Locale")).toBeNull();

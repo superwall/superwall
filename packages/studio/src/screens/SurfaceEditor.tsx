@@ -670,6 +670,7 @@ export const SurfaceEditor = ({
         .toSorted((a, b) => a.path.localeCompare(b.path));
 
     const seeded: HostVariables = { ...defaults.user, ...source.samples?.user, ...samples.user };
+    const params: HostVariables = { ...defaults.params, ...source.samples?.params };
 
     return {
       user: rows("user", { ...seeded, ...edited.user, ...written }).map(({ path }): VariableRow => {
@@ -695,7 +696,12 @@ export const SurfaceEditor = ({
           options: PAYMENT_DOMAIN_OPTIONS,
         },
       ],
-      params: rows("params", { ...defaults.params, ...source.samples?.params }),
+      params: rows("params", { ...edited.params, ...params }).map(
+        (row): VariableRow =>
+          row.path.slice("params.".length) in params
+            ? row
+            : { path: row.path, value: undefined, origin: "added" },
+      ),
       products: Object.entries(surface.products ?? {}).flatMap(([reference, identifier]) =>
         rows(`products.${reference}`, samples.products?.[identifier]),
       ),
@@ -706,6 +712,7 @@ export const SurfaceEditor = ({
     samples,
     written,
     edited.user,
+    edited.params,
     frameDevice,
     surface.products,
     sheetPlatform,

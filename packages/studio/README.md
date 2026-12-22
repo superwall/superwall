@@ -197,7 +197,9 @@ version? }, onStep)` performs one and streams its steps, `status(surface)`
   controls for the User, Device, Params and Products groups the SDK reports.
   The User group also lists the attributes the paywall wrote (marked
   "Written by the paywall", with **Clear written** to start over) and takes
-  any new key through its **Add attribute** row.
+  any new key through its **Add attribute** row. Params takes new keys the same
+  way through **Add param**, for the custom params the app passes at the
+  placement.
   Override changes hot-swap: the next frame loads hidden and crossfades, so
   nothing ever flashes white. Shipping happens here too: an action menu runs
   Push, Publish and Promote beside a picker of the pushed versions, reading
