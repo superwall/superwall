@@ -111,8 +111,11 @@ const attempted = (checkout: CustomCheckout) => {
  * - `abandon(checkout)` reports that the buyer gave up.
  * - `openCheckoutUrl(checkout)` sends the browser to the store's checkout page instead.
  *
- * Outside a teleport page, `usePurchase().purchase()` also sells a store that only has a
- * checkout page.
+ * For a store that only has a checkout page, `usePurchase().purchase()` asks for the checkout
+ * and sends the browser there, on a teleport page too. There, it needs a product that only
+ * custom stores sell and that has a price in the dashboard. A product an app store also sells
+ * can't be bought with `purchase()` on a teleport page: no checkout opens and the promise never
+ * settles. This hook sells it.
  */
 export const useCustomCheckout = () => {
   const session = useSuperwallSession();
