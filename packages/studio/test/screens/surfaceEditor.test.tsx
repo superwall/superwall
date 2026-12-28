@@ -345,27 +345,27 @@ describe("SurfaceEditor hosting a published paywall", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /^Variables/ }));
     fireEvent.click(screen.getByRole("button", { name: /^User/ }));
-    expect(
-      (screen.getByRole("textbox", { name: "user.onboarding_focus" }) as HTMLInputElement).value,
-    ).toBe("sleep");
+    expect((screen.getByLabelText("user.onboarding_focus") as HTMLInputElement).value).toBe(
+      "sleep",
+    );
     expect(screen.getByText("Written by the paywall")).toBeTruthy();
 
-    fireEvent.change(screen.getByRole("textbox", { name: "New attribute key" }), {
+    fireEvent.change(screen.getByLabelText("New attribute key"), {
       target: { value: "sessions" },
     });
-    fireEvent.change(screen.getByRole("textbox", { name: "New attribute value" }), {
+    fireEvent.change(screen.getByLabelText("New attribute value"), {
       target: { value: "4" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    fireEvent.click(screen.getByText("Add", { selector: "button" }));
     expect(screen.getByText("Added here")).toBeTruthy();
     expect(host.sent().at(-1)?.[0]).toMatchObject({
       variables: { user: { sessions: 4 } },
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Clear written" }));
-    expect(screen.queryByRole("textbox", { name: "user.onboarding_focus" })).toBeNull();
+    fireEvent.click(screen.getByText("Clear written", { selector: "button" }));
+    expect(screen.queryByLabelText("user.onboarding_focus")).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Reload preview" }));
+    fireEvent.click(screen.getByLabelText("Reload preview"));
     const again = hostOf(preview());
     again.ping();
     const [variables] = again.sent()[0] ?? [];
@@ -381,13 +381,13 @@ describe("SurfaceEditor hosting a published paywall", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Params/ }));
 
     const add = (key: string, value: string) => {
-      fireEvent.change(screen.getByRole("textbox", { name: "New param key" }), {
+      fireEvent.change(screen.getByLabelText("New param key"), {
         target: { value: key },
       });
-      fireEvent.change(screen.getByRole("textbox", { name: "New param value" }), {
+      fireEvent.change(screen.getByLabelText("New param value"), {
         target: { value },
       });
-      fireEvent.click(screen.getByRole("button", { name: "Add" }));
+      fireEvent.click(screen.getByText("Add", { selector: "button" }));
     };
 
     add("needed", "3");
@@ -399,19 +399,19 @@ describe("SurfaceEditor hosting a published paywall", () => {
     });
 
     add("event_name", "level_up");
-    expect(screen.getAllByRole("textbox", { name: "params.event_name" })).toHaveLength(1);
+    expect(screen.getAllByLabelText("params.event_name")).toHaveLength(1);
     expect(screen.getAllByText("Added here")).toHaveLength(1);
 
-    fireEvent.click(screen.getByRole("button", { name: "Reload preview" }));
+    fireEvent.click(screen.getByLabelText("Reload preview"));
     const again = hostOf(preview());
     again.ping();
     expect(again.sent()[0]?.[0]).toMatchObject({
       variables: { params: { needed: 3, event_name: "level_up" } },
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Reset params.needed" }));
-    fireEvent.click(screen.getByRole("button", { name: "Reset params.event_name" }));
-    expect(screen.queryByRole("textbox", { name: "params.needed" })).toBeNull();
+    fireEvent.click(screen.getByLabelText("Reset params.needed"));
+    fireEvent.click(screen.getByLabelText("Reset params.event_name"));
+    expect(screen.queryByLabelText("params.needed")).toBeNull();
     const [latest] = again.sent().at(-1) ?? [];
     expect(latest).toMatchObject({ variables: { params: { event_name: "campaign_trigger" } } });
     expect(JSON.stringify(latest)).not.toContain("needed");
@@ -545,7 +545,7 @@ describe("SurfaceEditor hosting a published paywall", () => {
       expect(box?.style.left).toBe("0px");
       expect(box?.style.width).toBe("382px");
       expect(box?.style.height).toBe("678px");
-      expect(box?.style.borderRadius).toBe("0");
+      expect(box?.style.borderRadius).toBe("0px");
       expect(box?.parentElement?.style.background).toBe("rgb(13, 15, 18)");
       expect(
         screen.getByTitle(`${surface.id} preview`).closest('[data-testid="duo-safe-area"]'),

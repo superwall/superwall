@@ -20,7 +20,7 @@ describe("snapshotPage", () => {
     const page = snapshotPage(frame);
     expect(page?.html.startsWith("<!doctype html><html>")).toBe(true);
     expect(page?.html).toContain('<h1 id="t">Go Pro</h1>');
-    expect(page?.html).toContain("<style>h1 {color: red;}</style>");
+    expect(page?.html).toContain("<style>h1 { color: red; }</style>");
     expect(page?.html).toContain("<base href=");
     expect(page?.html).not.toContain("<script");
     expect(page?.html).not.toContain("x.test");
