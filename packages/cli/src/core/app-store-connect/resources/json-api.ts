@@ -61,6 +61,11 @@ function linkageOf(resource: AscResource, name: string): unknown {
   return isRecord(relationship) ? relationship.data : undefined;
 }
 
+export function hasLinkage(resource: AscResource, name: string): boolean {
+  const relationship = resource.relationships[name];
+  return isRecord(relationship) && "data" in relationship;
+}
+
 export function relatedId(resource: AscResource, name: string): string | undefined {
   const data = linkageOf(resource, name);
   return isRecord(data) && typeof data.id === "string" ? data.id : undefined;

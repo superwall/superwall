@@ -2,7 +2,7 @@ import { attribute, compact, linkTo, relatedId, type AscResource } from "./json-
 import { argOf, listOf, type AscInput, type AscOutput } from "./operation";
 import { assertConfirmed, type AscSession } from "./session";
 import { createReviewSubmission, type SubmissionItem } from "./submit";
-import { KINDS, selectLatestVersion, type ProductKind } from "./targets";
+import { KINDS, resolveSubmitProducts } from "./targets";
 import {
   buildOf,
   findVersion,
@@ -35,20 +35,15 @@ export async function runReleaseSubmit(session: AscSession, input: AscInput): Pr
   if (!buildOf(document, version)) {
     throw new Error(`Version ${nameOf(row)} has no build. Attach one first: asc builds attach <build> ${id}.`);
   }
-  const products: { kind: ProductKind; id: string }[] = [
-    ...listOf(input, "group").map((product) => ({ kind: "group" as const, id: product })),
-    ...listOf(input, "subscription").map((product) => ({ kind: "subscription" as const, id: product })),
-    ...listOf(input, "iap").map((product) => ({ kind: "iap" as const, id: product })),
+  const products = await resolveSubmitProducts(session, { group: listOf(input, "group"), subscription: listOf(input, "subscription"), iap: listOf(input, "iap") });
+  const items: SubmissionItem[] = [
+    { relationship: "appStoreVersion", type: "appStoreVersions", id },
+    ...products.map((product) => ({ relationship: KINDS[product.kind].submitItem, type: KINDS[product.kind].versionType, id: product.version.id })),
   ];
-  const items: SubmissionItem[] = [{ relationship: "appStoreVersion", type: "appStoreVersions", id }];
-  for (const product of products) {
-    const latest = await selectLatestVersion(session, product.kind, product.id);
-    if (!latest) throw new Error(`The ${KINDS[product.kind].noun} ${product.id} has no version to submit.`);
-    items.push({ relationship: KINDS[product.kind].submitItem, type: KINDS[product.kind].versionType, id: latest.id });
-  }
+  const addedGroupVersions = products.flatMap((product) => (product.forSubscriptions ? [{ group: product.id, version: product.version, forSubscriptions: product.forSubscriptions }] : []));
   const submission = await createReviewSubmission(session, appOf(version), row.platform ?? "IOS", items);
   const extra = products.length ? ` with ${products.length} in-app product${products.length === 1 ? "" : "s"}` : "";
-  return { value: { reviewSubmission: submission, appStoreVersion: row, items }, heading: `Submitted version ${nameOf(row)}${extra} for review` };
+  return { value: { reviewSubmission: submission, appStoreVersion: row, items, ...(addedGroupVersions.length ? { addedGroupVersions } : {}) }, heading: `Submitted version ${nameOf(row)}${extra} for review` };
 }
 
 export async function runReleaseRelease(session: AscSession, input: AscInput): Promise<AscOutput> {

@@ -1,5 +1,5 @@
 import { UsageError } from "@/program/command";
-import { attribute, linkTo, numberAttribute, type AscResource } from "./json-api";
+import { attribute, linkTo, numberAttribute, relatedId, type AscResource } from "./json-api";
 import { textOf, type AscFlag, type AscInput } from "./operation";
 import { isPlaceholder, placeholder, type AscSession } from "./session";
 
@@ -119,14 +119,81 @@ function viewOfVersion(resource: AscResource): VersionView {
   return { id: resource.id, version: numberAttribute(resource, "version"), state: attribute(resource, "state") };
 }
 
+function latestOf(versions: readonly VersionView[]): VersionView | undefined {
+  return [...versions].sort((a, b) => (b.version ?? 0) - (a.version ?? 0))[0];
+}
+
 export async function selectLatestVersion(session: AscSession, kind: ProductKind, id: string): Promise<VersionView | undefined> {
   if (isPlaceholder(id)) {
     await session.get(KINDS[kind].versions(id));
     return { id: placeholder("version") };
   }
   const document = await session.list(KINDS[kind].versions(id));
+  return latestOf((document?.data ?? []).map(viewOfVersion));
+}
+
+export interface SubmitProduct {
+  kind: ProductKind;
+  id: string;
+  version: VersionView;
+  forSubscriptions?: string[];
+}
+
+export interface SubmitWanted {
+  group: readonly string[];
+  subscription: readonly string[];
+  iap: readonly string[];
+}
+
+async function requireLatestVersion(session: AscSession, kind: ProductKind, id: string): Promise<SubmitProduct> {
+  const version = await selectLatestVersion(session, kind, id);
+  if (!version) throw new Error(`The ${KINDS[kind].noun} ${id} has no version to submit.`);
+  return { kind, id, version };
+}
+
+async function groupOfSubscription(session: AscSession, id: string): Promise<string> {
+  const subscription = (await session.get(`/v1/subscriptions/${id}?include=group`))?.one;
+  if (!subscription) throw new Error(`No subscription ${id}.`);
+  const group = relatedId(subscription, "group");
+  if (!group) throw new Error(`Apple named no subscription group for subscription ${id}.`);
+  return group;
+}
+
+async function selectGroupVersionToSubmit(session: AscSession, group: string, subscriptions: readonly string[]): Promise<VersionView | undefined> {
+  const document = await session.list(KINDS.group.versions(group));
   const versions = (document?.data ?? []).map(viewOfVersion);
-  return versions.sort((a, b) => (b.version ?? 0) - (a.version ?? 0))[0];
+  if (versions.some((version) => version.state === "APPROVED")) return undefined;
+  const latest = latestOf(versions);
+  const owner = `Subscription group ${group} (of ${subscriptions.length === 1 ? "subscription" : "subscriptions"} ${subscriptions.join(", ")})`;
+  if (!latest) {
+    throw new Error(`${owner} has no approved version and no version to submit. Add its localization first: asc localizations add --group ${group} --locale en-US --name <name>.`);
+  }
+  if (!EDITABLE.has(latest.state ?? "")) {
+    throw new Error(`${owner} has no approved version, and its latest version ${latest.id} is ${latest.state ?? "in an unknown state"}, so it can't be submitted now.`);
+  }
+  return latest;
+}
+
+export async function resolveSubmitProducts(session: AscSession, wanted: SubmitWanted): Promise<SubmitProduct[]> {
+  const groups: SubmitProduct[] = [];
+  for (const id of wanted.group) groups.push(await requireLatestVersion(session, "group", id));
+  const subscriptions: SubmitProduct[] = [];
+  for (const id of wanted.subscription) subscriptions.push(await requireLatestVersion(session, "subscription", id));
+  const iaps: SubmitProduct[] = [];
+  for (const id of wanted.iap) iaps.push(await requireLatestVersion(session, "iap", id));
+
+  const needed = new Map<string, string[]>();
+  for (const id of new Set(wanted.subscription)) {
+    if (isPlaceholder(id)) continue;
+    const group = await groupOfSubscription(session, id);
+    if (wanted.group.includes(group)) continue;
+    needed.set(group, [...(needed.get(group) ?? []), id]);
+  }
+  for (const [group, owners] of needed) {
+    const version = await selectGroupVersionToSubmit(session, group, owners);
+    if (version) groups.push({ kind: "group", id: group, version, forSubscriptions: owners });
+  }
+  return [...groups, ...subscriptions, ...iaps];
 }
 
 export async function resolveDraftVersion(session: AscSession, kind: ProductKind, id: string): Promise<string> {
