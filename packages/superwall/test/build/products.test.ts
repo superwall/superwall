@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { parseAst } from "vite";
 import {
   inlineProductsOf,
+  pageProductIdsOf,
   resolveBillingPlans,
   resolveProductIds,
   rewriteConfigProducts,
@@ -156,6 +157,33 @@ describe("inlineProductsOf", () => {
     ).toEqual({});
     // Without the stores (an older CLI), nothing but Stripe is baked.
     expect(inlineProductsOf(products, catalogue)).toEqual({});
+  });
+});
+
+describe("pageProductIdsOf", () => {
+  const products = {
+    custom: "acme_monthly",
+    shared: "both",
+    store: "pro_year",
+    stripe: "live:price_1:no-trial",
+    unlisted: "unlisted",
+    unknown: "constructor",
+  };
+
+  it("prefixes only the products a custom store alone sells", () => {
+    expect(
+      pageProductIdsOf(products, {
+        acme_monthly: ["custom"],
+        both: ["custom", "app-store"],
+        pro_year: ["app-store"],
+        "live:price_1:no-trial": ["stripe"],
+        unlisted: [],
+      }),
+    ).toEqual({ ...products, custom: "custom|acme_monthly" });
+  });
+
+  it("changes nothing without the stores", () => {
+    expect(pageProductIdsOf(products, undefined)).toEqual(products);
   });
 });
 

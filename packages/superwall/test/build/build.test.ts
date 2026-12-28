@@ -616,6 +616,36 @@ describe("the snapshot's own config carries only its platform's ids", () => {
   }, 120_000);
 });
 
+describe("a product only a custom store sells", () => {
+  const build = (id: string, product: string, stores: string[]) =>
+    buildSnapshot(project(), surface(id), {
+      platform: "ios",
+      catalogue: { [product]: { price: "$9.99", trialPeriodDays: 7 } },
+      stores: { [product]: stores },
+    });
+
+  it("reaches the page under the id the SDK gives it, and push under its own", async () => {
+    const built = await build("demo", "demo_monthly", ["custom"]);
+    expect(built.html.match(/products:\{primary:"custom\|demo_monthly"\}/g)).toHaveLength(2);
+    expect(built.html).not.toContain('"demo_monthly"');
+    expect(built.html).toContain("$9.99");
+    expect(built.products).toEqual({ primary: "demo_monthly" });
+    expect(built.settings.local_notifications).toHaveLength(1);
+  }, 120_000);
+
+  it("is prefixed when its products come in through a spread", async () => {
+    const built = await build("spread", "spread_year", ["custom"]);
+    expect(built.html).toContain('annual:"custom|spread_year"');
+    expect(built.products).toEqual({ annual: "spread_year" });
+  }, 120_000);
+
+  it("keeps its id when an app store sells it too", async () => {
+    const built = await build("demo", "demo_monthly", ["app-store", "custom"]);
+    expect(built.html).not.toContain("custom|demo_monthly");
+    expect(built.html).toContain('primary:"demo_monthly"');
+  }, 120_000);
+});
+
 describe("other platforms' product ids never reach the snapshot", () => {
   it("rewrites the config module itself, so the raw per-platform map is gone from the bundle", async () => {
     const android = await buildSnapshot(project(), surface("stores"), { platform: "android" });

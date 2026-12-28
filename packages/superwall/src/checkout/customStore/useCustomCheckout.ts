@@ -13,7 +13,7 @@ import { stampOrigin } from "../origin";
 import { hostFor } from "../flow";
 import { hostOf } from "../../host";
 import { startLoading, stopLoading } from "../loading";
-import { bareProductIdentifier } from "../products";
+import { customStoreProductIdentifier } from "../products";
 import { configuredTeleportFor } from "../teleport/flow";
 import {
   claimCustomStoreCheckout,
@@ -211,7 +211,7 @@ export const useCustomCheckout = () => {
         if (teleporter?.kind === "page") {
           const productId = productOf(session.getSnapshot(), checkout.product)?.productId;
           await teleporter.completePurchase(checkout.checkoutContextId, {
-            productIdentifier: `custom|${bareProductIdentifier(productId ?? checkout.product)}`,
+            productIdentifier: customStoreProductIdentifier(productId ?? checkout.product),
           });
           teleporter.holdForCustomCheckout(false);
         }

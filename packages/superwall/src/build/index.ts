@@ -33,6 +33,7 @@ import { optimizeMedia, type MediaReport, type OptimizedAsset } from "./optimize
 import { prerenderTeleportPages, type TeleportPage } from "./prerender";
 import {
   inlineProductsOf,
+  pageProductIdsOf,
   resolveBillingPlans,
   resolveConfigProducts,
   resolveProductIds,
@@ -118,6 +119,7 @@ export const buildSnapshot = async (
 
   const { definition, config } = await loadSurfaceConfig(surface);
   const products = resolveProductIds(config, surface, platform);
+  const pageProducts = pageProductIdsOf(products, options.stores);
   const billingPlans = resolveBillingPlans(config, surface, platform);
   const reminders = await localNotificationsOf(config, platform, {
     label: `${surface.kind}s/${surface.id}`,
@@ -140,7 +142,7 @@ export const buildSnapshot = async (
     project,
     surface,
     config,
-    products: platform === undefined ? undefined : products,
+    products: platform === undefined ? undefined : pageProducts,
     inlineProducts:
       platform === undefined
         ? undefined
@@ -171,7 +173,7 @@ export const buildSnapshot = async (
   const plugins = [
     ...(media === undefined ? [] : [media]),
     react(),
-    ...(platform === undefined ? [] : [resolveConfigProducts(surface.configFile, products)]),
+    ...(platform === undefined ? [] : [resolveConfigProducts(surface.configFile, pageProducts)]),
   ];
   const teleportEnabled = definition === undefined || config.teleport !== undefined;
   const shared: InlineConfig = {

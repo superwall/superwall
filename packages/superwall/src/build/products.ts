@@ -7,18 +7,33 @@ import {
   type SuperwallPlatform,
 } from "@superwall/runtime";
 import type { Plugin } from "vite";
-import { isStripeProductIdentifier } from "../checkout/products";
+import { customStoreProductIdentifier, isStripeProductIdentifier } from "../checkout/products";
 import type { DiscoveredSurface } from "../discover";
 
 export type ProductCatalogue = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
 export type ProductStores = Readonly<Record<string, readonly string[]>>;
 
-const pricedByDashboard = (identifier: string, stores: ProductStores | undefined): boolean => {
-  if (isStripeProductIdentifier(identifier)) return true;
+const soldByCustomStoreOnly = (identifier: string, stores: ProductStores | undefined): boolean => {
   const known =
     stores !== undefined && Object.hasOwn(stores, identifier) ? stores[identifier] : undefined;
   return known !== undefined && known.length > 0 && known.every((store) => store === "custom");
 };
+
+const pricedByDashboard = (identifier: string, stores: ProductStores | undefined): boolean =>
+  isStripeProductIdentifier(identifier) || soldByCustomStoreOnly(identifier, stores);
+
+export const pageProductIdsOf = (
+  products: Record<string, string>,
+  stores: ProductStores | undefined,
+): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(products).map(([reference, identifier]) => [
+      reference,
+      soldByCustomStoreOnly(identifier, stores)
+        ? customStoreProductIdentifier(identifier)
+        : identifier,
+    ]),
+  );
 
 export const inlineProductsOf = (
   products: Record<string, string>,
