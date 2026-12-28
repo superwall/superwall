@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { test, type TestContext } from "node:test";
 import {
   needsWork,
   storesDiffer,
@@ -63,7 +66,8 @@ test('a project package named "superwall" is a hard error — Node would self-re
 
 test("the name guard fires on a marked project", () => {
   assert.throws(
-    () => requireProject(projectOf({ marker: "package.json", packageName: "superwall" }), "/tmp/app"),
+    () =>
+      requireProject(projectOf({ marker: "package.json", packageName: "superwall" }), "/tmp/app"),
     { message: /is named "superwall"/ },
   );
 });
@@ -119,6 +123,101 @@ test("resolveProjectDirs takes every directory dev was pointed at", () => {
   assert.deepEqual(resolveProjectDirs([""]), [process.cwd()]);
   assert.deepEqual(resolveProjectDirs(["/tmp/one", "/tmp/two"]), ["/tmp/one", "/tmp/two"]);
   assert.deepEqual(resolveProjectDirs(["/tmp/only"]), ["/tmp/only"]);
+});
+
+const workspaceOf = (t: TestContext): string => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sw-selection-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  for (const app of ["zebra", "alpha"]) {
+    fs.mkdirSync(path.join(dir, "apps", app, "superwall"), { recursive: true });
+  }
+  fs.mkdirSync(path.join(dir, "apps", "bare"));
+  fs.writeFileSync(path.join(dir, "apps", "notes.txt"), "");
+  return dir;
+};
+
+test("a pattern expands to the directories it matches, sorted, without files", (t) => {
+  const apps = path.join(workspaceOf(t), "apps");
+  assert.deepEqual(resolveProjectDirs([`${apps}/*`]), [
+    path.join(apps, "alpha"),
+    path.join(apps, "bare"),
+    path.join(apps, "zebra"),
+  ]);
+  assert.deepEqual(resolveProjectDirs([`${apps}/*/superwall`]), [
+    path.join(apps, "alpha", "superwall"),
+    path.join(apps, "zebra", "superwall"),
+  ]);
+});
+
+test("a directory named twice, once by a pattern, is served once", (t) => {
+  const apps = path.join(workspaceOf(t), "apps");
+  const zebra = path.join(apps, "zebra", "superwall");
+  assert.deepEqual(resolveProjectDirs([zebra, `${apps}/*/superwall`]), [
+    zebra,
+    path.join(apps, "alpha", "superwall"),
+  ]);
+});
+
+test("a pattern that matches nothing expands to no directories", (t) => {
+  assert.deepEqual(resolveProjectDirs([`${workspaceOf(t)}/missing/*`]), []);
+});
+
+test("punctuation in a folder name is literal, before and after the wildcard", (t) => {
+  const dir = workspaceOf(t);
+  for (const name of ["work (old)", "a(b", "pipe|x", "br [x]", "!lead"]) {
+    const project = path.join(dir, name, "one", "app (x86)");
+    fs.mkdirSync(project, { recursive: true });
+    assert.deepEqual(resolveProjectDirs([`${dir}/${name}/*/app (x86)`]), [project], name);
+  }
+});
+
+test("alternatives still expand", (t) => {
+  const apps = path.join(workspaceOf(t), "apps");
+  const both = [path.join(apps, "alpha", "superwall"), path.join(apps, "zebra", "superwall")];
+  assert.deepEqual(resolveProjectDirs([`${apps}/@(alpha|zebra)/super*`]), both);
+  assert.deepEqual(resolveProjectDirs([`${apps}/{alpha,zebra}/super*`]), both);
+});
+
+test("a trailing ** includes the directory it starts from", (t) => {
+  const alpha = path.join(workspaceOf(t), "apps", "alpha");
+  const all = [alpha, path.join(alpha, "superwall")];
+  assert.deepEqual(resolveProjectDirs([`${alpha}/**`]), all);
+  assert.deepEqual(resolveProjectDirs([`${path.dirname(alpha)}/al*/**`]), all);
+});
+
+test("a symlinked directory matches, and ** does not walk through it", (t) => {
+  const apps = path.join(workspaceOf(t), "apps");
+  const link = path.join(apps, "alpha", "loop");
+  fs.symlinkSync(apps, link);
+  assert.deepEqual(resolveProjectDirs([`${apps}/alpha/lo*`]), [link]);
+  assert.deepEqual(resolveProjectDirs([`${apps}/**/superwall`]), [
+    path.join(apps, "alpha", "superwall"),
+    path.join(apps, "zebra", "superwall"),
+  ]);
+});
+
+test("a folder that cannot be read is skipped, not fatal", (t) => {
+  const apps = path.join(workspaceOf(t), "apps");
+  const locked = path.join(apps, "bare");
+  fs.chmodSync(locked, 0o000);
+  try {
+    const readable = [path.join(apps, "alpha", "superwall"), path.join(apps, "zebra", "superwall")];
+    assert.deepEqual(resolveProjectDirs([`${apps}/**/superwall`]), readable);
+    assert.deepEqual(resolveProjectDirs([`${apps}/*/superwall`]), readable);
+  } finally {
+    fs.chmodSync(locked, 0o755);
+  }
+});
+
+test("a Windows pattern written with backslashes expands", (t) => {
+  const apps = path.join(workspaceOf(t), "apps");
+  const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
+  t.after(() => Object.defineProperty(process, "platform", platform));
+  Object.defineProperty(process, "platform", { ...platform, value: "win32" });
+  assert.deepEqual(resolveProjectDirs([`${apps}/*/superwall`.replaceAll("/", "\\")]), [
+    path.join(apps, "alpha", "superwall"),
+    path.join(apps, "zebra", "superwall"),
+  ]);
 });
 
 test("resolveProjectDir is the single-project form, defaulting to the current directory", () => {
@@ -178,10 +277,19 @@ test("storesDiffer flags a product production has under another store, and nothi
 });
 
 test("storesDiffer flags a slot whose billing plan changed since it was pushed", () => {
-  const annual = { store: "app-store" as const, identifier: "pro_annual", reference_name: "annual" };
+  const annual = {
+    store: "app-store" as const,
+    identifier: "pro_annual",
+    reference_name: "annual",
+  };
   const upFront = { ...annual, billing_plan_type: "UP_FRONT" as const };
   const pushed = (billingPlan?: "monthly" | "upFront") => [
-    { reference: "annual", identifier: "pro_annual", store: "app-store", ...(billingPlan ? { billingPlan } : {}) },
+    {
+      reference: "annual",
+      identifier: "pro_annual",
+      store: "app-store",
+      ...(billingPlan ? { billingPlan } : {}),
+    },
   ];
 
   assert.equal(storesDiffer([upFront], pushed()), true, "plan added");
@@ -200,7 +308,10 @@ test("storesDiffer flags a slot whose billing plan changed since it was pushed",
     "a store change still counts without plans",
   );
   assert.equal(
-    storesDiffer([upFront], [{ reference: "annual", identifier: "pro_annual", billingPlan: "upFront" }]),
+    storesDiffer(
+      [upFront],
+      [{ reference: "annual", identifier: "pro_annual", billingPlan: "upFront" }],
+    ),
     false,
     "no store recorded, same plan",
   );
@@ -217,7 +328,8 @@ test("needsWork compares against the last pushed snapshot, never the live one", 
   assert.equal(needsWork(built, built, built), false, "pushed and live");
 });
 
-const SNAKE = "paywalls/pw_reads: IDs must be lowercase kebab-case — rename it to paywalls/pw-reads";
+const SNAKE =
+  "paywalls/pw_reads: IDs must be lowercase kebab-case — rename it to paywalls/pw-reads";
 const NO_INDEX = 'funnels/intro: missing app/index.tsx — every funnel starts at "index"';
 
 const mixedProject = (diagnostics: string[]): FrameworkProject => ({
@@ -241,7 +353,12 @@ test("skippedDiagnostics keeps only the reasons a directory produced no surface"
 });
 
 test("selectSurfaces says why a project with only skipped directories found nothing", () => {
-  const project: FrameworkProject = { root: "/tmp", superwallDir: "/tmp", surfaces: [], diagnostics: [SNAKE] };
+  const project: FrameworkProject = {
+    root: "/tmp",
+    superwallDir: "/tmp",
+    surfaces: [],
+    diagnostics: [SNAKE],
+  };
   const both: FrameworkProject = { ...project, diagnostics: [SNAKE, NO_INDEX] };
 
   assert.throws(() => selectSurfaces(project, []), {

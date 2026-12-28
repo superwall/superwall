@@ -1,5 +1,6 @@
-import { globSync, statSync } from "node:fs";
+import { statSync } from "node:fs";
 import { resolve } from "node:path";
+import fg from "fast-glob";
 import { billingPlanOf, type PaywallProductRef, type VersionProduct } from "@/core/api/resources";
 import type { FrameworkProject, FrameworkSurface } from "@/core/paywalls/project/framework";
 import { LAYOUT_HINT } from "./output";
@@ -19,12 +20,33 @@ export function resolveProjectDirs(dirs: readonly string[]): string[] {
 
 function expandGlob(pattern: string): string[] {
   try {
-    return [...globSync(pattern)]
-      .filter((entry) => statSync(entry, { throwIfNoEntry: false })?.isDirectory() ?? false)
-      .sort();
+    const posix = process.platform === "win32" ? pattern.replaceAll("\\", "/") : pattern;
+    const cut = posix.lastIndexOf("/", posix.indexOf("*")) + 1;
+    const literal = cut > 0 && isDirectory(posix.slice(0, cut));
+    const base = resolve(literal ? posix.slice(0, cut) : ".");
+    const rest = escapeLiterals(literal ? posix.slice(cut) : posix);
+    const matches = fg.sync([rest, rest.replace(/\/\*\*\/?$/, "")], {
+      cwd: base,
+      absolute: true,
+      onlyFiles: false,
+      followSymbolicLinks: false,
+      suppressErrors: true,
+    });
+    if (/^\*\*\/?$/.test(rest)) matches.push(base);
+    return matches.filter(isDirectory).sort();
   } catch {
     return [pattern];
   }
+}
+
+function isDirectory(path: string): boolean {
+  return statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false;
+}
+
+function escapeLiterals(pattern: string): string {
+  return pattern.replace(/[?*+@!]\([^()]*\)|[()|]/g, (match) =>
+    match.length > 1 ? match : `[${match}]`,
+  );
 }
 
 export function requireProject(project: FrameworkProject, dir: string): FrameworkProject {
@@ -62,7 +84,10 @@ function skippedReport(skipped: readonly string[]): string {
   return `\n\n${count} skipped:\n${skipped.join("\n")}`;
 }
 
-export function selectSurfaces(project: FrameworkProject, ids: readonly string[]): FrameworkSurface[] {
+export function selectSurfaces(
+  project: FrameworkProject,
+  ids: readonly string[],
+): FrameworkSurface[] {
   const wanted = parseIds(ids);
   const known = project.surfaces.map((surface) => surface.id).join(", ");
   const skipped = skippedDiagnostics(project);
@@ -94,7 +119,10 @@ export function selectSurfaces(project: FrameworkProject, ids: readonly string[]
   return selected;
 }
 
-export function requireClean(surfaces: readonly FrameworkSurface[], skipped: readonly string[] = []): void {
+export function requireClean(
+  surfaces: readonly FrameworkSurface[],
+  skipped: readonly string[] = [],
+): void {
   const problems = [...skipped, ...surfaces.flatMap((surface) => surface.diagnostics ?? [])];
   if (problems.length === 0) return;
   throw new Error(
@@ -124,4 +152,3 @@ export function needsWork(
 ): boolean {
   return built !== pushed && built !== live;
 }
-

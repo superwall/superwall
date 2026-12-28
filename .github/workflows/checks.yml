@@ -38,3 +38,15 @@ jobs:
       # Coverage thresholds are enforced per package — this is the test run.
       - name: Test (with coverage gates)
         run: bun run test:coverage
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 20.12.0
+
+      - name: Create a project on the oldest supported Node
+        env:
+          SUPERWALL_TELEMETRY_DISABLED: "1"
+        run: |
+          cd "$(mktemp -d)"
+          node "$GITHUB_WORKSPACE/packages/superwall/bin/superwall.js" create --yes --no-connect --no-install --no-git --no-interactive
+          test -f superwall/package.json
