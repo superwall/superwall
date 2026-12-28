@@ -7,6 +7,7 @@ import {
   studioDefaults,
   withApplePayOverride,
 } from "../../src/lib/host";
+import { sheetFor } from "../../src/lib/purchaseSheet";
 import type { StudioSurface } from "../../src/lib/surfaces";
 
 const surface: StudioSurface = {
@@ -64,6 +65,53 @@ describe("hostStateFor", () => {
     const unpriced = state(inputs()).products[0];
     expect(unpriced).toMatchObject({ reference: "monthly", productId: "pro_999_month" });
     expect(unpriced?.variables).toEqual({});
+  });
+
+  describe("a custom store product", () => {
+    const sold = (samples: Parameters<typeof hostStateFor>[0]["samples"]) =>
+      state(inputs({ samples })).products[0];
+
+    it("gets the custom store id a device reports, and keeps its price", () => {
+      const product = sold({
+        products: { pro_999_month: { price: "$9.99" } },
+        catalog: { pro_999_month: { stores: ["custom"] } },
+      });
+
+      expect(product).toEqual({
+        reference: "monthly",
+        productId: "custom|pro_999_month",
+        variables: { price: "$9.99" },
+      });
+      expect(
+        sheetFor(product?.productId ?? "", {
+          platform: "iOS",
+          web: false,
+          place: { where: "app", teleported: false },
+        }),
+      ).toBe("external");
+    });
+
+    it.each([
+      ["an app store sells it too", { pro_999_month: { stores: ["app-store", "custom"] } }],
+      ["another store sells it", { pro_999_month: { stores: ["stripe"] } }],
+      ["its stores are empty", { pro_999_month: { stores: [] } }],
+      ["its stores are unknown", { pro_999_month: { name: "Pro" } }],
+      ["the catalog has no such product", {}],
+      ["there is no catalog", undefined],
+    ] as const)("keeps the id from config.ts when %s", (_, catalog) => {
+      expect(sold({ catalog })?.productId).toBe("pro_999_month");
+    });
+
+    it("reads only the catalog's own entries", () => {
+      const products = state(
+        inputs({
+          surface: { ...surface, products: { odd: "constructor" } },
+          samples: { catalog: {} },
+        }),
+      ).products;
+
+      expect(products[0]?.productId).toBe("constructor");
+    });
   });
 
   it("lets an edited variable win over the sample it came from", () => {

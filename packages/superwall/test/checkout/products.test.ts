@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   bareProductIdentifier,
+  customStoreProductIdentifier,
   isCustomStoreProductIdentifier,
   isStripeProductIdentifier,
 } from "../../src/checkout/products";
@@ -30,5 +31,12 @@ describe("isCustomStoreProductIdentifier", () => {
     expect(isCustomStoreProductIdentifier("stripe|test:price_1:no-trial")).toBe(false);
     expect(isCustomStoreProductIdentifier("pro_999_month")).toBe(false);
     expect(isCustomStoreProductIdentifier(undefined)).toBe(false);
+  });
+});
+
+describe("customStoreProductIdentifier", () => {
+  it("prefixes a bare identifier once", () => {
+    expect(customStoreProductIdentifier("pro_monthly")).toBe("custom|pro_monthly");
+    expect(customStoreProductIdentifier("custom|pro_monthly")).toBe("custom|pro_monthly");
   });
 });

@@ -6,3 +6,6 @@ export const isCustomStoreProductIdentifier = (identifier: string | undefined): 
 
 export const bareProductIdentifier = (identifier: string): string =>
   identifier.replace(/^(stripe|custom)\|/, "");
+
+export const customStoreProductIdentifier = (identifier: string): string =>
+  `custom|${bareProductIdentifier(identifier)}`;
