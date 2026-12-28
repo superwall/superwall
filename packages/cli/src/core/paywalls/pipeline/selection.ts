@@ -1,5 +1,5 @@
-import { globSync, statSync } from "node:fs";
 import { resolve } from "node:path";
+import fg from "fast-glob";
 import { billingPlanOf, type PaywallProductRef, type VersionProduct } from "@/core/api/resources";
 import type { FrameworkProject, FrameworkSurface } from "@/core/paywalls/project/framework";
 import { LAYOUT_HINT } from "./output";
@@ -19,9 +19,8 @@ export function resolveProjectDirs(dirs: readonly string[]): string[] {
 
 function expandGlob(pattern: string): string[] {
   try {
-    return [...globSync(pattern)]
-      .filter((entry) => statSync(entry, { throwIfNoEntry: false })?.isDirectory() ?? false)
-      .sort();
+    const posix = process.platform === "win32" ? pattern.replaceAll("\\", "/") : pattern;
+    return fg.sync(posix, { onlyDirectories: true }).sort();
   } catch {
     return [pattern];
   }

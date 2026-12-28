@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { test, type TestContext } from "node:test";
 import {
   needsWork,
   storesDiffer,
@@ -119,6 +122,54 @@ test("resolveProjectDirs takes every directory dev was pointed at", () => {
   assert.deepEqual(resolveProjectDirs([""]), [process.cwd()]);
   assert.deepEqual(resolveProjectDirs(["/tmp/one", "/tmp/two"]), ["/tmp/one", "/tmp/two"]);
   assert.deepEqual(resolveProjectDirs(["/tmp/only"]), ["/tmp/only"]);
+});
+
+const workspaceOf = (t: TestContext): string => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sw-selection-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  for (const app of ["zebra", "alpha"]) {
+    fs.mkdirSync(path.join(dir, "apps", app, "superwall"), { recursive: true });
+  }
+  fs.mkdirSync(path.join(dir, "apps", "bare"));
+  fs.writeFileSync(path.join(dir, "apps", "notes.txt"), "");
+  return dir;
+};
+
+test("a pattern expands to the directories it matches, sorted, without files", (t) => {
+  const apps = path.join(workspaceOf(t), "apps");
+  assert.deepEqual(resolveProjectDirs([`${apps}/*`]), [
+    path.join(apps, "alpha"),
+    path.join(apps, "bare"),
+    path.join(apps, "zebra"),
+  ]);
+  assert.deepEqual(resolveProjectDirs([`${apps}/*/superwall`]), [
+    path.join(apps, "alpha", "superwall"),
+    path.join(apps, "zebra", "superwall"),
+  ]);
+});
+
+test("a directory named twice, once by a pattern, is served once", (t) => {
+  const apps = path.join(workspaceOf(t), "apps");
+  const zebra = path.join(apps, "zebra", "superwall");
+  assert.deepEqual(resolveProjectDirs([zebra, `${apps}/*/superwall`]), [
+    zebra,
+    path.join(apps, "alpha", "superwall"),
+  ]);
+});
+
+test("a pattern that matches nothing expands to no directories", (t) => {
+  assert.deepEqual(resolveProjectDirs([`${workspaceOf(t)}/missing/*`]), []);
+});
+
+test("a Windows pattern written with backslashes expands", (t) => {
+  const apps = path.join(workspaceOf(t), "apps");
+  const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
+  t.after(() => Object.defineProperty(process, "platform", platform));
+  Object.defineProperty(process, "platform", { ...platform, value: "win32" });
+  assert.deepEqual(resolveProjectDirs([`${apps}/*/superwall`.replaceAll("/", "\\")]), [
+    path.join(apps, "alpha", "superwall"),
+    path.join(apps, "zebra", "superwall"),
+  ]);
 });
 
 test("resolveProjectDir is the single-project form, defaulting to the current directory", () => {
