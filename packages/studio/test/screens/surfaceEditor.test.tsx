@@ -545,7 +545,7 @@ describe("SurfaceEditor hosting a published paywall", () => {
       expect(box?.style.left).toBe("0px");
       expect(box?.style.width).toBe("382px");
       expect(box?.style.height).toBe("678px");
-      expect(box?.style.borderRadius).toBe("0");
+      expect(box?.style.borderRadius).toBe("0px");
       expect(box?.parentElement?.style.background).toBe("rgb(13, 15, 18)");
       expect(
         screen.getByTitle(`${surface.id} preview`).closest('[data-testid="duo-safe-area"]'),

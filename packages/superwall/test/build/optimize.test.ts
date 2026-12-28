@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import sharp from "sharp";
+import sharp, { type Sharp } from "sharp";
 import { build } from "vite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -152,9 +152,9 @@ describe("image optimization", () => {
   }, 60_000);
 
   it.each([
-    ["png", (image: sharp.Sharp) => image.png(), 4 as const],
-    ["webp", (image: sharp.Sharp) => image.webp({ lossless: true }), 4 as const],
-    ["avif", (image: sharp.Sharp) => image.avif({ quality: 90 }), 3 as const],
+    ["png", (image: Sharp) => image.png(), 4 as const],
+    ["webp", (image: Sharp) => image.webp({ lossless: true }), 4 as const],
+    ["avif", (image: Sharp) => image.avif({ quality: 90 }), 3 as const],
   ])(
     "keeps the %s format and its channels",
     async (extension, encode, channels) => {
