@@ -58,6 +58,16 @@ export const withApplePayOverride = (
   isApplePayAvailable: applePayOn(platform, edited?.isApplePayAvailable),
 });
 
+const deviceProductId = (productId: string, catalog: Samples["catalog"]): string => {
+  const stores =
+    catalog !== undefined && Object.hasOwn(catalog, productId)
+      ? catalog[productId]?.stores
+      : undefined;
+  const customOnly =
+    stores !== undefined && stores.length > 0 && stores.every((store) => store === "custom");
+  return customOnly ? `custom|${productId}` : productId;
+};
+
 export const hostStateFor = ({
   surface,
   defaults,
@@ -94,7 +104,7 @@ export const hostStateFor = ({
   const products: HostProduct[] = Object.entries(surface.products ?? {}).map(
     ([reference, productId]) => ({
       reference,
-      productId,
+      productId: deviceProductId(productId, samples.catalog),
       variables: {
         ...samples.products?.[productId],
         ...edited.products?.[reference],

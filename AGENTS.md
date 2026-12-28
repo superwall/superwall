@@ -355,9 +355,10 @@ The stack, bottom to top — each layer depends only on the one below it:
       refuses custom store products as paywall.js does. Inside an app a
       custom store product still goes to the SDK's `purchase`. On a teleport
       page the session body carries the teleport's id (`teleportId`), so the
-      purchase is the app user's. A teleport page knows a custom store product
-      only by the config's bare id, so it buys one with
-      `useCustomCheckout.ts`, for a page that shows the store's checkout
+      purchase is the app user's. A teleport page gets no products from
+      its host, so it knows one is a custom store product only by the
+      `custom|` id the build bakes into the config (`pageProductIdsOf`).
+      `useCustomCheckout.ts` is for a page that shows the store's checkout
       itself: `create` returns the session (with the store endpoint's
       `metadata`, string values only) instead of navigating; `complete`, which
       the page calls once the store's checkout is done (after its own
@@ -593,7 +594,10 @@ next, answered)` (`navigation/replay.ts`) is the stack for a flow: it walks
     snapshot's own config (and bakes in the prices only the dashboard sets:
     Stripe products and custom store ones, those whose only store in the
     `stores` the CLI passes is `custom`; App Store and Play Store prices come
-    from the device), `settings.ts` turns `config.ts` into the version's
+    from the device). `pageProductIdsOf` writes those custom store ones into
+    the page as `custom|<id>`, the id a device's host reports; `config.ts`,
+    the catalogue lookups and the pushed version keep the bare id.
+    `settings.ts` turns `config.ts` into the version's
     settings wire (`paywallSettingsOf`), `messages.ts` adds a build warning
     for each dotted string-literal `t("a.b")` in the surface's folder that
     the default locale's merged catalog lacks (literal copy and runtime keys
@@ -688,7 +692,9 @@ state, delegate })` answers the handshake, streams variables as a patch, and
     picker over `checkoutFor`, which follows the framework's
     `checkoutModeFor`, and draws only the native sheets (`applePay`,
     `appStore`, `playStore`); every other checkout (`embedded`, `hosted`,
-    `customStore`) is `external`: a `custom|` id is `customStore`; a Stripe id inside an iOS app is `hosted`
+    `customStore`) is `external`: a `custom|` id is `customStore` (`hostStateFor`
+    prefixes a product whose only store in the samples' `catalog` is `custom`,
+    the build's rule); a Stripe id inside an iOS app is `hosted`
     (the SDK sends it to Stripe's hosted checkout in Safari, which the
     studio does not draw: `open` returns nothing and the delegate asks
     Abandon / Fail / Complete in a toast, as before the sheets), on
